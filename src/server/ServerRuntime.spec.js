@@ -4,6 +4,7 @@ import {makeGame} from "@/test/ecsSim.js";
 import {ServerConfig} from "@/common/ServerConfig.js";
 import {LoadoutChangeRefused, ServerRuntime} from "@/server/ServerRuntime.js";
 import {GameSettingsKey} from "@/common/constants.js";
+import {tempDir} from "@/test/tempDir.js";
 
 /**
  * A GameServer that only records what the runtime hands it.
@@ -324,4 +325,17 @@ test("an auth server that cannot be reached changes nothing", async (t) => {
     assert.equal(gameServer.world, world);
     assert.equal(gameServer.name, "");
     assert.equal(runtime.running.name, "Old");
+});
+
+test("a mod change reads the new loadout off the config's packages by default", async (t) => {
+    const world = new FakeWorld(await makeGame());
+    world.losses = {objects: [{name: "Gadget", count: 2}], items: []};
+    const runtime = new ServerRuntime({
+        world,
+        gameServer: new FakeGameServer(),
+        config: ServerConfig.parse({}),
+        baseDir: tempDir(t),
+    });
+    t.after(() => runtime.stop());
+    await assert.rejects(runtime.apply(ServerConfig.parse({mods: []})), LoadoutChangeRefused);
 });

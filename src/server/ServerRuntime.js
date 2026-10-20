@@ -61,7 +61,7 @@ export class ServerRuntime {
             overridden = [],
             jwksVerifierFor = loadJwksVerifier,
             bootWorld = World.boot,
-            loadoutFor = World.loadoutOf,
+            loadoutFor = World.getLoadoutByConfig,
             deleteWorldFiles = World.deleteFiles,
             onTickError,
             onSaveError}) {
