@@ -251,16 +251,16 @@ export function httpOriginFor(wsOrigin) {
 }
 
 /**
- * The map's value under a key, created and stored on first use.
+ * The map's value under a key, created and added on first use.
  * @param {Map} map
  * @param {*} key
- * @param {function(): *} create
+ * @param {function(): *} createValue
  * @returns {*}
  */
-export function getOrCreate(map, key, create) {
+export function getOrAdd(map, key, createValue) {
     let value = map.get(key);
     if (value === undefined) {
-        value = create();
+        value = createValue();
         map.set(key, value);
     }
     return value;
@@ -268,7 +268,7 @@ export function getOrCreate(map, key, create) {
 
 /**
  * Drops `member` from the Set at `key`, deleting the key once its set empties; pairs with
- * `getOrCreate(map, key, () => new Set())` for the add side.
+ * `getOrAdd(map, key, () => new Set())` for the add side.
  * @param {Map<*, Set>} map
  * @param {*} key
  * @param {*} member

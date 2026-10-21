@@ -350,7 +350,7 @@ export class LaneItemDrawLayer extends AbstractDrawLayer {
         if (item === undefined) {
             return;
         }
-        const slots = this._getSlotsByLane(lane);
+        const slots = this._getOrAddSlotsByLaneOrNull(lane);
         if (slots === null) {
             return;
         }
@@ -374,7 +374,7 @@ export class LaneItemDrawLayer extends AbstractDrawLayer {
      * @param {LaneEntry} lane
      * @returns {LaneSlots|null}
      */
-    _getSlotsByLane(lane) {
+    _getOrAddSlotsByLaneOrNull(lane) {
         if (lane.slots !== null) {
             return lane.slots;
         }
@@ -415,7 +415,7 @@ export class LaneItemDrawLayer extends AbstractDrawLayer {
      * @returns {void}
      */
     _drawLane(laneRef, lane, snap) {
-        const slots = this._getSlotsByLane(lane);
+        const slots = this._getOrAddSlotsByLaneOrNull(lane);
         if (slots === null) {
             return;
         }

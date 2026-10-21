@@ -326,7 +326,7 @@ test("a format-8 save renames every objectId column to objectRef", async () => {
 
 test("a format-9 save renames the ChunkClaim record's chunk column to chunkKey", async () => {
     const game = await makeGame();
-    const alice = game.players.getOrCreate("sub-alice", "alice");
+    const alice = game.players.getOrAddBySub("sub-alice", "alice");
     const session = new CapturingSession(alice.playerRef);
     game.connect(session);
     game.dispatchMessage(new ClaimChunkMessage(chunkKeyAt(0, 0)), session);
@@ -480,7 +480,7 @@ test("a format-12 save spells out every port column", async () => {
 
 test("a format-13 save carries its tables under records", async () => {
     const game = await makeGame();
-    game.players.getOrCreate("sub-1", "alice");
+    game.players.getOrAddBySub("sub-1", "alice");
     const snapshot = game.serialize();
     snapshot.saveFormat = 13;
     snapshot.records = snapshot.tables;
@@ -511,7 +511,7 @@ function renameTableRowsBack(snapshot, tableName, from, to) {
 
 test("a format-14 save names its table fields in snake_case", async () => {
     const game = await makeGame();
-    const alice = game.players.getOrCreate("sub-alice", "alice");
+    const alice = game.players.getOrAddBySub("sub-alice", "alice");
     const session = new CapturingSession(alice.playerRef);
     game.connect(session);
     game.dispatchMessage(new ClaimChunkMessage(chunkKeyAt(0, 0)), session);

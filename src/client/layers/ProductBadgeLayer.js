@@ -94,7 +94,7 @@ export class ProductBadgeLayer extends AbstractDrawLayer {
          */
         this._badges = new KeyedDisplayPool(new DisplayPool(
             () => {
-                const badge = new ProductBadgeSprite(this._getShadowContext());
+                const badge = new ProductBadgeSprite(this._getOrAddShadowContext());
                 this.addChild(badge);
                 return badge;
             },
@@ -255,7 +255,7 @@ export class ProductBadgeLayer extends AbstractDrawLayer {
      * @private
      * @returns {GraphicsContext}
      */
-    _getShadowContext() {
+    _getOrAddShadowContext() {
         if (this._shadow === null) {
             this._shadow = new GraphicsContext().circle(0, 0, SHADOW_RADIUS).fill(new FillGradient({
                 type: "radial",

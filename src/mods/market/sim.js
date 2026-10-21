@@ -1,4 +1,4 @@
-import {AbstractSimMod, chunkKeyAt, getOrCreate, NO_EID, PLAYER_REF_NONE, PlayerSettingsUpdateEvent} from "@spup/sdk";
+import {AbstractSimMod, chunkKeyAt, getOrAdd, NO_EID, PLAYER_REF_NONE, PlayerSettingsUpdateEvent} from "@spup/sdk";
 import {MarketBook} from "./sim/MarketBook.js";
 import {TradingTerminalType} from "./common/objectTypes.js";
 import {ConfigureTradingTerminalMessage, MarketSnapshotRequestMessage} from "./common/messages.js";
@@ -318,7 +318,7 @@ export class MarketSimMod extends AbstractSimMod {
         if (!engine.isTileSubscribed(x, y)) {
             return;
         }
-        const batch = getOrCreate(batches, chunkKeyAt(x, y), () => new TradeSettledBatchEvent(x, y));
+        const batch = getOrAdd(batches, chunkKeyAt(x, y), () => new TradeSettledBatchEvent(x, y));
         batch.add(engine.placed.getObjectRefByEid(eid), amount);
     }
 

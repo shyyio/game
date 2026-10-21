@@ -1,4 +1,4 @@
-import {getOrCreate} from "@/common/util.js";
+import {getOrAdd} from "@/common/util.js";
 
 /**
  * A named settings-menu section; same-name categories merge.
@@ -27,7 +27,7 @@ export class SettingCategory {
             if (category.name === "") {
                 throw new Error("Settings category with empty name");
             }
-            const existing = getOrCreate(merged, category.name, () => new SettingCategory(category.name, category.displayOrder, []));
+            const existing = getOrAdd(merged, category.name, () => new SettingCategory(category.name, category.displayOrder, []));
             if (existing.displayOrder !== category.displayOrder) {
                 throw new Error(`Settings category "${category.name}" declared with displayOrder ${category.displayOrder} and ${existing.displayOrder}`);
             }

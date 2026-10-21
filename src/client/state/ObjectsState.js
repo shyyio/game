@@ -415,7 +415,7 @@ export class ObjectsView extends AbstractCacheView {
      * @returns {number}
      * @private
      */
-    _getCellKeyByEid(tileX, tileY, layer) {
+    _getOrAddCellKeyAt(tileX, tileY, layer) {
         let code = this._layerCodes.get(layer);
         if (code === undefined) {
             code = this._layerCodes.size;
@@ -462,7 +462,7 @@ export class ObjectsView extends AbstractCacheView {
         }
 
         for (const cell of cells) {
-            const key = this._getCellKeyByEid(cell.x, cell.y, cell.layer);
+            const key = this._getOrAddCellKeyAt(cell.x, cell.y, cell.layer);
             const stacked = this._byCell.get(key);
             if (stacked === undefined) {
                 this._byCell.set(key, [entry]);
@@ -520,7 +520,7 @@ export class ObjectsView extends AbstractCacheView {
         }
 
         for (const cell of entry.cells) {
-            const key = this._getCellKeyByEid(cell.x, cell.y, cell.layer);
+            const key = this._getOrAddCellKeyAt(cell.x, cell.y, cell.layer);
             const stacked = this._byCell.get(key);
             if (stacked === undefined) {
                 continue;

@@ -9,7 +9,7 @@ import {
 } from "@spup/sdk/client";
 import {
     chunkKeyAt,
-    getOrCreate,
+    getOrAdd,
     removeFromGroup,
 } from "@spup/sdk";
 import {
@@ -226,7 +226,7 @@ export class BeltDrawLayer extends AbstractTileMeshDrawLayer {
         this._belts.set(id, belt);
 
         const chunkKey = chunkKeyAt(x, y);
-        getOrCreate(this._chunkBelts, chunkKey, () => new Set()).add(belt);
+        getOrAdd(this._chunkBelts, chunkKey, () => new Set()).add(belt);
         this._memberAdded(chunkKey);
     }
 

@@ -31,7 +31,7 @@ async function setup() {
 // Places a machine and returns its output port, so the lane topology sees a real producer.
 function placeProducer(engine, tileX, tileY, direction) {
     engine.applyMessage(new CreateObjectMessage(TestMachineType.objectTypeId, tileX, tileY, direction));
-    return engine.getPortAt(TestMachineType.outputPorts[0], tileX, tileY, direction).port;
+    return engine.getPlacedPortAt(TestMachineType.outputPorts[0], tileX, tileY, direction).port;
 }
 
 // Two items fed into a three-cell lane arrive at the tail two ticks apart, one slot per tick.

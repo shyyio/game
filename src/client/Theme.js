@@ -1,5 +1,5 @@
 import {Color} from "pixi.js";
-import {getOrCreate} from "@/common/util.js";
+import {getOrAdd} from "@/common/util.js";
 import {contrastRatio} from "@/client/contrast.js";
 
 // Central color palette for all client-side (pixi) rendering. Mods keep their own
@@ -224,7 +224,7 @@ export function scaleColor(color, factor) {
  * @returns {number}
  */
 export function claimColor(playerRef) {
-    return getOrCreate(CLAIM_COLORS, playerRef, () => {
+    return getOrAdd(CLAIM_COLORS, playerRef, () => {
         const hue = (playerRef * 137.508) % 360;
         return new Color({h: hue, s: 70, l: 45}).toNumber();
     });

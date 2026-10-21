@@ -48,6 +48,8 @@ export class PortItemSync {
         // if the port is added again in the same edit (so a churned-but-surviving port stays static,
         // no clear+set glide). Flushed by the diff.
         this._pendingClear = new Map();
+        /** @type {Map<number, PortItemBatchEvent>} */
+        this._batches = new Map();
     }
 
     /**
@@ -183,11 +185,10 @@ export class PortItemSync {
      * @returns {void}
      */
     retirePorts(eids) {
-        const batches = new Map();
         for (const eid of eids) {
             const pending = this._pendingClear.get(eid);
             if (pending !== undefined) {
-                this._getPortItemBatchAt(batches, pending.x, pending.y).addClear(eid);
+                this._getOrAddPortItemBatchAt(pending.x, pending.y).addClear(eid);
                 this._pendingClear.delete(eid);
             }
             if (this._rendered[eid] === 1) {
@@ -196,9 +197,7 @@ export class PortItemSync {
             this._rendered[eid] = 0;
             this._shadow[eid] = EMPTY;
         }
-        for (const batch of batches.values()) {
-            this.engine.emitEvent(batch);
-        }
+        this._flushBatches();
     }
 
     /**
@@ -222,12 +221,8 @@ export class PortItemSync {
      * @returns {void}
      */
     emitPortItemBatch() {
-        // One batch per chunk, flushed at the end of the pass so the pass stays ordered against
-        // everything emitted outside it.
-        const batches = new Map();
-
         for (const [eid, position] of this._pendingClear) {
-            this._getPortItemBatchAt(batches, position.x, position.y).addClear(eid);
+            this._getOrAddPortItemBatchAt(position.x, position.y).addClear(eid);
             this._shadow[eid] = EMPTY;
         }
         this._pendingClear.clear();
@@ -255,7 +250,7 @@ export class PortItemSync {
             if (!this._isPortSubscribed(eid)) {
                 continue;
             }
-            const batch = this._getPortItemBatchAt(batches, this._x[eid], this._y[eid]);
+            const batch = this._getOrAddPortItemBatchAt(this._x[eid], this._y[eid]);
             if (emptiedShown || displayed === EMPTY) {
                 const consumed = emptied === PORT_EMPTIED_CONSUMED ? 1 : 0;
                 batch.addClear(eid, consumed);
@@ -265,10 +260,20 @@ export class PortItemSync {
             }
         }
         this._dirty.length = 0;
+        this._flushBatches();
+    }
 
-        for (const batch of batches.values()) {
+    /**
+     * Emits one batch per chunk, at the end of a pass so the pass stays ordered against everything
+     * emitted outside it.
+     * @private
+     * @returns {void}
+     */
+    _flushBatches() {
+        for (const batch of this._batches.values()) {
             this.engine.emitEvent(batch);
         }
+        this._batches.clear();
     }
 
     /**
@@ -350,19 +355,18 @@ export class PortItemSync {
     /**
      * The batch collecting (x, y)'s chunk, created on first use.
      * @private
-     * @param {Map<number, PortItemBatchEvent>} batches
      * @param {number} x
      * @param {number} y
      * @returns {PortItemBatchEvent}
      */
-    _getPortItemBatchAt(batches, x, y) {
+    _getOrAddPortItemBatchAt(x, y) {
         const chunkKey = chunkKeyAt(x, y);
-        const existing = batches.get(chunkKey);
+        const existing = this._batches.get(chunkKey);
         if (existing !== undefined) {
             return existing;
         }
         const batch = new PortItemBatchEvent(x, y, this.engine.clock);
-        batches.set(chunkKey, batch);
+        this._batches.set(chunkKey, batch);
         return batch;
     }
 }

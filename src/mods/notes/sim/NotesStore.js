@@ -1,4 +1,4 @@
-import {AbstractSystem, chunkKeyAt, getOrCreate, removeFromGroup, tileKeyAt} from "@spup/sdk";
+import {AbstractSystem, chunkKeyAt, getOrAdd, removeFromGroup, tileKeyAt} from "@spup/sdk";
 import {NOTE_TABLE} from "../common/constants.js";
 import {Note} from "../common/Note.js";
 import {NoteSetEvent} from "../common/events.js";
@@ -42,7 +42,7 @@ export class NotesStore extends AbstractSystem {
     set(note) {
         const tile = tileKeyAt(note.tileX, note.tileY);
         this._byTile.set(tile, note);
-        getOrCreate(this._tilesByChunk, chunkKeyAt(note.tileX, note.tileY), () => new Set()).add(tile);
+        getOrAdd(this._tilesByChunk, chunkKeyAt(note.tileX, note.tileY), () => new Set()).add(tile);
     }
 
     /**

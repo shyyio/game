@@ -85,8 +85,8 @@ export class TradingTerminalBehavior extends AbstractBehavior {
         terminals.attach(eid);
         const terminal = terminals.store;
         const row = terminals.getRowByEid(eid);
-        terminal.inputPort[row] = engine.getPortAt(type.inputPorts[0], message.x, message.y, message.direction).port;
-        const output = engine.getPortAt(type.outputPorts[0], message.x, message.y, message.direction);
+        terminal.inputPort[row] = engine.getPlacedPortAt(type.inputPorts[0], message.x, message.y, message.direction).port;
+        const output = engine.getPlacedPortAt(type.outputPorts[0], message.x, message.y, message.direction);
         terminal.outputPort[row] = output.port;
         engine.portItems.addOutputPort(output.port, output.tile.x, output.tile.y);
     }

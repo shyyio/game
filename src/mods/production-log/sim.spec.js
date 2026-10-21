@@ -22,8 +22,8 @@ const COAL = 322;
  */
 async function world() {
     const game = await makeGame();
-    const alice = game.players.getOrCreate("sub-alice", "alice");
-    const bob = game.players.getOrCreate("sub-bob", "bob");
+    const alice = game.players.getOrAddBySub("sub-alice", "alice");
+    const bob = game.players.getOrAddBySub("sub-bob", "bob");
     const aliceSession = new CapturingSession(alice.playerRef);
     const bobSession = new CapturingSession(bob.playerRef);
     game.connect(aliceSession);

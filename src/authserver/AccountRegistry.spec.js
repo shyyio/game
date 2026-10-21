@@ -3,19 +3,19 @@ import assert from "node:assert/strict";
 import {NodeAccountStore} from "@/authserver/NodeAccountStore.js";
 import {AccountRegistry} from "@/authserver/AccountRegistry.js";
 
-test("getOrCreate is idempotent and allocates stable ids from 1", () => {
+test("getOrAdd is idempotent and allocates stable ids from 1", () => {
     const accounts = new AccountRegistry(new NodeAccountStore());
-    const alice = accounts.getOrCreate("alice");
-    const bob = accounts.getOrCreate("bob");
+    const alice = accounts.getOrInsertByUsername("alice");
+    const bob = accounts.getOrInsertByUsername("bob");
     assert.equal(alice.accountId, 1);
     assert.equal(bob.accountId, 2);
-    assert.deepEqual(accounts.getOrCreate("alice"), alice);
+    assert.deepEqual(accounts.getOrInsertByUsername("alice"), alice);
 });
 
 test("invalid usernames are rejected", () => {
     const accounts = new AccountRegistry(new NodeAccountStore());
-    assert.throws(() => accounts.getOrCreate(" alice"), RangeError, "leading space");
-    assert.throws(() => accounts.getOrCreate("ab"), RangeError, "too short");
+    assert.throws(() => accounts.getOrInsertByUsername(" alice"), RangeError, "leading space");
+    assert.throws(() => accounts.getOrInsertByUsername("ab"), RangeError, "too short");
 });
 
 test("unknown ids break loudly", () => {
@@ -25,8 +25,8 @@ test("unknown ids break loudly", () => {
 
 test("accounts persist across registries sharing a store", () => {
     const store = new NodeAccountStore();
-    const alice = new AccountRegistry(store).getOrCreate("alice");
+    const alice = new AccountRegistry(store).getOrInsertByUsername("alice");
     const reopened = new AccountRegistry(store);
     assert.equal(reopened.getPlayerByRef(alice.accountId).username, "alice");
-    assert.deepEqual(reopened.getOrCreate("alice"), alice);
+    assert.deepEqual(reopened.getOrInsertByUsername("alice"), alice);
 });

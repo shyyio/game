@@ -980,7 +980,7 @@ export class LaneIndex extends AbstractSystem {
                 this._lanesByChunk.delete(chunkKey);
             }
         }
-        this._getBatchByChunkKey(chunkKey, lanes.headCell[laneRow]).addLaneDeleted(laneEid);
+        this._getOrAddBatchByChunkKey(chunkKey, lanes.headCell[laneRow]).addLaneDeleted(laneEid);
         this.engine.components.destroyEntity(laneEid);
     }
 
@@ -1274,7 +1274,7 @@ export class LaneIndex extends AbstractSystem {
         const lanes = this.lanes.store;
         const leadItemEid = lanes.firstItem[laneRow];
         const itemRow = this.items.getRowByEid(leadItemEid);
-        this._getBatchByLaneRow(laneRow).addDelete(laneEid, this.items.store.itemRef[itemRow]);
+        this._getOrAddBatchByLaneRow(laneRow).addDelete(laneEid, this.items.store.itemRef[itemRow]);
         lanes.firstItem[laneRow] = this.items.store.nextItem[itemRow];
         if (lanes.firstItem[laneRow] === NO_EID) {
             lanes.lastItem[laneRow] = NO_EID;
@@ -1300,7 +1300,7 @@ export class LaneIndex extends AbstractSystem {
             if (items.gap[itemRow] > 0) {
                 items.gap[itemRow] -= 1;
                 this.lanes.store.headGap[laneRow] += 1;
-                this._getBatchByLaneRow(laneRow).addUpsert(
+                this._getOrAddBatchByLaneRow(laneRow).addUpsert(
                     laneEid,
                     items.itemRef[itemRow],
                     items.gap[itemRow],
@@ -1328,7 +1328,7 @@ export class LaneIndex extends AbstractSystem {
         this._pushItem(laneEid, itemEid, lanes.headGap[laneRow] - 1);
         lanes.headGap[laneRow] = 0;
         const itemRow = this.items.getRowByEid(itemEid);
-        this._getBatchByLaneRow(laneRow).addUpsert(
+        this._getOrAddBatchByLaneRow(laneRow).addUpsert(
             laneEid,
             this.items.store.itemRef[itemRow],
             this.items.store.gap[itemRow],
@@ -1362,9 +1362,9 @@ export class LaneIndex extends AbstractSystem {
      * @param {number} laneRow - a lane's column laneRow
      * @returns {LaneItemBatchEvent}
      */
-    _getBatchByLaneRow(laneRow) {
+    _getOrAddBatchByLaneRow(laneRow) {
         const headCellEid = this.lanes.store.headCell[laneRow];
-        return this._getBatchByChunkKey(this._getChunkKeyByEid(headCellEid), headCellEid);
+        return this._getOrAddBatchByChunkKey(this._getChunkKeyByEid(headCellEid), headCellEid);
     }
 
     /**
@@ -1373,7 +1373,7 @@ export class LaneIndex extends AbstractSystem {
      * @param {number} eid - a cell in that chunk, positioning the batch
      * @returns {LaneItemBatchEvent}
      */
-    _getBatchByChunkKey(chunkKey, eid) {
+    _getOrAddBatchByChunkKey(chunkKey, eid) {
         const existing = this._batches.get(chunkKey);
         if (existing !== undefined) {
             return existing;
@@ -1426,7 +1426,7 @@ export class LaneIndex extends AbstractSystem {
      */
     _addLaneItemSyncs(laneEid) {
         const laneRow = this.lanes.getRowByLaneRef(laneEid);
-        const batch = this._getBatchByLaneRow(laneRow);
+        const batch = this._getOrAddBatchByLaneRow(laneRow);
         for (const item of this.getItemsByLaneRef(laneEid)) {
             batch.addSync(laneEid, item.itemRef, item.gap, item.itemTypeId, item.birthTick);
         }

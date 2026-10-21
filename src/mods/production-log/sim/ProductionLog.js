@@ -1,4 +1,4 @@
-import {getOrCreate} from "@spup/sdk";
+import {getOrAdd} from "@spup/sdk";
 import {ITEM_PRODUCED_TABLE, LEADERBOARD_PAGE_SIZE} from "../common/constants.js";
 import {ItemLeaderboardEvent} from "../common/events.js";
 
@@ -23,7 +23,7 @@ export class ProductionLog {
      * @returns {boolean} whether this is the player's first of the item type
      */
     add(playerRef, itemTypeId, amount) {
-        const counts = getOrCreate(this._byPlayer, playerRef, () => new Map());
+        const counts = getOrAdd(this._byPlayer, playerRef, () => new Map());
         const previous = counts.get(itemTypeId);
         if (previous === undefined) {
             counts.set(itemTypeId, amount);

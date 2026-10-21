@@ -96,7 +96,7 @@ export class ExtractorBehavior extends AbstractBehavior {
         extractors.attach(eid);
         const extractor = extractors.store;
         const row = extractors.getRowByEid(eid);
-        const output = engine.getPortAt(type.outputPorts[0], message.x, message.y, message.direction);
+        const output = engine.getPlacedPortAt(type.outputPorts[0], message.x, message.y, message.direction);
         extractor.outputPort[row] = output.port;
         extractor.processingTicks[row] = this.processingTicks;
         const resource = engine.space.getUserDataAt(message.x, message.y, LAYER_RESOURCE);

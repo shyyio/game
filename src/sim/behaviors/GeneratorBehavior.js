@@ -95,13 +95,13 @@ export class GeneratorBehavior extends AbstractBehavior {
         generators.attach(eid);
         const generator = generators.store;
         const row = generators.getRowByEid(eid);
-        const output = engine.getPortAt(type.outputPorts[0], message.x, message.y, message.direction);
+        const output = engine.getPlacedPortAt(type.outputPorts[0], message.x, message.y, message.direction);
         generator.outputPort[row] = output.port;
         generator.processingTicks[row] = this.processingTicks;
         engine.portItems.addOutputPort(output.port, output.tile.x, output.tile.y);
         syncFluidSource(engine, output.port, this.output);
         if (this.hasSecondaryPort) {
-            const secondary = engine.getPortAt(type.outputPorts[1], message.x, message.y, message.direction);
+            const secondary = engine.getPlacedPortAt(type.outputPorts[1], message.x, message.y, message.direction);
             generator.outputPort2[row] = secondary.port;
             generator.processingTicks2[row] = this.secondaryOutput.processingTicks;
             engine.portItems.addOutputPort(secondary.port, secondary.tile.x, secondary.tile.y);

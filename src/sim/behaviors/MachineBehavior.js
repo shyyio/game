@@ -172,16 +172,16 @@ export class MachineBehavior extends AbstractBehavior {
         machine.inputCount[row] = this.inputCount;
         machine.processingTicks[row] = this.processingTicks;
         for (const [i, port] of type.inputPorts.entries()) {
-            const inputPort = engine.getPortAt(port, message.x, message.y, message.direction).port;
+            const inputPort = engine.getPlacedPortAt(port, message.x, message.y, message.direction).port;
             machine[IN_COLS[i]][row] = inputPort;
             if (port.fluid) {
                 engine.ports.markFluid(inputPort);
             }
         }
-        const output = engine.getPortAt(type.outputPorts[0], message.x, message.y, message.direction);
+        const output = engine.getPlacedPortAt(type.outputPorts[0], message.x, message.y, message.direction);
         machine.outputPort[row] = output.port;
         if (this.hasByproductPort) {
-            const byproductOutput = engine.getPortAt(type.outputPorts[1], message.x, message.y, message.direction);
+            const byproductOutput = engine.getPlacedPortAt(type.outputPorts[1], message.x, message.y, message.direction);
             machine.outputPort2[row] = byproductOutput.port;
             engine.portItems.addOutputPort(byproductOutput.port, byproductOutput.tile.x, byproductOutput.tile.y);
         }

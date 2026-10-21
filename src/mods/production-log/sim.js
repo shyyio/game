@@ -1,4 +1,4 @@
-import {AbstractSimMod, PLAYER_REF_NONE, getOrCreate} from "@spup/sdk";
+import {AbstractSimMod, PLAYER_REF_NONE, getOrAdd} from "@spup/sdk";
 import {ITEM_PRODUCED_TABLE} from "./common/constants.js";
 import {
     ProductionLogRequestMessage,
@@ -95,7 +95,7 @@ export class ProductionLogSimMod extends AbstractSimMod {
             return;
         }
         if (this._log.add(playerRef, itemTypeId, amount)) {
-            getOrCreate(this._discovered, playerRef, () => []).push(itemTypeId);
+            getOrAdd(this._discovered, playerRef, () => []).push(itemTypeId);
         }
     }
 

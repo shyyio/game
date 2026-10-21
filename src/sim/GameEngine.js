@@ -640,7 +640,7 @@ export class GameEngine {
     }
 
     /**
-     * Resolves the shared edge port for a PortDefinition on an object placed with its origin tile
+     * The existing shared edge port for a PortDefinition on an object placed with its origin tile
      * at (x, y) facing `direction`: the definition's UP-frame offset and flow direction rotated by
      * the placement. `tile` is the tile the flow enters, which is where a rendered port's item is
      * drawn.
@@ -650,7 +650,7 @@ export class GameEngine {
      * @param {Direction} direction
      * @returns {PlacedPort}
      */
-    getPortAt(port, x, y, direction) {
+    getPlacedPortAt(port, x, y, direction) {
         const placed = portAt(port, x, y, direction);
         const tile = {x: placed.x, y: placed.y};
         return {port: this.ports.getPortEidAt(placed.x, placed.y, placed.direction), tile};

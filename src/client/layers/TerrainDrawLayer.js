@@ -59,7 +59,7 @@ export class TerrainDrawLayer extends AbstractChunkedDrawLayer {
      * @private
      * @returns {TerrainCellTable}
      */
-    _getCellTable() {
+    _getOrAddCellTable() {
         if (this._cellTable === null) {
             this._cellTable = new TerrainCellTable(this._biomes, this.textureCache);
         }
@@ -140,7 +140,7 @@ export class TerrainDrawLayer extends AbstractChunkedDrawLayer {
         if (this._isMapMode) {
             return true;
         }
-        return !this._getCellTable().coversEveryBiome;
+        return !this._getOrAddCellTable().coversEveryBiome;
     }
 
     /**
@@ -274,7 +274,7 @@ export class TerrainDrawLayer extends AbstractChunkedDrawLayer {
      * @returns {void}
      */
     _addMesh(node, chunkKey, bake) {
-        const cells = this._getCellTable();
+        const cells = this._getOrAddCellTable();
         if (!cells.hasArt) {
             return;
         }

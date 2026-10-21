@@ -91,7 +91,7 @@ export class AuthHttpServer extends AbstractHttpServer {
                 rejectRequest(res, "400 Bad Request", "Invalid username", {cors: true});
                 return;
             }
-            const account = this._accounts.getOrCreate(username);
+            const account = this._accounts.getOrInsertByUsername(username);
             const sessionToken = this._tokens.mintSession(account.accountId);
             respondJson(res, {accountId: account.accountId, username: account.username, sessionToken});
         });
@@ -175,7 +175,7 @@ export class AuthHttpServer extends AbstractHttpServer {
             rejectRequest(res, "401 Unauthorized", "Missing or invalid bearer token", {cors: true});
             return;
         }
-        respondJson(res, {servers: this._servers.getServers()});
+        respondJson(res, {servers: this._servers.readServers()});
     }
 
     /**

@@ -6,7 +6,7 @@ import {LAYER_SURFACE} from "@/common/constants.js";
 test("An edge port shares a tile with a cell without occupying it", async () => {
     const engine = new GameEngine();
     await engine.init();
-    const port = engine.ports.getPortEidAt(4, 7, 0);
+    const port = engine.ports.getOrCreatePortEidAt(4, 7, 0);
 
     assert.equal(engine.space.isEveryCellFree([{x: 4, y: 7, layer: LAYER_SURFACE}]), true, "a port claims no cell");
 

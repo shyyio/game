@@ -72,3 +72,14 @@ test("the sweep keeps a port that a live object still produces into or consumes 
     assert.deepEqual(engine.ports.getProducerEidsByPortEid(edge), [parent], "and its bindings survive the sweep");
     assert.deepEqual(engine.ports.getConsumerEidsByPortEid(edge), [turn]);
 });
+
+test("a lookup at an edge no port stands on throws", async () => {
+    const engine = await setup();
+    assert.throws(() => engine.ports.getPortEidAt(5, 5, Direction.UP), /No port at \(5, 5\)/);
+});
+
+test("a lookup finds the port a placed object created", async () => {
+    const engine = await setup();
+    engine.applyMessage(new CreateObjectMessage(TestMachineType.objectTypeId, 5, 5, Direction.UP));
+    assert.equal(engine.ports.getPortEidAt(5, 5, Direction.UP), engine.ports.getPortEidAtOrNull(5, 5, Direction.UP));
+});

@@ -13,7 +13,7 @@ const UNDECLARED = 99_999;
 test("production counts survive a save/load", async () => {
     const store = new NodeSaveStore(":memory:");
     const game = await makeGame([], store);
-    const alice = game.players.getOrCreate("sub-alice", "alice");
+    const alice = game.players.getOrAddBySub("sub-alice", "alice");
     game.simEngine.itemProduced.notify(alice.playerRef, IRON, 5);
     await game.save();
 
@@ -30,7 +30,7 @@ test("production counts survive a save/load", async () => {
 test("a count for an item type no mod declares any more does not come back", async () => {
     const store = new NodeSaveStore(":memory:");
     const game = await makeGame([], store);
-    const alice = game.players.getOrCreate("sub-alice", "alice");
+    const alice = game.players.getOrAddBySub("sub-alice", "alice");
     game.simEngine.itemProduced.notify(alice.playerRef, UNDECLARED, 5);
     const declared = Array.from(game.modRegistry.items.getEntries())[0][0];
     game.simEngine.itemProduced.notify(alice.playerRef, declared, 2);

@@ -43,7 +43,7 @@ function claimsOf(token) {
 
 test("a reconnect token names the account and the one origin it is good for", (t) => {
     const {accounts, tokens} = services(t);
-    const account = accounts.getOrCreate("player");
+    const account = accounts.getOrInsertByUsername("player");
 
     const verified = tokens.verifyReconnect(tokens.mintReconnect(account, ORIGIN));
 
@@ -53,7 +53,7 @@ test("a reconnect token names the account and the one origin it is good for", (t
 
 test("a forged or tampered reconnect token verifies to nothing", (t) => {
     const {accounts, tokens} = services(t);
-    const account = accounts.getOrCreate("player");
+    const account = accounts.getOrInsertByUsername("player");
     const token = tokens.mintReconnect(account, ORIGIN);
     const [payload, signature] = token.split(".");
     const swapped = Buffer.from(JSON.stringify({
@@ -69,7 +69,7 @@ test("a forged or tampered reconnect token verifies to nothing", (t) => {
 
 test("an expired reconnect token stops working", (t) => {
     const {accounts, tokens} = services(t);
-    const account = accounts.getOrCreate("player");
+    const account = accounts.getOrInsertByUsername("player");
     const realNow = Date.now;
     Date.now = () => realNow() - 13 * 60 * 60 * 1000;
     const stale = tokens.mintReconnect(account, ORIGIN);

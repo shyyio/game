@@ -88,8 +88,8 @@ export class GateBehavior extends AbstractBehavior {
         gates.attach(eid);
         const gate = gates.store;
         const row = gates.getRowByEid(eid);
-        gate.inputPort[row] = engine.getPortAt(type.inputPorts[0], message.x, message.y, message.direction).port;
-        gate.outputPort[row] = engine.getPortAt(type.outputPorts[0], message.x, message.y, message.direction).port;
+        gate.inputPort[row] = engine.getPlacedPortAt(type.inputPorts[0], message.x, message.y, message.direction).port;
+        gate.outputPort[row] = engine.getPlacedPortAt(type.outputPorts[0], message.x, message.y, message.direction).port;
         gate.open[row] = 1;
         const kinds = gateConnections(
             (tx, ty) => GateBehavior._getOccupantAtOrNull(engine, tx, ty),

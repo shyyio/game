@@ -3,7 +3,7 @@ import {AbstractDrawLayer} from "@/client/layers/AbstractDrawLayer.js";
 import {ChunkNode} from "@/client/layers/ChunkNode.js";
 import {isSameChunkSet} from "@/client/constants.js";
 import {NotImplementedError} from "@/common/error.js";
-import {getOrCreate} from "@/common/util.js";
+import {getOrAdd} from "@/common/util.js";
 
 /**
  * A layer whose children group per chunk under {@link ChunkNode} roots: chunk roots mount and
@@ -118,7 +118,7 @@ export class AbstractChunkedDrawLayer extends AbstractDrawLayer {
      * @returns {ChunkNode}
      */
     _node(chunkKey) {
-        return getOrCreate(this._chunks, chunkKey, () => {
+        return getOrAdd(this._chunks, chunkKey, () => {
             const node = new ChunkNode();
             this._initChunkNode(node, chunkKey);
             return node;

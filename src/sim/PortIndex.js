@@ -139,11 +139,11 @@ export class PortIndex {
     bindEndpoints(eid, type, x, y, direction) {
         for (const definition of type.getActivePortsByKind("outputPorts")) {
             const edge = portAt(definition, x, y, direction);
-            push(this._producersByPort, this.getPortEidAt(edge.x, edge.y, edge.direction), eid);
+            push(this._producersByPort, this.getOrCreatePortEidAt(edge.x, edge.y, edge.direction), eid);
         }
         for (const definition of type.getActivePortsByKind("inputPorts")) {
             const edge = portAt(definition, x, y, direction);
-            push(this._consumersByPort, this.getPortEidAt(edge.x, edge.y, edge.direction), eid);
+            push(this._consumersByPort, this.getOrCreatePortEidAt(edge.x, edge.y, edge.direction), eid);
         }
     }
 
@@ -289,7 +289,7 @@ export class PortIndex {
      * @param {number} direction
      * @returns {number} the port eid
      */
-    getPortEidAt(x, y, direction) {
+    getOrCreatePortEidAt(x, y, direction) {
         const key = edgeKey(x, y, direction);
         let eid = this._byEdge.get(key);
         if (eid === undefined) {
@@ -301,9 +301,23 @@ export class PortIndex {
     }
 
     /**
-     * The existing port on the edge "flow entering tile (x, y) going `direction`", or null —
-     * {@link at} without the create, for an emitter that must not strand a payload in a port
-     * nothing consumes.
+     * The existing port on the edge "flow entering tile (x, y) going `direction`".
+     * @param {number} x
+     * @param {number} y
+     * @param {number} direction
+     * @returns {number} the port eid
+     */
+    getPortEidAt(x, y, direction) {
+        const eid = this._byEdge.get(edgeKey(x, y, direction));
+        if (eid === undefined) {
+            throw new Error(`No port at (${x}, ${y}) facing ${direction}`);
+        }
+        return eid;
+    }
+
+    /**
+     * The existing port on the edge "flow entering tile (x, y) going `direction`", or null, for an
+     * emitter that must not strand a payload in a port nothing consumes.
      * @param {number} x
      * @param {number} y
      * @param {number} direction

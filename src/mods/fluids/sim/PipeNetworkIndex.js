@@ -1,4 +1,4 @@
-import {EMPTY, NO_EID, Direction, chunkKeyAt, chunkOrigin, tileKeyAt, getOrCreate, removeFromGroup, AbstractSystem, AbstractComponent, FieldDefinition} from "@spup/sdk";
+import {EMPTY, NO_EID, Direction, chunkKeyAt, chunkOrigin, tileKeyAt, getOrAdd, removeFromGroup, AbstractSystem, AbstractComponent, FieldDefinition} from "@spup/sdk";
 import {PIPE_SEGMENT_CAPACITY, DIRECTIONS, joinedFluidType} from "../common/constants.js";
 import {
     PipeNetworkRecalculateEvent,
@@ -353,7 +353,7 @@ export class PipeNetworkIndex extends AbstractSystem {
                 if (tiles.has(tileKeyAt(nx, ny))) {
                     continue;
                 }
-                const inputPort = this.engine.ports.getPortEidAt(pipe.x, pipe.y, Direction.invert(direction));
+                const inputPort = this.engine.ports.getOrCreatePortEidAt(pipe.x, pipe.y, Direction.invert(direction));
                 this.engine.ports.markFluid(inputPort);
                 inputPorts.push(inputPort);
                 outEdges.push({x: nx, y: ny, direction, neighborKey: tileKeyAt(nx, ny)});
@@ -377,7 +377,7 @@ export class PipeNetworkIndex extends AbstractSystem {
         for (const key of tiles) {
             this._networkByTile.set(key, net);
         }
-        getOrCreate(this._networksByChunk, net.chunkKey, () => new Set()).add(net);
+        getOrAdd(this._networksByChunk, net.chunkKey, () => new Set()).add(net);
         // An adopted producer output port binds the type before the first payload.
         net.sourceGen = this.engine.ports.fluidSourceGeneration;
         if (net.fluidType === EMPTY) {
@@ -539,7 +539,7 @@ export class PipeNetworkIndex extends AbstractSystem {
             if (!engine.isTileSubscribed(net.originX, net.originY)) {
                 continue;
             }
-            const batch = getOrCreate(batches, net.chunkKey, () => new PipeFluidBatchEvent(net.originX, net.originY));
+            const batch = getOrAdd(batches, net.chunkKey, () => new PipeFluidBatchEvent(net.originX, net.originY));
             batch.add(net.netId, net.fluidType, net.amount);
         }
         for (const batch of batches.values()) {
@@ -639,7 +639,7 @@ export class PipeNetworkIndex extends AbstractSystem {
             if (pipe === null) {
                 throw new Error(`PipeNetworkMember references unknown pipe ${M.objectRef[eid]}`);
             }
-            getOrCreate(membersByNet, M.network[eid], () => []).push(pipe);
+            getOrAdd(membersByNet, M.network[eid], () => []).push(pipe);
         }
         for (const netEid of this._savedNetworks.getLiveEids()) {
             const pipes = membersByNet.get(netEid);

@@ -2,7 +2,7 @@ import {Container, Graphics, GraphicsContext} from "pixi.js";
 import {AbstractDrawLayer} from "@/client/layers/AbstractDrawLayer.js";
 import {DisplayPool} from "@/client/layers/DisplayPool.js";
 import {TILE_SIZE} from "@/client/constants.js";
-import {chunkKeyAt, getOrCreate} from "@/common/util.js";
+import {chunkKeyAt, getOrAdd} from "@/common/util.js";
 
 // Worker dot styling, in a row along the machine's top edge: every slot carries the same solid
 // black ring; a granted worker fills it green, a missing one yellow.
@@ -145,7 +145,7 @@ export class WorkerBadgeLayer extends AbstractDrawLayer {
             badge = undefined;
         }
         if (badge === undefined) {
-            badge = this._getPoolByStateKey(stateKey).acquire(workers, granted);
+            badge = this._getOrAddPoolByStateKey(stateKey).acquire(workers, granted);
             this._badges.set(machineId, badge);
         }
 
@@ -154,7 +154,7 @@ export class WorkerBadgeLayer extends AbstractDrawLayer {
             bounds.minTileX * TILE_SIZE + DOT_LEFT_INSET,
             bounds.minTileY * TILE_SIZE + DOT_EDGE_INSET,
         );
-        const container = this._getContainerByChunkKey(chunkKeyAt(bounds.minTileX, bounds.minTileY));
+        const container = this._getOrAddContainerByChunkKey(chunkKeyAt(bounds.minTileX, bounds.minTileY));
         if (badge.parent !== container) {
             container.addChild(badge);
         }
@@ -167,10 +167,10 @@ export class WorkerBadgeLayer extends AbstractDrawLayer {
      * @param {string} stateKey
      * @returns {DisplayPool}
      */
-    _getPoolByStateKey(stateKey) {
-        return getOrCreate(this._pools, stateKey, () => new DisplayPool(
+    _getOrAddPoolByStateKey(stateKey) {
+        return getOrAdd(this._pools, stateKey, () => new DisplayPool(
             (workers, granted) => new BadgeSprite(
-                this._getContextByStateKey(stateKey, workers, granted),
+                this._getOrAddContextByStateKey(stateKey, workers, granted),
                 stateKey,
             ),
             badge => {},
@@ -187,8 +187,8 @@ export class WorkerBadgeLayer extends AbstractDrawLayer {
      * @param {number} granted
      * @returns {GraphicsContext}
      */
-    _getContextByStateKey(stateKey, workers, granted) {
-        return getOrCreate(this._contexts, stateKey, () => {
+    _getOrAddContextByStateKey(stateKey, workers, granted) {
+        return getOrAdd(this._contexts, stateKey, () => {
             const context = new GraphicsContext();
             for (let i = 0; i < workers; i += 1) {
                 let dotColor;
@@ -212,8 +212,8 @@ export class WorkerBadgeLayer extends AbstractDrawLayer {
      * @param {number} chunkKey
      * @returns {BadgeChunkContainer}
      */
-    _getContainerByChunkKey(chunkKey) {
-        return getOrCreate(this._chunkContainers, chunkKey, () => {
+    _getOrAddContainerByChunkKey(chunkKey) {
+        return getOrAdd(this._chunkContainers, chunkKey, () => {
             const container = new BadgeChunkContainer(chunkKey);
             this.addChild(container);
             return container;
@@ -241,7 +241,7 @@ export class WorkerBadgeLayer extends AbstractDrawLayer {
         }
         this._badges.delete(machineId);
         // An overflow destroy() leaves the shared context alone (the badge never owned it).
-        this._getPoolByStateKey(badge.stateKey).release(badge);
+        this._getOrAddPoolByStateKey(badge.stateKey).release(badge);
     }
 }
 

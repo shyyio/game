@@ -1,4 +1,4 @@
-import {getOrCreate, removeFromGroup, chunkKeyAt} from "@/common/util.js";
+import {getOrAdd, removeFromGroup, chunkKeyAt} from "@/common/util.js";
 
 const EMPTY_OBJECT_REFS = new Set();
 
@@ -84,8 +84,8 @@ export class WorkerAssignmentIndex {
      */
     setAssignment(assignment) {
         this._byObjectRef.set(assignment.objectRef, assignment);
-        getOrCreate(this._byChunk, chunkKeyAt(assignment.x, assignment.y), () => new Set()).add(assignment.objectRef);
-        getOrCreate(this._byComponent, assignment.component, () => new Set()).add(assignment.objectRef);
+        getOrAdd(this._byChunk, chunkKeyAt(assignment.x, assignment.y), () => new Set()).add(assignment.objectRef);
+        getOrAdd(this._byComponent, assignment.component, () => new Set()).add(assignment.objectRef);
     }
 
     /**

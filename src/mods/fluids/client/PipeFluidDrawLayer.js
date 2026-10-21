@@ -3,7 +3,7 @@ import {
     Graphics,
     TILE_SIZE,
     EMPTY,
-    getOrCreate,
+    getOrAdd,
     removeFromGroup,
 } from "@spup/sdk/client";
 import {isPipeType} from "../common/objectTypes.js";
@@ -71,7 +71,7 @@ export class PipeFluidDrawLayer extends AbstractChunkedDrawLayer {
         this.removePipe(entry.id);
         const fill = new PipeFillSprite(entry.tileX, entry.tileY, entry.chunkKey);
         this._fills.set(entry.id, fill);
-        getOrCreate(this._fillsByChunk, fill.chunkKey, () => new Set()).add(fill);
+        getOrAdd(this._fillsByChunk, fill.chunkKey, () => new Set()).add(fill);
         this._node(fill.chunkKey).sprites.addChild(fill.graphics);
         this._memberAdded(fill.chunkKey);
     }

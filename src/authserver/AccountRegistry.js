@@ -23,7 +23,7 @@ export class AccountEntry {
 }
 
 /**
- * The account roster backing dummy username-only login; getOrCreate is the seam Steam OpenID
+ * The account roster backing dummy username-only login; getOrAdd is the seam Steam OpenID
  * replaces later.
  */
 export class AccountRegistry {
@@ -40,7 +40,7 @@ export class AccountRegistry {
      * @param {string} username
      * @returns {AccountEntry}
      */
-    getOrCreate(username) {
+    getOrInsertByUsername(username) {
         if (!USERNAME_PATTERN.test(username)) {
             throw new RangeError(`Invalid username: ${JSON.stringify(username)}`);
         }

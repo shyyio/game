@@ -71,8 +71,8 @@ export class TankBehavior extends AbstractBehavior {
         tanks.attach(eid);
         const tank = tanks.store;
         const row = tanks.getRowByEid(eid);
-        tank.inputPort[row] = engine.getPortAt(type.inputPorts[0], message.x, message.y, message.direction).port;
-        tank.outputPort[row] = engine.getPortAt(type.outputPorts[0], message.x, message.y, message.direction).port;
+        tank.inputPort[row] = engine.getPlacedPortAt(type.inputPorts[0], message.x, message.y, message.direction).port;
+        tank.outputPort[row] = engine.getPlacedPortAt(type.outputPorts[0], message.x, message.y, message.direction).port;
         tank.capacity[row] = this.capacity;
         engine.ports.markFluid(tank.inputPort[row]);
         engine.ports.markFluid(tank.outputPort[row]);

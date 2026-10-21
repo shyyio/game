@@ -2,7 +2,7 @@ import {Container, Graphics, Text} from "pixi.js";
 import {AbstractDrawLayer} from "@/client/layers/AbstractDrawLayer.js";
 import {CHUNK_PX, GAME_FONT, TILE_SIZE, ViewMode} from "@/client/constants.js";
 import {CHUNK_SIZE, PLAYER_REF_NONE} from "@/common/constants.js";
-import {chunkCenter, chunkOrdinal, chunkOrigin, chunkPosition, getOrCreate, isInRegion} from "@/common/util.js";
+import {chunkCenter, chunkOrdinal, chunkOrigin, chunkPosition, getOrAdd, isInRegion} from "@/common/util.js";
 import {claimColor, CLAIM_FILL_ALPHA, CLAIM_BORDER_ALPHA} from "@/client/Theme.js";
 import {ChunkPermission} from "@/common/ClaimEvents.js";
 import {drawHomeIcon, drawFriendIcon} from "@/client/hud/icons.js";
@@ -167,7 +167,7 @@ export class ChunkClaimsDrawLayer extends AbstractDrawLayer {
                 }
                 territory = ownTerritory;
             } else {
-                territory = getOrCreate(territories, owner, () => ({chunks: [], sumX: 0, sumY: 0}));
+                territory = getOrAdd(territories, owner, () => ({chunks: [], sumX: 0, sumY: 0}));
             }
             const center = chunkCenter(chunk);
             territory.chunks.push(chunk);
@@ -185,7 +185,7 @@ export class ChunkClaimsDrawLayer extends AbstractDrawLayer {
             }
         }
         for (const [owner, territory] of territories) {
-            const label = getOrCreate(this._labels, owner, () => {
+            const label = getOrAdd(this._labels, owner, () => {
                 const created = new Text({
                     text: "",
                     style: {
@@ -414,7 +414,7 @@ export class ChunkClaimsDrawLayer extends AbstractDrawLayer {
      * @returns {void}
      */
     _drawChunk(chunkKey, owner) {
-        const graphics = getOrCreate(this._graphics, chunkKey, () => {
+        const graphics = getOrAdd(this._graphics, chunkKey, () => {
             const created = new Graphics();
             const origin = chunkOrigin(chunkKey);
             created.position.set(origin.x * TILE_SIZE, origin.y * TILE_SIZE);

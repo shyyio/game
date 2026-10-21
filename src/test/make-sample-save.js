@@ -37,8 +37,8 @@ for (let i = 0; i < 5; i += 1) {
 }
 
 // Two players, a one-way friendship, and a claim on the extractor's chunk.
-const alice = game.players.getOrCreate("sub-alice", "alice");
-const bob = game.players.getOrCreate("sub-bob", "bob");
+const alice = game.players.getOrAddBySub("sub-alice", "alice");
+const bob = game.players.getOrAddBySub("sub-bob", "bob");
 game.players.addFriend(alice.playerRef, bob.playerRef);
 game.claims.claim(alice.playerRef, chunkKeyAt(5, 5), alice.maxChunks);
 

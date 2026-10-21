@@ -31,7 +31,7 @@ export class PlayerEntry {
 
 /**
  * The persistent player roster: stable ids, auth-server identities, display names, chunk
- * allowances, friend lists. Identity resolution lives in getOrCreate, keyed by the auth server's
+ * allowances, friend lists. Identity resolution lives in getOrAdd, keyed by the auth server's
  * pairwise sub — display names are cosmetic only and may repeat across accounts.
  */
 export class PlayerRegistry {
@@ -60,7 +60,7 @@ export class PlayerRegistry {
      * @param {string} username
      * @returns {PlayerEntry}
      */
-    getOrCreate(sub, username) {
+    getOrAddBySub(sub, username) {
         if (typeof sub !== "string" || sub.length === 0) {
             throw new RangeError(`Invalid sub: ${JSON.stringify(sub)}`);
         }

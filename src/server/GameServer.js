@@ -273,7 +273,7 @@ export class GameServer extends AbstractHttpServer {
             ws.end(CLOSE_CODE_BAD_SIGN_IN);
             return;
         }
-        const entry = this._game.players.getOrCreate(claims.sub, claims.name);
+        const entry = this._game.players.getOrAddBySub(claims.sub, claims.name);
         const superseded = this._sessionsByPlayer.get(entry.playerRef);
         if (superseded !== undefined) {
             // The close callback runs the usual disconnect cleanup.

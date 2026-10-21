@@ -47,7 +47,7 @@ test("verifies a real token minted by the auth server", async () => {
     try {
         const verifier = new JwksVerifier(baseUrl);
         await verifier.load();
-        const account = accounts.getOrCreate("alice");
+        const account = accounts.getOrInsertByUsername("alice");
         const token = tokens.mint(account, ORIGIN);
         const claims = verifier.verify(token, ORIGIN);
         assert.notEqual(claims, null);
@@ -63,7 +63,7 @@ test("rejects a token minted for a different origin", async () => {
     try {
         const verifier = new JwksVerifier(baseUrl);
         await verifier.load();
-        const account = accounts.getOrCreate("alice");
+        const account = accounts.getOrInsertByUsername("alice");
         const token = tokens.mint(account, "wss://other.example:443");
         assert.equal(verifier.verify(token, ORIGIN), null);
     } finally {
@@ -76,7 +76,7 @@ test("rejects a tampered signature", async () => {
     try {
         const verifier = new JwksVerifier(baseUrl);
         await verifier.load();
-        const account = accounts.getOrCreate("alice");
+        const account = accounts.getOrInsertByUsername("alice");
         const token = tokens.mint(account, ORIGIN);
         const [header, payload, signature] = token.split(".");
         // Flips the first char, not the last: base64url's final char can carry unused padding

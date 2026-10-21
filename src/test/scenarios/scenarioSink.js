@@ -75,7 +75,7 @@ class SinkBehavior extends AbstractBehavior {
         const sinks = engine.components.getComponentByName(SINK_COMPONENT);
         sinks.attach(eid);
         const row = sinks.getRowByEid(eid);
-        sinks.store.inputPort[row] = engine.getPortAt(type.inputPorts[0], message.x, message.y, message.direction).port;
+        sinks.store.inputPort[row] = engine.getPlacedPortAt(type.inputPorts[0], message.x, message.y, message.direction).port;
     }
 
     /**

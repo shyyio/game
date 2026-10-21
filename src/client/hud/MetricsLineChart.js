@@ -29,7 +29,7 @@ class ChartColors {
      * @param {string} key
      * @returns {number} categorical slot index, or -1 past the palette's capacity
      */
-    getIndexByKey(key) {
+    getOrAddIndexByKey(key) {
         let index = this._indexByKey.get(key);
         if (index === undefined) {
             if (this._nextIndex < MAX_CATEGORICAL_SERIES) {
@@ -48,7 +48,7 @@ class ChartColors {
      * @returns {string}
      */
     getColorByKey(key) {
-        const index = this.getIndexByKey(key);
+        const index = this.getOrAddIndexByKey(key);
         if (index === -1) {
             return INK_MUTED;
         }
@@ -484,7 +484,7 @@ export class MetricsLineChart {
                 if (b.key === this._highlightKey) {
                     return -1;
                 }
-                return this._colors.getIndexByKey(a.key) - this._colors.getIndexByKey(b.key);
+                return this._colors.getOrAddIndexByKey(a.key) - this._colors.getOrAddIndexByKey(b.key);
             });
     }
 

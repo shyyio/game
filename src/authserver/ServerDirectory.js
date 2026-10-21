@@ -18,7 +18,7 @@ export class ServerDirectory {
     /**
      * @returns {{origin: string}[]}
      */
-    getServers() {
+    readServers() {
         if (!existsSync(this._path)) {
             return this._lastGood;
         }

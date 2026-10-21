@@ -1,4 +1,4 @@
-import {getOrCreate} from "@/common/util.js";
+import {getOrAdd} from "@/common/util.js";
 
 /**
  * A named section of item types; same-name categories merge and sections sort by name.
@@ -25,7 +25,7 @@ export class ItemCategory {
             if (category.name === "") {
                 throw new Error("Item category with empty name");
             }
-            const existing = getOrCreate(merged, category.name, () => new ItemCategory(category.name, {}));
+            const existing = getOrAdd(merged, category.name, () => new ItemCategory(category.name, {}));
             Object.assign(existing.items, category.items);
         }
         return Array.from(merged.values()).sort((a, b) => a.name.localeCompare(b.name));

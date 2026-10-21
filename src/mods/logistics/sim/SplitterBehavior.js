@@ -65,10 +65,10 @@ export class SplitterBehavior extends AbstractBehavior {
     }
 
     onSpawn(engine, eid, type, message) {
-        const inA = engine.getPortAt(type.inputPorts[0], message.x, message.y, message.direction);
-        const inB = engine.getPortAt(type.inputPorts[1], message.x, message.y, message.direction);
-        const outA = engine.getPortAt(type.outputPorts[0], message.x, message.y, message.direction);
-        const outB = engine.getPortAt(type.outputPorts[1], message.x, message.y, message.direction);
+        const inA = engine.getPlacedPortAt(type.inputPorts[0], message.x, message.y, message.direction);
+        const inB = engine.getPlacedPortAt(type.inputPorts[1], message.x, message.y, message.direction);
+        const outA = engine.getPlacedPortAt(type.outputPorts[0], message.x, message.y, message.direction);
+        const outB = engine.getPlacedPortAt(type.outputPorts[1], message.x, message.y, message.direction);
         this._wire(engine, eid, {inputPortA: inA.port, inputPortB: inB.port, outputPortA: outA.port, outputPortB: outB.port});
         engine.portItems.addOutputPort(outA.port, outA.tile.x, outA.tile.y);
         engine.portItems.addOutputPort(outB.port, outB.tile.x, outB.tile.y);
@@ -153,10 +153,10 @@ export class SplitterBehavior extends AbstractBehavior {
      */
     placeSplitter(engine, x, y) {
         return this.addSplitter(engine, {
-            inputPortA: engine.ports.getPortEidAt(x, y, Direction.UP),
-            inputPortB: engine.ports.getPortEidAt(x + 1, y, Direction.UP),
-            outputPortA: engine.ports.getPortEidAt(x, y - 1, Direction.UP),
-            outputPortB: engine.ports.getPortEidAt(x + 1, y - 1, Direction.UP),
+            inputPortA: engine.ports.getOrCreatePortEidAt(x, y, Direction.UP),
+            inputPortB: engine.ports.getOrCreatePortEidAt(x + 1, y, Direction.UP),
+            outputPortA: engine.ports.getOrCreatePortEidAt(x, y - 1, Direction.UP),
+            outputPortB: engine.ports.getOrCreatePortEidAt(x + 1, y - 1, Direction.UP),
         });
     }
 

@@ -224,7 +224,7 @@ export class SpriteEditorSession {
         }
         this._strokeBases.clear();
         for (const target of this.paintTargets) {
-            const pixels = this._getPixelsByFrame(target);
+            const pixels = this._getOrAddPixelsByFrame(target);
             this._strokeBases.set(target.name, clone(pixels));
             if (this.state.tool === TOOL_FILL) {
                 floodFill(pixels, x, y, this.rgba, SOURCE_BLOCK);
@@ -248,7 +248,7 @@ export class SpriteEditorSession {
         }
         // The stroke stays on the frames it began on, whatever the option does mid-drag.
         for (const [frameName, base] of this._strokeBases) {
-            const pixels = this._getPixelsByFrame(this.frameByName.get(frameName));
+            const pixels = this._getOrAddPixelsByFrame(this.frameByName.get(frameName));
             if (this.state.tool === TOOL_LINE || this.state.tool === TOOL_RECT) {
                 // Shapes preview from the stroke's base so dragging reshapes rather than accumulates.
                 pixels.data.set(base.data);
@@ -453,7 +453,7 @@ export class SpriteEditorSession {
      * @returns {ImageData}
      * @private
      */
-    _getPixelsByFrame(frame) {
+    _getOrAddPixelsByFrame(frame) {
         const pixels = this._pixelsByFrame.get(frame.name);
         if (pixels !== undefined) {
             return pixels;
@@ -532,7 +532,7 @@ export class SpriteEditorSession {
             if (stack.length === 0) {
                 continue;
             }
-            this._stack(to, target.name).push(clone(this._getPixelsByFrame(target)));
+            this._stack(to, target.name).push(clone(this._getOrAddPixelsByFrame(target)));
             const pixels = stack.pop();
             this._pixelsByFrame.set(target.name, pixels);
             this._push(target.name, pixels);
