@@ -142,6 +142,7 @@ auth-secret.json
 docs/
 .backup/
 .claude/
+_temp/
 
 # Markdown files (keep README.md)
 *.md
