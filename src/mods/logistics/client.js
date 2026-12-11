@@ -8,7 +8,6 @@ import {collectBeltTextures} from "./client/beltArt.js";
 import {collectObjectTextures, collectSymbolIcons} from "./client/objectArt.js";
 import {isBeltType, isGateType, isTerminalType} from "./common/objectTypes.js";
 import {
-    BELT_TUNNEL_UP,
     getBuildLevelByBeltKind,
     DRAW_LAYER_BELT,
     DRAW_LAYER_BELT_BURIED,
@@ -19,8 +18,6 @@ import {isPlacementBlockedByGate, gateConnections} from "./common/gateConnection
 import {
     AbstractClientMod,
     Direction,
-    Rectangle,
-    TILE_SIZE,
     LAYER_SURFACE,
     CONVEYS_ITEM,
     CONVEYS_FLUID,
@@ -107,7 +104,7 @@ export class LogisticsClientMod extends AbstractClientMod {
         this._terminalConfigLayer = new LogicTerminalConfigLayer(client.app, client.cache, client.modRegistry);
         client.objects.onSet(entry => {
             if (isBeltType(entry.data.type)) {
-                this._onBeltSet(client, entry);
+                this._onBeltSet(entry);
             }
             if (isGateType(entry.data.type)) {
                 this._predictGateMode(client, entry);
@@ -118,7 +115,7 @@ export class LogisticsClientMod extends AbstractClientMod {
         });
         client.objects.onRemove(entry => {
             if (isBeltType(entry.data.type)) {
-                this._onBeltRemoved(client, entry);
+                this._onBeltRemoved(entry);
             }
             if (isTerminalType(entry.data.type) && client.cache.get("logistics.configTarget") === entry.id) {
                 client.cache.writer("logistics").closeTerminalConfig();
@@ -221,42 +218,21 @@ export class LogisticsClientMod extends AbstractClientMod {
     }
 
     /**
-     * Adds a cached belt entry to the belt cache; a rising mouth also masks its buried half.
-     * @param {Client} client
+     * Adds a cached belt entry to the belt cache.
      * @param {CacheEntry} entry
      * @private
      */
-    _onBeltSet(client, entry) {
-        const kind = entry.data.type.beltKind;
-        this._belts.add(entry.id, entry.tileX, entry.tileY, entry.data.direction, kind);
-        if (kind === BELT_TUNNEL_UP) {
-            this._addTunnelMask(client, entry);
-        }
+    _onBeltSet(entry) {
+        this._belts.add(entry.id, entry.tileX, entry.tileY, entry.data.direction, entry.data.type.beltKind);
     }
 
     /**
-     * Clears everything hanging off a removed belt entry.
-     * @param {Client} client
+     * Removes a belt entry from the belt cache.
      * @param {CacheEntry} entry
      * @private
      */
-    _onBeltRemoved(client, entry) {
+    _onBeltRemoved(entry) {
         this._belts.remove(entry.id);
-        if (entry.data.type.beltKind === BELT_TUNNEL_UP) {
-            client.itemLayer.removeMask(`tunnel:${entry.id}`);
-        }
-    }
-
-    /**
-     * Hides an item gliding up a rising mouth until it surfaces at the via, in the tile's center;
-     * a sinking mouth needs none, its item hiding as it leaves the via.
-     * @param {Client} client
-     * @param {CacheEntry} entry
-     * @private
-     */
-    _addTunnelMask(client, entry) {
-        const buriedHalf = new Rectangle(0, TILE_SIZE / 2, TILE_SIZE, TILE_SIZE / 2);
-        client.itemLayer.addMask(`tunnel:${entry.id}`, entry.tileX, entry.tileY, buriedHalf, entry.data.direction);
     }
 
     /**

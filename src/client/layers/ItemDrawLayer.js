@@ -1,4 +1,4 @@
-import {Container, Graphics, Particle, ParticleContainer, Texture} from "pixi.js";
+import {Particle, ParticleContainer, Texture} from "pixi.js";
 import {AbstractDrawLayer} from "@/client/layers/AbstractDrawLayer.js";
 import {DisplayPool} from "@/client/layers/DisplayPool.js";
 import {KeyedDisplayPool} from "@/client/layers/KeyedDisplayPool.js";
@@ -10,6 +10,9 @@ import ReducedMotion from "@/client/ReducedMotion.js";
 // Items glide to each new position over this long (the game tick is 600ms, so they
 // arrive and briefly rest before the next move).
 const MOVE_DURATION_MS = 190;
+// An item in a tunnel, seen faded and shrunk through the ground.
+const BURIED_ITEM_ALPHA = 0.3;
+const BURIED_ITEM_SCALE = 0.8;
 
 /**
  * One level's item layer. Renders item particles keyed by id, with glide, driven imperatively by
@@ -100,30 +103,6 @@ export class ItemDrawLayer extends AbstractDrawLayer {
          */
         this._itemRegistry = items;
         /**
-         * Occluder graphics, keyed by caller-chosen key (owner id + role); this layer's
-         * inverse mask, hiding items beneath.
-         * @type {Object.<string, Graphics>}
-         * @private
-         */
-        this._masks = {};
-        /**
-         * The occluder graphics, applied as this layer's inverse alpha mask.
-         * @type {Container}
-         * @private
-         */
-        // A child so it shares the camera transform; kept out of the normal draw except debug.
-        this._maskContainer = new Container();
-        this._maskContainer.renderable = false;
-        this._maskContainer.includeInBuild = false;
-        this.addChild(this._maskContainer);
-
-        /**
-         * Whether debug mode shows the occluders instead of masking with them.
-         * @type {boolean}
-         * @private
-         */
-        this._debugMasks = false;
-        /**
          * Set when a move may have changed which items overlap which; the next tick re-sorts.
          * @type {boolean}
          * @private
@@ -168,8 +147,7 @@ export class ItemDrawLayer extends AbstractDrawLayer {
     }
 
     /**
-     * Places or repositions an item at a belt tile, with the texture for its item type. A isHidden
-     * item is still positioned, keeping its glide continuous.
+     * Places or repositions an item at a belt tile, with the texture for its item type.
      * @param {Object} move
      * @param {number|string} move.key - particle key (row id for belt items, namespaced string for output port items)
      * @param {number} move.tileX
@@ -178,17 +156,16 @@ export class ItemDrawLayer extends AbstractDrawLayer {
      * @param {Direction} move.sourceDirection - toward the parent belt (the input/bend edge)
      * @param {number} move.type - item type, selecting the texture
      * @param {boolean} [move.snap] - place at the target without animating (a re-sync)
-     * @param {boolean} [move.isHidden] - the item is under cover (in a tunnel)
      * @param {Point|null} [move.origin] - where a new item glides in from; null for a half-tile
      *     toward its source
      * @param {string|null} [move.handoffKey] - a new item carries on an item parked under it, if any
      */
-    moveItem({key, tileX, tileY, halfTile, sourceDirection, type, birthTick=NO_TICK, snap=false, isHidden=false, origin=null, handoffKey=null}) {
+    moveItem({key, tileX, tileY, halfTile, sourceDirection, type, birthTick=NO_TICK, snap=false, origin=null, handoffKey=null}) {
         if (!this._items.has(key) && this._handoffs.has(handoffKey)) {
             this._adoptHandoff(handoffKey, key, type);
         }
         const isNew = !this._items.has(key);
-        const particle = this._acquireItem(key, type, birthTick, isHidden);
+        const particle = this._acquireItem(key, type, birthTick, false);
         // Reduced motion puts the item on its new tile outright, no glide.
         const isSnapped = snap || ReducedMotion.isEnabled;
         particle.moveTo(tileX, tileY, halfTile, sourceDirection, isSnapped);
@@ -197,6 +174,8 @@ export class ItemDrawLayer extends AbstractDrawLayer {
         }
         if (particle.gliding) {
             this._gliding.add(particle);
+        } else {
+            particle.settleBurial();
         }
     }
 
@@ -207,25 +186,30 @@ export class ItemDrawLayer extends AbstractDrawLayer {
      * @param {number|string} key
      * @param {number} type - item type, selecting the texture
      * @param {number} birthTick - the tick the item was made on
-     * @param {boolean} isHidden - the item is under cover (in a tunnel)
+     * @param {boolean} isBuried - the item rides a tunnel
      * @returns {ItemParticle}
      */
-    _acquireItem(key, type, birthTick, isHidden) {
+    _acquireItem(key, type, birthTick, isBuried) {
         const definition = this._itemRegistry.getItemTypeOrDefaultByTypeId(type);
         const texture = this.textureCache.get(this._getTextureName(definition, birthTick));
         this._isOrderStale = true;
+        const isNew = !this._items.has(key);
         const particle = this._items.acquire(key, texture);
         particle.live = true;
         particle.itemTypeId = type;
         particle.birthTick = birthTick;
         particle.setTexture(texture);
-        particle.isHidden = isHidden;
+        particle.isBuried = isBuried;
         if (definition.isAging) {
             this._aging.add(particle);
         } else {
             this._aging.delete(particle);
         }
-        this._applyItemVisibility(particle);
+        if (isNew) {
+            particle.placeBurial(isBuried);
+        } else {
+            particle.buryTo(isBuried);
+        }
         return particle;
     }
 
@@ -266,19 +250,6 @@ export class ItemDrawLayer extends AbstractDrawLayer {
     }
 
     /**
-     * Applies an item's isHidden state: isHidden items render at alpha 0, except at 0.7 in debug mode.
-     * @param {ItemParticle} particle
-     * @private
-     */
-    _applyItemVisibility(particle) {
-        let alpha = 1;
-        if (particle.isHidden) {
-            alpha = this._debugMasks ? 0.7 : 0;
-        }
-        particle.setAlpha(alpha);
-    }
-
-    /**
      * The visible item nearest a world point, within `reach` of it on both axes; null if none is.
      * Picking by point, not by tile, so half-tile items straddling a tile edge are pickable.
      * @param {number} x - world pixels
@@ -316,13 +287,15 @@ export class ItemDrawLayer extends AbstractDrawLayer {
      * @param {number} move.entryDistance - the slot behind it, where a fresh sprite glides in from
      * @param {number} move.type - item type, selecting the texture
      * @param {boolean} [move.snap] - place at the target without animating (a re-sync)
-     * @param {boolean} [move.isHidden] - the item is under cover (in a tunnel)
+     * @param {boolean} [move.isBuried] - the item rides a tunnel
      */
-    moveItemAlong({key, path, distance, entryDistance, type, birthTick=NO_TICK, snap=false, isHidden=false}) {
-        const particle = this._acquireItem(key, type, birthTick, isHidden);
+    moveItemAlong({key, path, distance, entryDistance, type, birthTick=NO_TICK, snap=false, isBuried=false}) {
+        const particle = this._acquireItem(key, type, birthTick, isBuried);
         particle.moveAlong(path, distance, entryDistance, snap || ReducedMotion.isEnabled);
         if (particle.gliding) {
             this._gliding.add(particle);
+        } else {
+            particle.settleBurial();
         }
     }
 
@@ -363,7 +336,7 @@ export class ItemDrawLayer extends AbstractDrawLayer {
         if (particle === undefined) {
             return;
         }
-        if (ReducedMotion.isEnabled || particle.isHidden) {
+        if (ReducedMotion.isEnabled) {
             this.removeItem(key);
             return;
         }
@@ -459,81 +432,6 @@ export class ItemDrawLayer extends AbstractDrawLayer {
         // A released particle is parked in place at alpha 0, so the order of what remains holds.
         this._items.release(key);
     }
-
-    /**
-     * Adds a rectangular occluder at a tile so items hide where it covers.
-     * @param {string} key - caller-chosen key (owner id + role), used to remove it later
-     * @param {number} tileX
-     * @param {number} tileY
-     * @param {Rectangle} rect - occluder in tile-local pixels
-     * @param {Direction} direction - the owning object's facing; rotates the mask with it
-     */
-    addMask(key, tileX, tileY, rect, direction) {
-        this.removeMask(key);
-        const graphics = new Graphics()
-            .rect(rect.x, rect.y, rect.width, rect.height)
-            .fill(0x000000);
-        // Pivot on the tile center so the facing rotation turns the rect about the tile.
-        graphics.pivot.set(TILE_SIZE / 2, TILE_SIZE / 2);
-        graphics.angle = Direction.angle(direction);
-        graphics.position.set(tileX * TILE_SIZE + TILE_SIZE / 2, tileY * TILE_SIZE + TILE_SIZE / 2);
-        this._masks[key] = graphics;
-        this._maskContainer.addChild(graphics);
-        this._applyMask();
-    }
-
-    /**
-     * Drops the occluder under a key; a no-op for an unknown key.
-     * @param {string} key
-     */
-    removeMask(key) {
-        const graphics = this._masks[key];
-        if (graphics === undefined) {
-            return;
-        }
-        this._maskContainer.removeChild(graphics);
-        graphics.destroy();
-        delete this._masks[key];
-        this._applyMask();
-    }
-
-    /**
-     * Applies the occluder container as this layer's inverse alpha mask; in debug mode shows
-     * the occluders instead.
-     * @private
-     */
-    _applyMask() {
-        this.mask = null;
-        if (this._debugMasks) {
-            this._maskContainer.renderable = true;
-            this._maskContainer.includeInBuild = true;
-            this._maskContainer.alpha = 0.6;
-            return;
-        }
-        this._maskContainer.alpha = 1;
-        if (this._maskContainer.children.length === 0) {
-            this._maskContainer.renderable = false;
-            this._maskContainer.includeInBuild = false;
-            return;
-        }
-        // pixi only renders the mask (and thus occludes) when the container is built/renderable.
-        this._maskContainer.renderable = true;
-        this._maskContainer.includeInBuild = true;
-        this.setMask({mask: this._maskContainer, inverse: true, channel: "alpha"});
-    }
-
-    /**
-     * Debug mode shows the occluders and isHidden items semi-transparent instead of masking.
-     * @param {boolean} enabled
-     * @returns {void}
-     */
-    setDebugMode(enabled) {
-        this._debugMasks = enabled;
-        for (const particle of this._items.values()) {
-            this._applyItemVisibility(particle);
-        }
-        this._applyMask();
-    }
 }
 
 /**
@@ -568,8 +466,8 @@ class ItemParticle extends Particle {
         this.birthTick = NO_TICK;
         // False once released to the pool.
         this.live = false;
-        // Under cover (in a tunnel): positioned but rendered at alpha 0 outside debug mode.
-        this.isHidden = false;
+        // Riding a tunnel: drawn faded and smaller, and not pickable.
+        this.isBuried = false;
         // Glide state: start/target pixels and ms elapsed into the current move.
         // _startX is null when not gliding (freshly placed or arrived).
         this._startX = null;
@@ -586,14 +484,19 @@ class ItemParticle extends Particle {
         this._distance = 0;
         // Draw depth: the world y this item's current move aims at.
         this.sortOrder = 0;
+        // How far into the ground the item is drawn, 0 on the surface to 1 in a tunnel; it eases
+        // from start to target over the glide.
+        this._burial = 0;
+        this._startBurial = 0;
+        this._targetBurial = 0;
     }
 
     /**
-     * Whether the item can be picked out of the world: on show, and not under cover.
+     * Whether the item can be picked out of the world: on show, and not in a tunnel.
      * @returns {boolean}
      */
     get pickable() {
-        return this.live && !this.isHidden;
+        return this.live && !this.isBuried;
     }
 
     /**
@@ -617,6 +520,72 @@ class ItemParticle extends Particle {
     }
 
     /**
+     * Draws a fresh item at its depth outright.
+     * @param {boolean} isBuried
+     * @returns {void}
+     */
+    placeBurial(isBuried) {
+        const burial = getBurial(isBuried);
+        this._startBurial = burial;
+        this._targetBurial = burial;
+        this._applyBurial(burial);
+    }
+
+    /**
+     * Aims the item's depth, eased in over its next glide.
+     * @param {boolean} isBuried
+     * @returns {void}
+     */
+    buryTo(isBuried) {
+        const burial = getBurial(isBuried);
+        if (burial === this._targetBurial) {
+            return;
+        }
+        this._startBurial = this._burial;
+        this._targetBurial = burial;
+    }
+
+    /**
+     * Draws the item at its aimed depth and ends the ease, at a glide's end or for a move with no
+     * glide to ease it over.
+     * @returns {void}
+     */
+    settleBurial() {
+        this._startBurial = this._targetBurial;
+        if (this._burial !== this._targetBurial) {
+            this._applyBurial(this._targetBurial);
+        }
+    }
+
+    /**
+     * Eases the depth along a glide `t` of the way through.
+     * @private
+     * @param {number} t
+     * @returns {void}
+     */
+    _easeBurial(t) {
+        if (this._startBurial !== this._targetBurial) {
+            this._applyBurial(this._startBurial + t * (this._targetBurial - this._startBurial));
+        }
+    }
+
+    /**
+     * Fades and shrinks the item by its depth; static particle properties, so a change flags the
+     * container flush.
+     * @private
+     * @param {number} burial
+     * @returns {void}
+     */
+    _applyBurial(burial) {
+        this._burial = burial;
+        const scale = 1 + burial * (BURIED_ITEM_SCALE - 1);
+        this.alpha = 1 + burial * (BURIED_ITEM_ALPHA - 1);
+        this.scaleX = scale;
+        this.scaleY = scale;
+        this._container.update();
+    }
+
+    /**
      * Sets the alpha; a static particle property, so a change flags the container flush.
      * @param {number} alpha
      * @returns {void}
@@ -636,7 +605,7 @@ class ItemParticle extends Particle {
     reset() {
         this.itemTypeId = null;
         this.birthTick = NO_TICK;
-        this.isHidden = false;
+        this.isBuried = false;
         this._clearPath();
         this._distance = 0;
         this.sortOrder = 0;
@@ -645,6 +614,9 @@ class ItemParticle extends Particle {
         this._targetX = null;
         this._targetY = null;
         this._elapsed = 0;
+        this._burial = 0;
+        this._startBurial = 0;
+        this._targetBurial = 0;
     }
 
     /**
@@ -820,11 +792,13 @@ class ItemParticle extends Particle {
             this.x = this._targetX;
             this.y = this._targetY;
             this._startX = null;
+            this.settleBurial();
             return;
         }
         const t = this._elapsed / MOVE_DURATION_MS;
         this.x = this._startX + t * (this._targetX - this._startX);
         this.y = this._startY + t * (this._targetY - this._startY);
+        this._easeBurial(t);
     }
 
     /**
@@ -839,9 +813,23 @@ class ItemParticle extends Particle {
         if (this._elapsed >= MOVE_DURATION_MS) {
             this._applyDistance(this._targetDistance);
             this._startDistance = null;
+            this.settleBurial();
             return;
         }
         const t = this._elapsed / MOVE_DURATION_MS;
         this._applyDistance(this._startDistance + t * (this._targetDistance - this._startDistance));
+        this._easeBurial(t);
     }
+}
+
+/**
+ * An item's depth: 1 in a tunnel, 0 on the surface.
+ * @param {boolean} isBuried
+ * @returns {number}
+ */
+function getBurial(isBuried) {
+    if (isBuried) {
+        return 1;
+    }
+    return 0;
 }

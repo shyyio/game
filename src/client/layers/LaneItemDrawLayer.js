@@ -529,12 +529,12 @@ export class LaneItemDrawLayer extends AbstractDrawLayer {
         }
         const cell = slots.cells[index];
         const behavior = cell.data.type.behavior;
-        let isHidden = behavior.inLevel < LANE_LEVEL_SURFACE;
+        let isBuried = behavior.inLevel < LANE_LEVEL_SURFACE;
         let level = behavior.inLevel;
         if (!halfTile) {
-            // A center is under cover only while the cell is buried at both ends, and above the
+            // A center is buried only while the cell is buried at both ends, and above the
             // objects while it is raised at either.
-            isHidden = isHidden && behavior.outLevel < LANE_LEVEL_SURFACE;
+            isBuried = isBuried && behavior.outLevel < LANE_LEVEL_SURFACE;
             level = Math.max(behavior.inLevel, behavior.outLevel);
         }
         this._moveItemAlong(level, {
@@ -545,7 +545,7 @@ export class LaneItemDrawLayer extends AbstractDrawLayer {
             type: item.itemTypeId,
             birthTick: item.birthTick,
             snap,
-            isHidden,
+            isBuried,
         });
     }
 }
