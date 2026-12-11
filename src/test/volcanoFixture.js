@@ -34,7 +34,6 @@ const TEST_VOLCANO_EXTRACTION_TILES = [
 export const TestVolcanoResourceType = new ObjectType({
     name: "TestVolcanoResource",
     geometry: "2x2",
-    textureName: "resource/placeholder-2x2",
     directional: false,
     label: "Test Volcano",
     extractionTiles: TEST_VOLCANO_EXTRACTION_TILES,
@@ -45,7 +44,6 @@ export const TestExtractorType = new ObjectType({
     name: "TestExtractor",
     outputPorts: [new PortDefinition("outputPort", {x: 0, y: -1, direction: Direction.UP})],
     geometry: "1x1",
-    textureName: "machine/1x1",
     label: "Test Extractor",
     inspectable: true,
     placement: new PlacementRule({shouldReplaceSameKind: true, placeOn: [TestVolcanoResourceType]}),
@@ -59,7 +57,6 @@ export const TestDeepExtractorType = new ObjectType({
     name: "TestDeepExtractor",
     outputPorts: [new PortDefinition("outputPort", {x: 0, y: -1, direction: Direction.UP})],
     geometry: "1x1",
-    textureName: "machine/1x1",
     label: "Test Deep Extractor",
     inspectable: true,
     placement: new PlacementRule({shouldReplaceSameKind: true, placeOn: [TestVolcanoResourceType]}),
@@ -81,8 +78,8 @@ export class VolcanoFixtureDeclaration extends AbstractModDeclaration {
 
     get items() {
         return [new ItemCategory("Volcano", {
-            [ITEM_TYPE_TEST_SULFUR]: new ItemType("Test Sulfur", "items/2"),
-            [ITEM_TYPE_TEST_BRINE]: new ItemType("Test Brine", "items/1"),
+            [ITEM_TYPE_TEST_SULFUR]: new ItemType("Test Sulfur", "S"),
+            [ITEM_TYPE_TEST_BRINE]: new ItemType("Test Brine", "BR"),
         })];
     }
 

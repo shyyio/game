@@ -115,6 +115,8 @@ export class MachineBehavior extends AbstractBehavior {
         this.processingTicks = processingTicks;
         this.fallback = fallback;
         this.workerCost = workerCost;
+        /** @type {RecipeDefinition[]} */
+        this.recipeDefinitions = recipes;
 
         // Packed gathered-set key -> output (see _getRecipeKeyByInputs).
         this.recipes = new Map();
@@ -157,6 +159,23 @@ export class MachineBehavior extends AbstractBehavior {
 
     get syncedFields() {
         return SYNCED_FIELDS;
+    }
+
+    /**
+     * The distinct item types a port carries across the recipes, in recipe order.
+     * @param {string} portName
+     * @returns {number[]}
+     */
+    getItemTypeIdsByPortName(portName) {
+        if (this.type.outputPorts[0].name === portName) {
+            return Array.from(new Set(this.recipeDefinitions.map(recipe => recipe.output)));
+        }
+        if (this.hasByproductPort && this.type.outputPorts[1].name === portName) {
+            const withByproduct = this.recipeDefinitions.filter(recipe => recipe.byproduct !== null);
+            return Array.from(new Set(withByproduct.map(recipe => recipe.byproduct.itemTypeId)));
+        }
+        const slot = this.type.inputPorts.findIndex(port => port.name === portName);
+        return Array.from(new Set(this.recipeDefinitions.map(recipe => recipe.inputs[slot])));
     }
 
     install(engine) {

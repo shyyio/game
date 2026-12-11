@@ -32,13 +32,12 @@ import {
 } from "./common/constants.js";
 import {NOISE_CHANNELS, BIOMES} from "./common/terrain.js";
 
-// Raw steel leaves the furnace glowing and cools over five ticks; steel3 is cold, and the frame an
-// ageless one shows.
+// Raw steel leaves the furnace glowing and cools over seven ticks to the plain glyph color.
 const RAW_STEEL_COOLING = [
-    new ItemAgeFrameEntry("items/steel0", 0),
-    new ItemAgeFrameEntry("items/steel1", 3),
-    new ItemAgeFrameEntry("items/steel2", 5),
-    new ItemAgeFrameEntry("items/steel3", 7),
+    new ItemAgeFrameEntry(0xE02010, 0),
+    new ItemAgeFrameEntry(0xF07818, 3),
+    new ItemAgeFrameEntry(0xB89020, 5),
+    new ItemAgeFrameEntry(0x840084, 7),
 ];
 
 /**
@@ -61,37 +60,36 @@ export class BaseGameDeclaration extends AbstractModDeclaration {
     get items() {
         return [
             new ItemCategory("Agriculture", {
-                [ITEM_TYPE_CABBAGE_SEED]: new ItemType("Cabbage Seed", "items/cabbageseeds"),
-                [ITEM_TYPE_CABBAGE]: new ItemType("Cabbage", "items/cabbage"),
-                [ITEM_TYPE_MUSHROOM_SPORE]: new ItemType("Mushroom Spore", "items/mushspores"),
-                [ITEM_TYPE_MUSHROOM]: new ItemType("Mushroom", "items/mushroom"),
-                // Fluids never render as a port item sprite, so the texture is unused.
-                [ITEM_TYPE_NUTRIENT_SLOP]: new ItemType("Nutrient Slop", "items/nutrientslop"),
+                [ITEM_TYPE_CABBAGE_SEED]: new ItemType("Cabbage Seed", "CS"),
+                [ITEM_TYPE_CABBAGE]: new ItemType("Cabbage", "CB"),
+                [ITEM_TYPE_MUSHROOM_SPORE]: new ItemType("Mushroom Spore", "MS"),
+                [ITEM_TYPE_MUSHROOM]: new ItemType("Mushroom", "MU"),
+                [ITEM_TYPE_NUTRIENT_SLOP]: new ItemType("Nutrient Slop", "NS"),
             }),
             new ItemCategory("Alchemy", {
-                [ITEM_TYPE_SOUL]: new ItemType("Soul", "items/soul1"),
-                [ITEM_TYPE_CREATURE]: new ItemType("Creature", "items/creature1"),
-                [ITEM_TYPE_ADRENOCHROME]: new ItemType("Adrenochrome", "items/adrenochrome"),
-                [ITEM_TYPE_BASIC_POTION_BASE]: new ItemType("Basic Potion Base", "items/basicpotionbase"),
-                [ITEM_TYPE_OVERLOAD_MIX]: new ItemType("Overload Mix", "items/overloadmix"),
+                [ITEM_TYPE_SOUL]: new ItemType("Soul", "SL"),
+                [ITEM_TYPE_CREATURE]: new ItemType("Creature", "CR"),
+                [ITEM_TYPE_ADRENOCHROME]: new ItemType("Adrenochrome", "AD"),
+                [ITEM_TYPE_BASIC_POTION_BASE]: new ItemType("Basic Potion Base", "PB"),
+                [ITEM_TYPE_OVERLOAD_MIX]: new ItemType("Overload Mix", "OM"),
             }),
             new ItemCategory("Metallurgy", {
-                [ITEM_TYPE_IRON_ORE]: new ItemType("Iron Ore", "items/ironore"),
-                [ITEM_TYPE_COAL]: new ItemType("Coal", "items/coal"),
-                [ITEM_TYPE_COKE]: new ItemType("Coke", "items/coke"),
-                [ITEM_TYPE_RAW_STEEL]: new ItemType("Raw Steel", "items/steel3", 0xFFFFFF, RAW_STEEL_COOLING),
-                [ITEM_TYPE_STEEL_PARTS]: new ItemType("Steel Parts", "items/steelparts"),
+                [ITEM_TYPE_IRON_ORE]: new ItemType("Iron Ore", "FE"),
+                [ITEM_TYPE_COAL]: new ItemType("Coal", "C"),
+                [ITEM_TYPE_COKE]: new ItemType("Coke", "CK"),
+                [ITEM_TYPE_RAW_STEEL]: new ItemType("Raw Steel", "ST", RAW_STEEL_COOLING),
+                [ITEM_TYPE_STEEL_PARTS]: new ItemType("Steel Parts", "SP"),
             }),
             new ItemCategory("Power Up", {
-                [ITEM_TYPE_STIMPACK]: new ItemType("Stimpack", "items/1-gray", 0xE63946),
+                [ITEM_TYPE_STIMPACK]: new ItemType("Stimpack", "S+"),
             }),
             new ItemCategory("Miscellaneous", {
-                [ITEM_TYPE_WATER]: new ItemType("Water", "items/water"),
-                [ITEM_TYPE_OXYGEN]: new ItemType("Oxygen", "items/2-gray"),
-                [ITEM_TYPE_SAND]: new ItemType("Sand", "items/sand"),
-                [ITEM_TYPE_GLASS]: new ItemType("Glass", "items/1-gray", 0xBEEAF0),
-                [ITEM_TYPE_EMPTY_SYRINGE]: new ItemType("Empty Syringe", "items/1-gray", 0xD9D9D9),
-                [ITEM_TYPE_WASTE]: new ItemType("Waste", "items/4-gray", 0x6B6B47),
+                [ITEM_TYPE_WATER]: new ItemType("Water", "W"),
+                [ITEM_TYPE_OXYGEN]: new ItemType("Oxygen", "O2"),
+                [ITEM_TYPE_SAND]: new ItemType("Sand", "SA"),
+                [ITEM_TYPE_GLASS]: new ItemType("Glass", "GL"),
+                [ITEM_TYPE_EMPTY_SYRINGE]: new ItemType("Empty Syringe", "ES"),
+                [ITEM_TYPE_WASTE]: new ItemType("Waste", "X"),
             }),
         ];
     }

@@ -1,19 +1,20 @@
-import {BeltDrawLayer, ELEVATED_DRAW_HEIGHT} from "./client/BeltDrawLayer.js";
-import {BeltOverlayDrawLayer} from "./client/BeltOverlayDrawLayer.js";
+import {BeltDrawLayer} from "./client/BeltDrawLayer.js";
+import {BeltCache} from "./client/BeltCache.js";
 import {BeltGhostLayer} from "./client/BeltGhostLayer.js";
 import {BeltTool} from "./client/BeltTool.js";
 import {LOGISTICS_SCHEMA, LogisticsWriter} from "./client/LogisticsState.js";
 import {WireDrawLayer} from "./client/WireDrawLayer.js";
 import {WireTool} from "./client/WireTool.js";
 import {LogicTerminalConfigLayer} from "./client/LogicTerminalConfigLayer.js";
+import {collectBeltTextures} from "./client/beltArt.js";
+import {collectObjectTextures, collectSymbolIcons} from "./client/objectArt.js";
 import {isBeltType, isGateType, isTerminalType} from "./common/objectTypes.js";
 import {LogicWireSetEvent, LogicWireClearEvent} from "./common/events.js";
 import {
-    tunnelStep,
     BELT_TUNNEL_UP,
     getBuildLevelByBeltKind,
-    getDrawLevelByBeltKind,
     DRAW_LAYER_BELT,
+    DRAW_LAYER_BELT_BURIED,
     DRAW_LAYER_BELT_ELEVATED_1,
 } from "./common/constants.js";
 import {walkTunnel, isTunnelMouth, getTopBeltAtOrNull} from "./common/geometry.js";
@@ -27,7 +28,9 @@ import {
     LAYER_SURFACE,
     CONVEYS_ITEM,
     CONVEYS_FLUID,
+    LaneCreatedEvent,
 } from "@spup/sdk/client";
+import {LANE_LEVEL_SURFACE, LANE_LEVEL_BURIED, LANE_LEVEL_ELEVATED_1} from "@spup/sdk";
 
 export class LogisticsClientMod extends AbstractClientMod {
 
@@ -35,17 +38,23 @@ export class LogisticsClientMod extends AbstractClientMod {
         super();
         // Shared between drawLayers (renders it) and tools (drive it).
         this._ghostLayer = new BeltGhostLayer();
-        // Fed by the object cache; items ride the core's lane item layer.
-        // One layer per level, indexed by it: each elevated one draws over the objects its run
-        // passes and sits a level's height further off the ground. Lane geometry names a belt
-        // without its level, so the parent edges it carries are shared across the levels.
-        const parentEdges = new Map();
-        this._beltLayers = [
-            new BeltDrawLayer(DRAW_LAYER_BELT, 0, parentEdges),
-            new BeltDrawLayer(DRAW_LAYER_BELT_ELEVATED_1, ELEVATED_DRAW_HEIGHT, parentEdges),
-        ];
-        // Reveals buried tunnel belts under a hovered mouth.
-        this._overlayLayer = new BeltOverlayDrawLayer();
+        // Fed by the object cache; items ride the core's lane item layer. One layer per level: an
+        // elevated one draws over the objects its run passes, a buried one under the ground belts.
+        this._belts = new BeltCache();
+        /**
+         * @type {BeltDrawLayer[]}
+         */
+        this._beltLayers = [];
+        const layerIndexByLevel = new Map([
+            [LANE_LEVEL_BURIED, DRAW_LAYER_BELT_BURIED],
+            [LANE_LEVEL_SURFACE, DRAW_LAYER_BELT],
+            [LANE_LEVEL_ELEVATED_1, DRAW_LAYER_BELT_ELEVATED_1],
+        ]);
+        for (const [level, layerIndex] of layerIndexByLevel) {
+            const layer = new BeltDrawLayer(layerIndex, this._belts);
+            this._belts.addLayer(level, layer);
+            this._beltLayers.push(layer);
+        }
         // Catenary overlay for the logic network, fed in init.
         this._wireLayer = new WireDrawLayer();
         // Screen-space terminal panel, built in init.
@@ -54,9 +63,16 @@ export class LogisticsClientMod extends AbstractClientMod {
         this._beltTool = null;
     }
 
+    drawnTextures() {
+        return collectBeltTextures().concat(collectObjectTextures());
+    }
+
+    symbolIcons() {
+        return collectSymbolIcons();
+    }
+
     drawLayers(client) {
         return this._beltLayers.concat([
-            this._overlayLayer,
             this._ghostLayer,
             this._wireLayer,
         ]);
@@ -213,6 +229,12 @@ export class LogisticsClientMod extends AbstractClientMod {
      * @param {Client} client
      */
     onEvent(event, client) {
+        if (event instanceof LaneCreatedEvent) {
+            for (const [index, id] of event.cellObjectRefs.entries()) {
+                this._belts.setParentEdge(id, event.cellParentEdges[index]);
+            }
+            return;
+        }
         if (event instanceof LogicWireSetEvent) {
             this._wireLayer.setEdge(event.aObjectRef, event.bObjectRef);
             return;
@@ -223,28 +245,17 @@ export class LogisticsClientMod extends AbstractClientMod {
     }
 
     /**
-     * Adds a cached belt entry to the draw layer; a mouth also masks the item layer with its roof.
+     * Adds a cached belt entry to the belt cache; a rising mouth also masks its buried half.
      * @param {Client} client
      * @param {CacheEntry} entry
      * @private
      */
     _onBeltSet(client, entry) {
         const kind = entry.data.type.beltKind;
-        this._getBeltLayerByKind(kind)
-            .addBelt(entry.id, entry.tileX, entry.tileY, entry.data.direction, kind);
-        if (isTunnelMouth(kind)) {
-            this._addTunnelMasks(client, entry);
+        this._belts.add(entry.id, entry.tileX, entry.tileY, entry.data.direction, kind);
+        if (kind === BELT_TUNNEL_UP) {
+            this._addTunnelMask(client, entry);
         }
-    }
-
-    /**
-     * The draw layer a belt of this kind renders in.
-     * @param {BeltType} kind
-     * @returns {BeltDrawLayer}
-     * @private
-     */
-    _getBeltLayerByKind(kind) {
-        return this._beltLayers[getDrawLevelByBeltKind(kind)];
     }
 
     /**
@@ -254,46 +265,27 @@ export class LogisticsClientMod extends AbstractClientMod {
      * @private
      */
     _onBeltRemoved(client, entry) {
-        this._getBeltLayerByKind(entry.data.type.beltKind).removeBelt(entry.id);
-        if (isTunnelMouth(entry.data.type.beltKind)) {
-            this._removeTunnelMasks(client, entry.id);
+        this._belts.remove(entry.id);
+        if (entry.data.type.beltKind === BELT_TUNNEL_UP) {
+            client.itemLayer.removeMask(`tunnel:${entry.id}`);
         }
     }
 
     /**
-     * Adds a mouth's item occluders: a roof on its own tile and a threshold strip on the buried neighbor.
+     * Hides an item gliding up a rising mouth until it surfaces at the via, in the tile's center;
+     * a sinking mouth needs none, its item hiding as it leaves the via.
      * @param {Client} client
      * @param {CacheEntry} entry
      * @private
      */
-    _addTunnelMasks(client, entry) {
-        const kind = entry.data.type.beltKind;
-        const direction = entry.data.direction;
-        // TUNNEL_DOWN roofs its up edge (tunnel mouth), TUNNEL_UP its down edge (where items surface).
-        const roofY = kind === BELT_TUNNEL_UP ? TILE_SIZE - 36 : 0;
-        const roof = new Rectangle(0, roofY, TILE_SIZE, 36);
-        client.itemLayer.addMask(`roof:${entry.id}`, entry.tileX, entry.tileY, roof, direction);
-        const step = tunnelStep(kind, direction);
-        // Rotating by the direction back toward the mouth lands the band on the shared edge.
-        const edgeDirection = Direction.fromDelta(-step.dx, -step.dy);
-        const threshold = new Rectangle(0, 0, TILE_SIZE, TILE_SIZE / 4);
-        client.itemLayer.addMask(`threshold:${entry.id}`, entry.tileX + step.dx, entry.tileY + step.dy, threshold, edgeDirection);
+    _addTunnelMask(client, entry) {
+        const buriedHalf = new Rectangle(0, TILE_SIZE / 2, TILE_SIZE, TILE_SIZE / 2);
+        client.itemLayer.addMask(`tunnel:${entry.id}`, entry.tileX, entry.tileY, buriedHalf, entry.data.direction);
     }
 
     /**
-     * Removes a mouth's roof and threshold occluders.
-     * @param {Client} client
-     * @param {number} id - the mouth's belt id
-     * @private
-     */
-    _removeTunnelMasks(client, id) {
-        client.itemLayer.removeMask(`roof:${id}`);
-        client.itemLayer.removeMask(`threshold:${id}`);
-    }
-
-    /**
-     * Tool-less hover: highlight the belt under the pointer, and for a tunnel mouth reveal its
-     * buried span and highlight the mouth it pairs with.
+     * Tool-less hover: highlight the belt under the pointer, and for a tunnel mouth the mouth it
+     * pairs with.
      * @param {number|null} tileX
      * @param {number|null} tileY
      * @param {Client} client
@@ -301,7 +293,6 @@ export class LogisticsClientMod extends AbstractClientMod {
      */
     onInspect(tileX, tileY, client) {
         if (tileX === null) {
-            this._overlayLayer.clearUndergroundReveal();
             return [];
         }
         const entries = client.objects.getAtTile(tileX, tileY);
@@ -311,11 +302,6 @@ export class LogisticsClientMod extends AbstractClientMod {
             tunnel = null;
         } else {
             tunnel = walkTunnel(client.objects, mouth);
-        }
-        if (tunnel === null) {
-            this._overlayLayer.clearUndergroundReveal();
-        } else {
-            this._overlayLayer.showUndergroundReveal(tunnel.tiles, mouth.data.direction);
         }
         const belt = getTopBeltAtOrNull(client.objects, tileX, tileY);
         if (belt === null) {
@@ -330,7 +316,7 @@ export class LogisticsClientMod extends AbstractClientMod {
     }
 
     /**
-     * A belt's hover highlight, riding as far off the ground as the belt itself draws.
+     * A belt's hover highlight.
      * @private
      * @param {CacheEntry} belt
      * @param {boolean} alt
@@ -343,7 +329,6 @@ export class LogisticsClientMod extends AbstractClientMod {
             direction: belt.data.direction,
             type: belt.data.type,
             alt,
-            drawHeight: getDrawLevelByBeltKind(belt.data.type.beltKind) * ELEVATED_DRAW_HEIGHT,
         });
     }
 }

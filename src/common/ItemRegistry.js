@@ -1,7 +1,7 @@
 import {ItemType} from "@/common/ItemType.js";
 
 // Stands in for an item type no loaded mod declares.
-export const DEFAULT_ITEM_TYPE = new ItemType("Unknown", "items/3");
+export const DEFAULT_ITEM_TYPE = new ItemType("Unknown", "?");
 
 /**
  * The declarative register of item types, keyed by item type id; built once at

@@ -1,3 +1,5 @@
+import {collectDrawnTextures} from "@/client/schematic/SchematicArt.js";
+import {installDrawnTextures} from "@/client/schematic/drawnAtlas.js";
 import {coreTextureAtlases} from "@/client/CoreTextures/assets.js";
 import {TextureCache} from "@/client/layers/TextureCache.js";
 import {SpriteOverrideStore} from "@/client/spriteEditor/SpriteOverrideStore.js";
@@ -31,15 +33,12 @@ import {METRICS_SCHEMA, MetricsWriter, MetricsView} from "@/client/state/Metrics
 import {CLOCK_SCHEMA, ClockWriter, ClockView} from "@/client/state/ClockState.js";
 import {OBJECTS_SCHEMA, ObjectsWriter} from "@/client/state/ObjectsState.js";
 import {INSPECT_SCHEMA, InspectWriter, InspectView} from "@/client/state/InspectState.js";
-import {Direction, GameSettingsKey} from "@/common/constants.js";
-import {WorldNoise} from "@/common/WorldNoise.js";
-import {Terrain} from "@/common/Terrain.js";
+import {Direction} from "@/common/constants.js";
 import {chunkKeyAt} from "@/common/util.js";
 import {OVERWORLD_SCHEMA, OverworldWriter, OverworldView} from "@/client/state/OverworldState.js";
 import {OverworldDrawLayer} from "@/client/layers/OverworldDrawLayer.js";
 import {GridDrawLayer} from "@/client/layers/GridDrawLayer.js";
-import {TerrainDrawLayer} from "@/client/layers/TerrainDrawLayer.js";
-import {TerrainDetailLayer} from "@/client/layers/TerrainDetailLayer.js";
+import {DotGridLayer} from "@/client/layers/DotGridLayer.js";
 import {PlacementFeedbackLayer} from "@/client/layers/PlacementFeedbackLayer.js";
 import {MarqueeLayer} from "@/client/layers/MarqueeLayer.js";
 import {BlueprintGhostLayer} from "@/client/layers/BlueprintGhostLayer.js";
@@ -52,6 +51,7 @@ import {ObjectTool} from "@/client/input/ObjectTool.js";
 import {InspectHighlightSprite} from "@/client/layers/InspectHighlightSprite.js";
 import {LaneItemDrawLayer} from "@/client/layers/LaneItemDrawLayer.js";
 import {ItemDrawLayer} from "@/client/layers/ItemDrawLayer.js";
+import {PortItemDrawLayer} from "@/client/layers/PortItemDrawLayer.js";
 import {HitsplatLayer} from "@/client/layers/HitsplatLayer.js";
 import {BLOCKED_TILE_COLOR} from "@/client/Theme.js";
 import {BLOCKED_REASON_CANNOT_BUILD_HERE, getLimitReachedReason} from "@/client/input/placementBlockedReasons.js";
@@ -136,6 +136,11 @@ class ToolFacingCache {
     }
 }
 
+// Ground items draw over the surface belts (10) and under the objects (20); elevated items over
+// the elevated belts (25).
+const ITEM_LAYER_INDEX = 15;
+const ELEVATED_ITEM_LAYER_INDEX = 26;
+
 // Rejection notices per ClaimResult; OK stays silent (the border appearing is the feedback).
 const CLAIM_RESULT_NOTICES = {
     [ClaimResult.CLAIM_RESULT_OWNED]: "That chunk is already claimed",
@@ -202,7 +207,6 @@ export class Client {
         this.drawLayerRegistry = new DrawLayerRegistry();
         this._buildStateCache();
         this.keybindings = new KeybindingCache(this);
-        this._buildTerrain();
         this._buildSharedWorldLayers();
         this._buildTools();
         this.hud = new Hud(this);
@@ -248,36 +252,6 @@ export class Client {
     }
 
     /**
-     * Builds the terrain twin and its ground layers, repainted once the seed syncs.
-     * @private
-     * @returns {void}
-     */
-    _buildTerrain() {
-        /**
-         * Seeded terrain noise, the sim's twin; null until the game settings sync arrives.
-         * @type {WorldNoise|null}
-         */
-        this.noise = null;
-
-        /**
-         * Tile -> biome over the noise, the sim's twin; null until the seed arrives.
-         * @type {Terrain|null}
-         */
-        this.terrain = null;
-        // The ground, repainted from the terrain once the seed arrives.
-        this.terrainLayer = new TerrainDrawLayer(this.modRegistry.biomes);
-        this.terrainDetailLayer = new TerrainDetailLayer(this.modRegistry.biomes);
-        this.cache.subscribe("gameSettings.values", (key, value) => {
-            if (key === GameSettingsKey.SEED) {
-                this.noise = new WorldNoise(value, this.modRegistry.noiseChannels);
-                this.terrain = new Terrain(this.noise, this.modRegistry.biomes);
-                this.terrainLayer.setTerrain(this.terrain);
-                this.terrainDetailLayer.setTerrain(this.terrain);
-            }
-        });
-    }
-
-    /**
      * Builds the shared placement state tools read.
      * @private
      * @returns {void}
@@ -300,15 +274,18 @@ export class Client {
      * @returns {void}
      */
     _buildSharedWorldLayers() {
-        // The single shared item layer: belts drive their computed-position items imperatively;
-        // resting output port items render here automatically from the port-item events.
-        this.itemLayer = new ItemDrawLayer(this.modRegistry.items, this.cache.view("clock"));
-        // Turns the core's lane feed into item sprites on the shared item layer.
-        this.laneItemLayer = new LaneItemDrawLayer(this.itemLayer);
+        // Items on and under the ground draw above the surface belts and under the objects and
+        // their port pads; items riding elevated belts draw above those belts.
+        this.itemLayer = new ItemDrawLayer(this.modRegistry.items, this.cache.view("clock"), ITEM_LAYER_INDEX);
+        this.elevatedItemLayer = new ItemDrawLayer(this.modRegistry.items, this.cache.view("clock"), ELEVATED_ITEM_LAYER_INDEX);
+        // Turns the core's lane feed into item sprites on the item layer of each item's level.
+        this.laneItemLayer = new LaneItemDrawLayer(this.itemLayer, this.elevatedItemLayer);
+        // The items resting in objects' output ports, from the port-item events.
+        this.portItemLayer = new PortItemDrawLayer(this.itemLayer);
         // Shared hover-highlight layer, driven by mods' inspect hover.
         this.inspectLayer = new InspectLayer();
         // The hovered item's bracket, drawn between the items and the objects carrying them.
-        this.itemInspectLayer = new ItemInspectLayer(this.itemLayer, this.inspectLayer);
+        this.itemInspectLayer = new ItemInspectLayer(this.itemLayer, this.elevatedItemLayer, this.inspectLayer);
         // Shared placement-feedback layer, driven by whichever tool is active.
         this.placementFeedbackLayer = new PlacementFeedbackLayer();
         // The copy tool's selection rectangle.
@@ -381,8 +358,7 @@ export class Client {
         // The overworld renderer, active below the overworld zoom threshold.
         this.overworldLayer = new OverworldDrawLayer(this.modRegistry, this.cache);
         this.drawLayerRegistry.add(this.overworldLayer);
-        this.drawLayerRegistry.add(this.terrainLayer);
-        this.drawLayerRegistry.add(this.terrainDetailLayer);
+        this.drawLayerRegistry.add(new DotGridLayer());
         this.drawLayerRegistry.add(this.gridDrawLayer);
         this.drawLayerRegistry.add(this.placementFeedbackLayer);
         this.drawLayerRegistry.add(this.marqueeLayer);
@@ -390,7 +366,9 @@ export class Client {
         this.drawLayerRegistry.add(this.inspectLayer);
         this.drawLayerRegistry.add(this.itemInspectLayer);
         this.drawLayerRegistry.add(this.itemLayer);
+        this.drawLayerRegistry.add(this.elevatedItemLayer);
         this.drawLayerRegistry.add(this.laneItemLayer);
+        this.drawLayerRegistry.add(this.portItemLayer);
         this.drawLayerRegistry.add(this.workerLayer);
         this.drawLayerRegistry.add(this.workerDebugLayer);
         this.drawLayerRegistry.add(this.workerBadgeLayer);
@@ -586,6 +564,7 @@ export class Client {
      */
     async init() {
         await this.textureCache.load(coreTextureAtlases.concat(this.modRegistry.textureAtlases));
+        installDrawnTextures(this.textureCache, collectDrawnTextures(this.modRegistry));
         // Storage can be off (private mode, policy); art edits are optional, the game is not.
         try {
             await this.spriteOverrideStore.applyTo(this.textureCache);

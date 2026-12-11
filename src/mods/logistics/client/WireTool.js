@@ -1,6 +1,7 @@
 import {AbstractTool, Haptics, Mobile, LAYER_SURFACE} from "@spup/sdk/client";
 import {isWithinWireRange} from "../common/constants.js";
 import {WireLinkMessage, WireUnlinkMessage} from "../common/messages.js";
+import {WIRE_TOOL_TEXTURE} from "./objectArt.js";
 
 /**
  * Two-click wiring, toggle semantics: tap a wireable endpoint, then tap a second one — an
@@ -32,7 +33,7 @@ export class WireTool extends AbstractTool {
     }
 
     get textureName() {
-        return "wire/0";
+        return WIRE_TOOL_TEXTURE;
     }
 
     get statusText() {

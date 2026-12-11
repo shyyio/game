@@ -8,7 +8,7 @@ import {DeviceSettingChoice} from "@/client/hud/DeviceSettingChoice.js";
 import {DeviceSettingSlider} from "@/client/hud/DeviceSettingSlider.js";
 import DeviceSettings, {
     DEVICE_SETTING_FULLSCREEN, DEVICE_SETTING_REDUCED_MOTION, DEVICE_SETTING_MOBILE,
-    DEVICE_SETTING_THEME, DEVICE_SETTING_TERRAIN, DEVICE_SETTING_FPS_CAP,
+    DEVICE_SETTING_THEME, DEVICE_SETTING_FPS_CAP,
     DEVICE_SETTING_UI_SCALE, DEVICE_SETTING_DETAIL_OVERLAY,
 } from "@/client/state/DeviceSettings.js";
 import {applyUiScale, UI_SCALE_NORMAL, UI_SCALE_MIN, UI_SCALE_MAX, UI_SCALE_STEP} from "@/client/hud/UiScale.js";
@@ -17,9 +17,6 @@ import Fullscreen from "@/client/Fullscreen.js";
 import ReducedMotion from "@/client/ReducedMotion.js";
 import Mobile from "@/client/Mobile.js";
 import {FPS_CAP_NAMES, FPS_CAP_VALUES, FPS_CAP_DEFAULT} from "@/client/constants.js";
-
-// Terrain rendering while the device setting is unset.
-const TERRAIN_ENABLED_DEFAULT = true;
 
 // The detailed overlay while its device setting is unset.
 const DETAIL_OVERLAY_ENABLED_DEFAULT = false;
@@ -36,9 +33,7 @@ export class SettingsMenu {
     constructor(client) {
         this._client = client;
         this._debugMode = false;
-        // The stored device settings drive the ground and the overlay the same way the menu's
-        // toggles do.
-        this.setTerrainEnabled(DeviceSettings.getBoolean(DEVICE_SETTING_TERRAIN, TERRAIN_ENABLED_DEFAULT));
+        // The stored device setting drives the overlay the same way the menu's toggle does.
         this.setDetailOverlayEnabled(DeviceSettings.getBoolean(DEVICE_SETTING_DETAIL_OVERLAY, DETAIL_OVERLAY_ENABLED_DEFAULT));
     }
 
@@ -108,38 +103,6 @@ export class SettingsMenu {
     }
 
     /**
-     * Rebakes the ground's palette and rescatters its details, keeping the biome classification: a
-     * retuned color, shade or dither.
-     * @returns {void}
-     */
-    rebuildTerrain() {
-        this._client.terrainLayer.rebuild();
-        this._client.terrainDetailLayer.rebuild();
-    }
-
-    /**
-     * Reclassifies as well as rebuilds: a retuned noise channel, biome range or blend width changes
-     * which biome a tile is, which the cached bakes would otherwise keep answering.
-     * @returns {void}
-     */
-    retuneTerrain() {
-        if (this._client.terrain !== null) {
-            this._client.terrain.invalidate();
-        }
-        this.rebuildTerrain();
-    }
-
-    /**
-     * Shows or hides the ground and its scattered details.
-     * @param {boolean} enabled
-     * @returns {void}
-     */
-    setTerrainEnabled(enabled) {
-        this._client.terrainLayer.setEnabled(enabled);
-        this._client.terrainDetailLayer.setEnabled(enabled);
-    }
-
-    /**
      * @param {boolean} enabled
      * @returns {void}
      */
@@ -159,7 +122,6 @@ export class SettingsMenu {
                 new DeviceSettingToggle(DEVICE_SETTING_FULLSCREEN, "Fullscreen", false, on => Fullscreen.setEnabled(on)),
                 new DeviceSettingToggle(DEVICE_SETTING_REDUCED_MOTION, "Reduced motion", ReducedMotion.isDevicePreferred(), on => ReducedMotion.setEnabled(on)),
                 new DeviceSettingToggle(DEVICE_SETTING_MOBILE, "Touchscreen input", Mobile.isDevicePreferred(), on => Mobile.setEnabled(on)),
-                new DeviceSettingToggle(DEVICE_SETTING_TERRAIN, "Terrain", TERRAIN_ENABLED_DEFAULT, on => this.setTerrainEnabled(on)),
                 new DeviceSettingToggle(DEVICE_SETTING_DETAIL_OVERLAY, "Detailed overlay", DETAIL_OVERLAY_ENABLED_DEFAULT, on => this.setDetailOverlayEnabled(on)),
                 new DeviceSettingChoice(DEVICE_SETTING_THEME, "Theme", THEME_NAMES, THEME_DEFAULT, index => applyTheme(index)),
                 new DeviceSettingChoice(DEVICE_SETTING_FPS_CAP, "Frame rate cap", FPS_CAP_NAMES, FPS_CAP_DEFAULT, index => this.setFpsCap(index)),

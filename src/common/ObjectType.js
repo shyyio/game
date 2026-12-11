@@ -112,10 +112,6 @@ export class ObjectType {
      * @param [config.outputPorts] {PortDefinition[]}
      * @param [config.internalPorts] {PortDefinition[]}
      * @param config.geometry {string} a named geometry (key of ObjectGeometries, e.g. "1x1", "1x2")
-     * @param [config.textureName] {string|null} the object sprite's texture, used by the derived layers
-     * @param [config.bodyTextureName] {string|null} art drawn over textureName, for a machine standing on the shared frame
-     * @param [config.bodyAnimationName] {string|null} the frame sequence a placed instance's body
-     *     cycles through; bodyTextureName stays the still the placement ghost draws
      * @param [config.mapColor] {number|null} map-mode tile color; null uses the shared default
      * @param [config.overworldVisible] {boolean} whether the overworld bake includes this type's
      *     tiles; off for buried objects
@@ -152,9 +148,6 @@ export class ObjectType {
         outputPorts=[],
         internalPorts=[],
         geometry,
-        textureName=null,
-        bodyTextureName=null,
-        bodyAnimationName=null,
         mapColor=null,
         overworldVisible=true,
         drawLayerIndex=20,
@@ -180,9 +173,6 @@ export class ObjectType {
         this.internalPorts = internalPorts;
         // The named geometry; the `geometry` getter resolves it to the ObjectGeometry.
         this.geometryName = geometry;
-        this.textureName = textureName;
-        this.bodyTextureName = bodyTextureName;
-        this.bodyAnimationName = bodyAnimationName;
         this.mapColor = mapColor;
         this.overworldVisible = overworldVisible;
         this.drawLayerIndex = drawLayerIndex;
@@ -242,25 +232,40 @@ export class ObjectType {
     }
 
     /**
-     * The texture a placement ghost at (tileX, tileY) draws this type with, facing UP, among the
-     * objects standing around it.
+     * The texture the client draws this type with: its tool icon, and its art wherever it stands
+     * unless getTextureNameAt picks another.
+     * @returns {string}
+     */
+    get textureName() {
+        return `object/${this.name}`;
+    }
+
+    /**
+     * Client hook: the texture this type draws with at (tileX, tileY), facing UP, among the objects
+     * standing around it; shape- and state-dependent art overrides this.
      * @param {ObjectsView} objects
      * @param {number} tileX
      * @param {number} tileY
      * @param {Direction} direction
+     * @param {ObjectClientEntry|null} data - a placed instance's synced state; null for a ghost
      * @returns {string}
      */
-    getGhostTextureNameAt(objects, tileX, tileY, direction) {
+    getTextureNameAt(objects, tileX, tileY, direction, data) {
         return this.textureName;
     }
 
     /**
-     * Client hook: the texture for an entry's current data; state-dependent art overrides this.
-     * @param {ObjectClientEntry} data
-     * @returns {string}
+     * Client hook: the sides a map-mode line runs to from the tile's center, for a type drawn as
+     * a line; null fills its whole footprint.
+     * @param {ObjectsView} objects
+     * @param {number} tileX
+     * @param {number} tileY
+     * @param {Direction} direction
+     * @param {ObjectClientEntry|null} data
+     * @returns {Direction[]|null}
      */
-    getTextureByData(data) {
-        return this.textureName;
+    getMapSidesAt(objects, tileX, tileY, direction, data) {
+        return null;
     }
 
     /**

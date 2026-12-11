@@ -1,5 +1,5 @@
-import {EMPTY, NO_EID, Direction, chunkKeyAt, chunkOrigin, tileKeyAt, getOrAdd, removeFromGroup, AbstractSystem, AbstractComponent, FieldDefinition} from "@spup/sdk";
-import {PIPE_SEGMENT_CAPACITY, DIRECTIONS, joinedFluidType} from "../common/constants.js";
+import {EMPTY, NO_EID, Direction, DIRECTIONS, chunkKeyAt, chunkOrigin, tileKeyAt, getOrAdd, removeFromGroup, AbstractSystem, AbstractComponent, FieldDefinition} from "@spup/sdk";
+import {PIPE_SEGMENT_CAPACITY, joinedFluidType} from "../common/constants.js";
 import {
     PipeNetworkRecalculateEvent,
     PipeNetworkBatchEvent,

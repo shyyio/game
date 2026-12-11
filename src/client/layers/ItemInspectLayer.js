@@ -16,15 +16,21 @@ export class ItemInspectLayer extends AbstractDrawLayer {
 
     /**
      * @param {ItemDrawLayer} itemLayer - queried for the item under the cursor
+     * @param {ItemDrawLayer} elevatedItemLayer - queried first, as it draws over the other
      * @param {InspectLayer} inspectLayer - suppressed while an item is bracketed
      */
-    constructor(itemLayer, inspectLayer) {
+    constructor(itemLayer, elevatedItemLayer, inspectLayer) {
         super();
         /**
          * @type {ItemDrawLayer}
          * @private
          */
         this._itemLayer = itemLayer;
+        /**
+         * @type {ItemDrawLayer}
+         * @private
+         */
+        this._elevatedItemLayer = elevatedItemLayer;
         /**
          * @type {InspectLayer}
          * @private
@@ -93,7 +99,7 @@ export class ItemInspectLayer extends AbstractDrawLayer {
             this._lock(null);
             return;
         }
-        this._lock(this._itemLayer.getItemAtOrNull(point.x, point.y, TAP_REACH));
+        this._lock(this._getItemAtOrNull(point.x, point.y, TAP_REACH));
     }
 
     /**
@@ -139,7 +145,23 @@ export class ItemInspectLayer extends AbstractDrawLayer {
         }
         this._aimX = aim.x;
         this._aimY = aim.y;
-        this._lock(this._itemLayer.getItemAtOrNull(aim.x, aim.y, HOVER_REACH));
+        this._lock(this._getItemAtOrNull(aim.x, aim.y, HOVER_REACH));
+    }
+
+    /**
+     * The visible item nearest a world point on the topmost level holding one.
+     * @private
+     * @param {number} x
+     * @param {number} y
+     * @param {number} reach
+     * @returns {ItemParticle|null}
+     */
+    _getItemAtOrNull(x, y, reach) {
+        const elevated = this._elevatedItemLayer.getItemAtOrNull(x, y, reach);
+        if (elevated !== null) {
+            return elevated;
+        }
+        return this._itemLayer.getItemAtOrNull(x, y, reach);
     }
 
     /**

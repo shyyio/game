@@ -132,15 +132,15 @@ test("a packaged loadout runs a game", async () => {
 test("a built package is its manifest plus one bundle, art included", async (t) => {
     const textureRoot = mkdtempSync(join(tmpdir(), "pipes-mods-"));
     t.after(() => rmSync(textureRoot, {recursive: true, force: true}));
-    const manifest = await buildMod(resolve("src/mods/base-textures"), textureRoot, {version: "2.0.0"});
+    const manifest = await buildMod(resolve("src/mods/notes"), textureRoot, {version: "2.0.0"});
 
-    assert.equal(manifest.name, "base-textures");
+    assert.equal(manifest.name, "notes");
     assert.equal(manifest.version, "2.0.0");
     assert.deepEqual(manifest.files, ["mod.js"]);
     assert.deepEqual(readdirSync(textureRoot).sort(), ["mod.js", "mod.json"]);
 
     // The atlases are inside the bundle: every image as a data URL, every frame set as a literal.
     const bundle = readFileSync(join(textureRoot, "mod.js"), "utf8");
-    assert.equal(bundle.match(/data:image\/png;base64,/g).length, 3);
+    assert.equal(bundle.match(/data:image\/png;base64,/g).length, 1);
     assert.match(bundle, /"frames"|frames:/);
 });

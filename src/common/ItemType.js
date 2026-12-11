@@ -1,36 +1,40 @@
 /**
- * One frame of an item type's aging: the texture it shows from `fromAge` ticks old on.
+ * One frame of an item type's aging: the glyph color it shows from `fromAge` ticks old on.
  */
 export class ItemAgeFrameEntry {
 
     /**
-     * @param {string} texture texture name (e.g. "items/steel0")
+     * @param {number} color 0xRRGGBB
      * @param {number} fromAge ticks since the item was made
      */
-    constructor(texture, fromAge) {
-        this.texture = texture;
+    constructor(color, fromAge) {
+        this.color = color;
         this.fromAge = fromAge;
     }
 }
 
 /**
  * One item type's definition, registered into the ItemRegistry at ModRegistry.freeze() from every
- * mod's declaration.items. The tint recolors a shared desaturated shape so item types sharing
- * a shape stay visually distinct.
+ * mod's declaration.items. The client draws it as a glyph lettered with its code.
  */
 export class ItemType {
 
     /**
      * @param {string} name player-visible item name
-     * @param {string} texture texture name (e.g. "items/1-gray")
-     * @param {number} tint pixi multiply tint, 0xFFFFFF for no tint
-     * @param {ItemAgeFrameEntry[]} ageFrames the frames a fresh item cools through, youngest first
+     * @param {string} code one or two letters or digits the glyph shows
+     * @param {ItemAgeFrameEntry[]} ageFrames the colors a fresh item cools through, youngest first
      */
-    constructor(name, texture, tint = 0xFFFFFF, ageFrames = []) {
+    constructor(name, code, ageFrames = []) {
         this.name = name;
-        this.texture = texture;
-        this.tint = tint;
+        this.code = code;
         this.ageFrames = ageFrames;
+    }
+
+    /**
+     * @returns {string}
+     */
+    get textureName() {
+        return `item/${this.name}`;
     }
 
     /**
@@ -53,13 +57,21 @@ export class ItemType {
      * @returns {string} texture name
      */
     getTextureByAge(age) {
-        let texture = this.texture;
-        for (const frame of this.ageFrames) {
+        let texture = this.textureName;
+        for (const [index, frame] of this.ageFrames.entries()) {
             if (frame.fromAge > age) {
                 return texture;
             }
-            texture = frame.texture;
+            texture = this.getTextureNameByAgeFrame(index);
         }
         return texture;
+    }
+
+    /**
+     * @param {number} index into ageFrames
+     * @returns {string}
+     */
+    getTextureNameByAgeFrame(index) {
+        return `${this.textureName}/${index}`;
     }
 }

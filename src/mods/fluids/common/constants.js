@@ -1,9 +1,6 @@
-import {Direction, EMPTY} from "@spup/sdk";
+import {Direction, DIRECTIONS, EMPTY} from "@spup/sdk";
 
 // Shared numeric constants for the Fluids mod.
-
-// Neighbor scan order for network adjacency.
-export const DIRECTIONS = [Direction.UP, Direction.RIGHT, Direction.DOWN, Direction.LEFT];
 
 /**
  * Folds the fluid-type candidates around a prospective pipe tile; the sim and client feed their
@@ -70,5 +67,7 @@ export function fluidColor(fluidType) {
 
 // Pipes draw below the default object sprites (20), so a machine's art overhangs them; the fluid
 // overlay draws just above the pipes carrying it.
+// A pipe's map-mode color: the schematic bus.
+export const MAP_COLOR_PIPE = 0x0000C8;
 export const DRAW_LAYER_PIPE = 11;
 export const DRAW_LAYER_PIPE_FLUID = 12;

@@ -5,8 +5,9 @@ import Fullscreen from "@/client/Fullscreen.js";
 import WindowFocus from "@/client/WindowFocus.js";
 import Mobile from "@/client/Mobile.js";
 import {MobileTouchInput} from "@/client/input/MobileTouchInput.js";
-import {GAME_FONT, MIN_VIEWPORT_SCALE, FPS_CAP_VALUES, FPS_CAP_DEFAULT} from "@/client/constants.js";
+import {GAME_FONT, MAX_VIEWPORT_SCALE, MIN_VIEWPORT_SCALE, FPS_CAP_VALUES, FPS_CAP_DEFAULT} from "@/client/constants.js";
 import DeviceSettings, {DEVICE_SETTING_FPS_CAP} from "@/client/state/DeviceSettings.js";
+import {PAPER} from "@/client/schematic/schematicStyle.js";
 
 const gameWidth = () => window.innerWidth;
 const gameHeight = () => window.innerHeight + 64;
@@ -92,7 +93,7 @@ export async function createPixiApp() {
     const app = new Application();
 
     await app.init({
-        background: "#f5f0e6",
+        background: PAPER,
         resolution: window.devicePixelRatio,
         resizeTo: window,
         autoDensity: true,
@@ -155,7 +156,7 @@ export async function createPixiApp() {
         .drag({wheel: false, mouseButtons: "left"})
         .wheel()
         .clampZoom({
-            maxScale: 2,
+            maxScale: MAX_VIEWPORT_SCALE,
             minScale: MIN_VIEWPORT_SCALE
         });
 

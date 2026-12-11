@@ -1,13 +1,34 @@
 import {TILE_SIZE} from "@/client/constants.js";
 import {Direction} from "@/common/constants.js";
+import {LANE_LEVEL_BURIED, LANE_LEVEL_ELEVATED_1} from "@/sim/LaneIndex.js";
 
-// A bend turns a quarter circle about the inside corner of the tile it turns in.
-const TURN_RADIUS = TILE_SIZE / 2;
-const QUARTER_TURN = Math.PI / 2;
+const HALF_TILE = TILE_SIZE / 2;
 
 /**
- * One cell's stretch of a lane: the line or quarter arc items ride from the edge they enter over
- * to the edge they leave by.
+ * Where an elevated lane runs, in world pixels off its ground lane: up and to the right, so it
+ * clears a ground belt beneath it in either orientation; a buried lane runs the other way.
+ * @type {Point}
+ */
+export const LANE_LIFT = {x: 12, y: -12};
+
+/**
+ * How far a level's lane runs off the ground lane where it crosses a tile edge: the lift's component
+ * along that edge, for levels from the buried one to the first elevated one.
+ * @param {Direction} side - the edge's side of the tile
+ * @param {LaneLevel} level
+ * @returns {Point}
+ */
+export function getLaneOffsetBySide(side, level) {
+    const clamped = Math.min(Math.max(level, LANE_LEVEL_BURIED), LANE_LEVEL_ELEVATED_1);
+    if (Direction.dx(side) === 0) {
+        return {x: LANE_LIFT.x * clamped, y: 0};
+    }
+    return {x: 0, y: LANE_LIFT.y * clamped};
+}
+
+/**
+ * One cell's stretch of a lane: straight in from the edge items enter over to the tile center, then
+ * straight out to the edge they leave by, so a turn is square.
  */
 export class LanePathEntry {
 
@@ -17,32 +38,24 @@ export class LanePathEntry {
      * @param {number} stretch.tileY
      * @param {Direction} stretch.direction - the cell's facing, the edge items leave by
      * @param {Point} stretch.entry - the edge midpoint items arrive at
+     * @param {Point} stretch.center - the tile center
      * @param {Point} stretch.exit - the edge midpoint items leave by
-     * @param {Point|null} stretch.center - the arc's center; null for a straight run
-     * @param {number} stretch.startAngle - radians from `center` to `entry`; 0 for a straight run
-     * @param {number} stretch.sweep - radians the arc turns, signed; 0 for a straight run
-     * @param {number} stretch.length - the distance along this stretch, in world pixels
      */
     constructor({
         tileX,
         tileY,
         direction,
         entry,
-        exit,
         center,
-        startAngle,
-        sweep,
-        length,
+        exit,
     }) {
         this.tileX = tileX;
         this.tileY = tileY;
         this.direction = direction;
         this.entry = entry;
-        this.exit = exit;
         this.center = center;
-        this.startAngle = startAngle;
-        this.sweep = sweep;
-        this.length = length;
+        this.exit = exit;
+        this.length = TILE_SIZE;
     }
 
     /**
@@ -51,33 +64,34 @@ export class LanePathEntry {
      * @returns {Point}
      */
     getPointByDistance(distance) {
-        const t = distance / this.length;
-        if (this.center === null) {
+        if (distance < HALF_TILE) {
+            const t = distance / HALF_TILE;
             return {
-                x: this.entry.x + t * (this.exit.x - this.entry.x),
-                y: this.entry.y + t * (this.exit.y - this.entry.y),
+                x: this.entry.x + t * (this.center.x - this.entry.x),
+                y: this.entry.y + t * (this.center.y - this.entry.y),
             };
         }
-        const angle = this.startAngle + t * this.sweep;
+        const t = (distance - HALF_TILE) / HALF_TILE;
         return {
-            x: this.center.x + TURN_RADIUS * Math.cos(angle),
-            y: this.center.y + TURN_RADIUS * Math.sin(angle),
+            x: this.center.x + t * (this.exit.x - this.center.x),
+            y: this.center.y + t * (this.exit.y - this.center.y),
         };
     }
 }
 
 /**
- * The line a lane's items ride, one stretch per cell: straight through a cell items pass through,
- * a quarter arc through one they turn in. Positions come off it by distance from the lane's input
- * edge, so an item resting mid-bend stands on the curve rather than on the tile center.
+ * The line a lane's items ride, one stretch per cell, turning square at the center of a cell items
+ * turn in. Positions come off it by distance from the lane's input edge.
  */
 export class LanePath {
 
     /**
      * @param {LanePathEntry[]} entries - one per cell, head first
+     * @param {LaneLiftEntry[]} lifts - one per cell: how far off the ground lane it enters and leaves
      */
-    constructor(entries) {
+    constructor(entries, lifts) {
         this._entries = entries;
+        this._lifts = lifts;
         /**
          * Distance at each stretch's start, with the lane's total length last.
          * @type {number[]}
@@ -157,9 +171,42 @@ export class LanePath {
             return this._entries[last].getPointByDistance(this._entries[last].length);
         }
         const index = this.getCellIndexByDistance(distance);
-        return this._entries[index].getPointByDistance(distance - this._starts[index]);
+        const along = distance - this._starts[index];
+        const point = this._entries[index].getPointByDistance(along);
+        return this._lifts[index].applyAt(point, along / this._entries[index].length);
     }
 }
+
+/**
+ * How far a cell's stretch runs off the ground lane: the offset at its entry edge and at its exit
+ * edge, eased linearly between.
+ */
+export class LaneLiftEntry {
+
+    /**
+     * @param {Point} entryOffset
+     * @param {Point} exitOffset
+     */
+    constructor(entryOffset, exitOffset) {
+        this.entryOffset = entryOffset;
+        this.exitOffset = exitOffset;
+    }
+
+    /**
+     * @param {Point} point
+     * @param {number} t 0..1 through the stretch
+     * @returns {Point}
+     */
+    applyAt(point, t) {
+        return {
+            x: point.x + this.entryOffset.x + t * (this.exitOffset.x - this.entryOffset.x),
+            y: point.y + this.entryOffset.y + t * (this.exitOffset.y - this.entryOffset.y),
+        };
+    }
+}
+
+const NO_OFFSET = {x: 0, y: 0};
+export const GROUND_LANE_LIFT = new LaneLiftEntry(NO_OFFSET, NO_OFFSET);
 
 /**
  * The center of a tile, in world pixels.
@@ -182,8 +229,8 @@ function getCenterByTile(tileX, tileY) {
  */
 function getEdgeMidpointBySide(center, side) {
     return {
-        x: center.x + Direction.dx(side) * TURN_RADIUS,
-        y: center.y + Direction.dy(side) * TURN_RADIUS,
+        x: center.x + Direction.dx(side) * HALF_TILE,
+        y: center.y + Direction.dy(side) * HALF_TILE,
     };
 }
 
@@ -196,49 +243,17 @@ function getEdgeMidpointBySide(center, side) {
  * @returns {LanePathEntry}
  */
 export function buildLanePathEntry(tileX, tileY, incoming, direction) {
-    const center = getCenterByTile(tileX, tileY);
-    const entry = getEdgeMidpointBySide(center, Direction.invert(incoming));
-    const exit = getEdgeMidpointBySide(center, direction);
-    if (incoming === direction) {
-        return new LanePathEntry({
-            tileX,
-            tileY,
-            direction,
-            entry,
-            exit,
-            center: null,
-            startAngle: 0,
-            sweep: 0,
-            length: TILE_SIZE,
-        });
-    }
     if (incoming === Direction.invert(direction)) {
         throw new Error(`Lane cell at ${tileX},${tileY} is entered head-on`);
     }
-    // The turn pivots on the corner both edge midpoints sit a half-tile from.
-    const arcCenter = {
-        x: entry.x + Direction.dx(direction) * TURN_RADIUS,
-        y: entry.y + Direction.dy(direction) * TURN_RADIUS,
-    };
-    const startAngle = Math.atan2(entry.y - arcCenter.y, entry.x - arcCenter.x);
-    const endAngle = Math.atan2(exit.y - arcCenter.y, exit.x - arcCenter.x);
-    let sweep = endAngle - startAngle;
-    if (sweep > Math.PI) {
-        sweep -= 2 * Math.PI;
-    }
-    if (sweep < -Math.PI) {
-        sweep += 2 * Math.PI;
-    }
+    const center = getCenterByTile(tileX, tileY);
     return new LanePathEntry({
         tileX,
         tileY,
         direction,
-        entry,
-        exit,
-        center: arcCenter,
-        startAngle,
-        sweep,
-        length: TURN_RADIUS * QUARTER_TURN,
+        entry: getEdgeMidpointBySide(center, Direction.invert(incoming)),
+        center,
+        exit: getEdgeMidpointBySide(center, direction),
     });
 }
 
@@ -246,9 +261,10 @@ export function buildLanePathEntry(tileX, tileY, incoming, direction) {
  * The path a lane's cells trace.
  * @param {CacheEntry[]} cells - head first
  * @param {Direction[]} incomings - the way items travel entering each cell
+ * @param {LaneLiftEntry[]} lifts - one per cell
  * @returns {LanePath}
  */
-export function buildLanePath(cells, incomings) {
+export function buildLanePath(cells, incomings, lifts) {
     const entries = [];
     for (let i = 0; i < cells.length; i += 1) {
         entries.push(buildLanePathEntry(
@@ -258,5 +274,5 @@ export function buildLanePath(cells, incomings) {
             cells[i].data.direction,
         ));
     }
-    return new LanePath(entries);
+    return new LanePath(entries, lifts);
 }

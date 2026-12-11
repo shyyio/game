@@ -55,8 +55,8 @@ test("the table round-trips every count", () => {
 
     // Stands in for the ItemRegistry: deserializeTables only asks whether a type is declared.
     const items = new ItemRegistry();
-    items.register(IRON, new ItemType("iron", "items/1-gray"));
-    items.register(COAL, new ItemType("coal", "items/1-gray"));
+    items.register(IRON, new ItemType("iron", "FE"));
+    items.register(COAL, new ItemType("coal", "C"));
 
     const restored = new ProductionLog();
     restored.deserializeTables(tables[0], items);

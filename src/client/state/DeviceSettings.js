@@ -6,8 +6,6 @@ export const DEVICE_SETTING_REDUCED_MOTION = "spup.reduced-motion";
 export const DEVICE_SETTING_MOBILE = "spup.mobile";
 // localStorage key for the color-theme preference.
 export const DEVICE_SETTING_THEME = "spup.theme";
-// localStorage key for the terrain-rendering preference.
-export const DEVICE_SETTING_TERRAIN = "spup.terrain";
 // localStorage key for the frame-rate cap preference.
 export const DEVICE_SETTING_FPS_CAP = "spup.fps-cap";
 // localStorage key for the UI scale preference.

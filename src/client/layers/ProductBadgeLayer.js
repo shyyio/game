@@ -232,7 +232,7 @@ export class ProductBadgeLayer extends AbstractDrawLayer {
             return;
         }
         const definition = this._items.getItemTypeOrDefaultByTypeId(itemTypeId);
-        badge.setItem(itemTypeId, this.textureCache.get(definition.texture), definition.tint);
+        badge.setItem(itemTypeId, this.textureCache.get(definition.textureName));
         badge.footprintTiles = productBadgeFootprintTiles(entry.tileBounds);
         this._applyBadgeScale(badge);
         const center = entry.center;
@@ -308,13 +308,11 @@ class ProductBadgeSprite extends Container {
     /**
      * @param {number} itemTypeId
      * @param {Texture} texture
-     * @param {number} tint pixi multiply tint
      * @returns {void}
      */
-    setItem(itemTypeId, texture, tint) {
+    setItem(itemTypeId, texture) {
         this.itemTypeId = itemTypeId;
         this._icon.texture = texture;
-        this._icon.tint = tint;
         this._icon.scale.set(fitIconScale(texture, PRODUCT_ICON_SIZE));
     }
 }

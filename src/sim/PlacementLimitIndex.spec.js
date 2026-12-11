@@ -18,7 +18,6 @@ const ALICE = 7;
 const LimitedType = new ObjectType({
     name: "LimitedObject",
     geometry: "1x1",
-    textureName: "machine/1x1",
     label: "LimitedObject",
     initialPlacementLimit: LIMIT,
 });

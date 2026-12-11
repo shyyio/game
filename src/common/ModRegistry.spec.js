@@ -86,7 +86,7 @@ class ItemsDeclaration extends AbstractModDeclaration {
 
 test("a mod's item types collect into the item registry at freeze", () => {
     const registry = new ModRegistry();
-    const fluids = new ItemCategory("Fluids", {[MOD_ITEM_TYPE]: new ItemType("Water", "items/1-gray")});
+    const fluids = new ItemCategory("Fluids", {[MOD_ITEM_TYPE]: new ItemType("Water", "W")});
     registry.register(new ModPackage(new ItemsDeclaration("A", [fluids])));
     registry.freeze();
     assert.equal(registry.items.getItemTypeByTypeId(MOD_ITEM_TYPE).name, "Water");
@@ -94,8 +94,8 @@ test("a mod's item types collect into the item registry at freeze", () => {
 
 test("a duplicate item type across mods throws at freeze", () => {
     const registry = new ModRegistry();
-    const water = new ItemCategory("Fluids", {[MOD_ITEM_TYPE]: new ItemType("Water", "items/1-gray")});
-    const brine = new ItemCategory("Fluids", {[MOD_ITEM_TYPE]: new ItemType("Brine", "items/2-gray")});
+    const water = new ItemCategory("Fluids", {[MOD_ITEM_TYPE]: new ItemType("Water", "W")});
+    const brine = new ItemCategory("Fluids", {[MOD_ITEM_TYPE]: new ItemType("Brine", "BR")});
     registry.register(new ModPackage(new ItemsDeclaration("A", [water])));
     registry.register(new ModPackage(new ItemsDeclaration("B", [brine])));
     assert.throws(() => registry.freeze(), /Duplicate item type/);
@@ -103,9 +103,9 @@ test("a duplicate item type across mods throws at freeze", () => {
 
 test("same-name item categories across mods merge, sorted by name", () => {
     const registry = new ModRegistry();
-    const water = new ItemType("Water", "items/1-gray");
-    const brine = new ItemType("Brine", "items/2-gray");
-    const iron = new ItemType("Iron", "items/3-gray");
+    const water = new ItemType("Water", "W");
+    const brine = new ItemType("Brine", "BR");
+    const iron = new ItemType("Iron", "FE");
     registry.register(new ModPackage(new ItemsDeclaration("A", [
         new ItemCategory("Ores", {[MOD_ITEM_TYPE + 2]: iron}),
         new ItemCategory("Fluids", {[MOD_ITEM_TYPE]: water}),
@@ -128,7 +128,6 @@ function objectType(name) {
     return new ObjectType({
         name,
         geometry: "1x1",
-        textureName: "machine/1x1",
         label: name,
         placement: new PlacementRule({}),
         behavior: new StaticBehavior(),

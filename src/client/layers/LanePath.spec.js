@@ -2,10 +2,26 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {TILE_SIZE} from "@/client/constants.js";
 import {Direction} from "@/common/constants.js";
-import {buildLanePath, buildLanePathEntry, LanePath} from "@/client/layers/LanePath.js";
+import {LANE_LEVEL_BURIED, LANE_LEVEL_ELEVATED_1, LANE_LEVEL_ELEVATED_2} from "@/sim/LaneIndex.js";
+import {
+    buildLanePath,
+    buildLanePathEntry,
+    getLaneOffsetBySide,
+    GROUND_LANE_LIFT,
+    LANE_LIFT,
+    LanePath,
+} from "@/client/layers/LanePath.js";
 import {LaneSlots} from "@/client/layers/LaneItemDrawLayer.js";
 
 const HALF = TILE_SIZE / 2;
+
+/**
+ * @param {number} count
+ * @returns {LaneLiftEntry[]} a ground lane's lifts
+ */
+function groundLifts(count) {
+    return new Array(count).fill(GROUND_LANE_LIFT);
+}
 
 /**
  * @param {number} tileX
@@ -37,27 +53,14 @@ test("a straight cell runs a tile from edge midpoint to edge midpoint", () => {
     assertPoint(entry.getPointByDistance(TILE_SIZE), HALF, 0, "exit sits on the top edge");
 });
 
-test("a bend runs a quarter arc that misses the tile center", () => {
+test("a bend runs a tile, turning square at the tile center", () => {
     // Travelling up into a cell facing left: in over the bottom edge, out over the left edge.
     const entry = buildLanePathEntry(0, 0, Direction.UP, Direction.LEFT);
-    assert.ok(Math.abs(entry.length - HALF * Math.PI / 2) < 0.001, "a quarter turn at half-tile radius");
+    assert.equal(entry.length, TILE_SIZE);
     assertPoint(entry.getPointByDistance(0), HALF, TILE_SIZE, "entry sits on the bottom edge");
-    assertPoint(entry.getPointByDistance(entry.length), 0, HALF, "exit sits on the left edge");
-
-    // The arc pivots on the bottom-left corner, so its midpoint bows away from the tile center.
-    const middle = entry.getPointByDistance(entry.length / 2);
-    const reach = HALF * Math.SQRT1_2;
-    assertPoint(middle, reach, TILE_SIZE - reach, "arc midpoint bows toward the inside corner");
-    assert.ok(Math.abs(middle.x - HALF) > 9 && Math.abs(middle.y - HALF) > 9,
-        "the arc misses the tile center by the bow");
-});
-
-test("both turns out of a facing sweep a quarter circle in opposite directions", () => {
-    const left = buildLanePathEntry(0, 0, Direction.UP, Direction.LEFT);
-    const right = buildLanePathEntry(0, 0, Direction.UP, Direction.RIGHT);
-    assert.ok(Math.abs(Math.abs(left.sweep) - Math.PI / 2) < 0.001, "left turn sweeps a quarter");
-    assert.ok(Math.abs(Math.abs(right.sweep) - Math.PI / 2) < 0.001, "right turn sweeps a quarter");
-    assert.ok(left.sweep * right.sweep < 0, "the two turns sweep opposite ways");
+    assertPoint(entry.getPointByDistance(HALF / 2), HALF, TILE_SIZE - HALF / 2, "runs straight up first");
+    assertPoint(entry.getPointByDistance(HALF), HALF, HALF, "turns on the tile center");
+    assertPoint(entry.getPointByDistance(TILE_SIZE), 0, HALF, "exit sits on the left edge");
 });
 
 test("every bend leaves by the edge its facing names", () => {
@@ -86,6 +89,7 @@ test("a lane concatenates its cells and reports each one's start", () => {
     const path = buildLanePath(
         [cell(0, 2, Direction.UP), cell(0, 1, Direction.UP), cell(0, 0, Direction.UP)],
         [Direction.UP, Direction.UP, Direction.UP],
+        groundLifts(3),
     );
     assert.equal(path.length, 3 * TILE_SIZE);
     assert.equal(path.getDistanceByCellIndex(0), 0);
@@ -98,6 +102,7 @@ test("a lane's points walk from its input edge to its output edge", () => {
     const path = buildLanePath(
         [cell(0, 1, Direction.UP), cell(0, 0, Direction.UP)],
         [Direction.UP, Direction.UP],
+        groundLifts(2),
     );
     assertPoint(path.getPointByDistance(0), HALF, 2 * TILE_SIZE, "starts on the first cell's input edge");
     assertPoint(path.getPointByDistance(TILE_SIZE), HALF, TILE_SIZE, "the cell boundary is the shared edge");
@@ -105,7 +110,7 @@ test("a lane's points walk from its input edge to its output edge", () => {
 });
 
 test("a lane clamps a distance past either end onto its ends", () => {
-    const path = buildLanePath([cell(0, 0, Direction.UP)], [Direction.UP]);
+    const path = buildLanePath([cell(0, 0, Direction.UP)], [Direction.UP], groundLifts(1));
     assertPoint(path.getPointByDistance(-50), HALF, TILE_SIZE, "before the start");
     assertPoint(path.getPointByDistance(500), HALF, 0, "past the end");
 });
@@ -115,6 +120,7 @@ test("a bend inside a lane keeps the run continuous at both its edges", () => {
     const path = buildLanePath(
         [cell(1, 1, Direction.UP), cell(1, 0, Direction.LEFT), cell(0, 0, Direction.LEFT)],
         [Direction.UP, Direction.UP, Direction.LEFT],
+        groundLifts(3),
     );
     const bendStart = path.getDistanceByCellIndex(1);
     const bendEnd = path.getDistanceByCellIndex(2);
@@ -122,8 +128,15 @@ test("a bend inside a lane keeps the run continuous at both its edges", () => {
     assertPoint(path.getPointByDistance(bendEnd), TILE_SIZE, HALF, "leaves over the shared edge");
 });
 
+test("an elevated lane runs off the ground lane by the lift across its travel", () => {
+    assert.deepEqual(getLaneOffsetBySide(Direction.UP, LANE_LEVEL_ELEVATED_1), {x: LANE_LIFT.x, y: 0});
+    assert.deepEqual(getLaneOffsetBySide(Direction.LEFT, LANE_LEVEL_ELEVATED_1), {x: 0, y: LANE_LIFT.y});
+    assert.deepEqual(getLaneOffsetBySide(Direction.UP, LANE_LEVEL_BURIED), {x: -LANE_LIFT.x, y: 0});
+    assert.deepEqual(getLaneOffsetBySide(Direction.UP, LANE_LEVEL_ELEVATED_2), {x: LANE_LIFT.x, y: 0}, "higher levels share the first");
+});
+
 test("an empty lane has no length", () => {
-    assert.equal(new LanePath([]).length, 0);
+    assert.equal(new LanePath([], []).length, 0);
 });
 
 test("a lane ends on the tail's output edge, where its output port rests its item", () => {
@@ -131,6 +144,7 @@ test("a lane ends on the tail's output edge, where its output port rests its ite
     const path = buildLanePath(
         [cell(1, 1, Direction.UP), cell(1, 0, Direction.LEFT)],
         [Direction.UP, Direction.UP],
+        groundLifts(2),
     );
     assertPoint(path.getPointByDistance(path.length), TILE_SIZE, HALF, "the tail's output edge");
 
@@ -141,17 +155,14 @@ test("a lane ends on the tail's output edge, where its output port rests its ite
     assert.equal(tail.tileY + Direction.dy(tail.direction), 0);
 });
 
-test("the approach to a bent tail's output edge curves", () => {
+test("the approach to a bent tail's output edge runs straight along its facing", () => {
     const path = buildLanePath(
         [cell(1, 1, Direction.UP), cell(1, 0, Direction.LEFT)],
         [Direction.UP, Direction.UP],
+        groundLifts(2),
     );
-    // Half a tile back along the path is where a popping item glides in from: on the arc, so it
-    // shares neither axis with the resting spot a straight glide would have come down.
-    const entering = path.getPointByDistance(path.length - TILE_SIZE / 2);
-    const resting = path.getPointByDistance(path.length);
-    assert.ok(entering.x !== resting.x && entering.y !== resting.y,
-        `a bent tail is approached off both axes, got (${entering.x}, ${entering.y})`);
+    // Half a tile back along the path is where a popping item glides in from: the tail's center.
+    assertPoint(path.getPointByDistance(path.length - HALF), TILE_SIZE + HALF, HALF, "the tail's center");
 });
 
 test("a slot's predecessor is the slot the sprite before it stood on", () => {
@@ -159,15 +170,11 @@ test("a slot's predecessor is the slot the sprite before it stood on", () => {
     const path = buildLanePath(
         [cell(1, 1, Direction.UP), cell(1, 0, Direction.LEFT)],
         [Direction.UP, Direction.UP],
+        groundLifts(2),
     );
     const slots = new LaneSlots({cells: [0, 0], slots: [2, 2], offsets: [0, 2], total: 4, path});
 
-    // The port rests at the path's end; the lane slot behind it is the bent tail's center, half
-    // the arc back, not half a tile back.
+    // The port rests at the path's end; the lane slot behind it is the bent tail's center.
     const tailCenter = slots.getDistanceBySlot(slots.total - 2);
-    const arcHalf = path.getLengthByCellIndex(1) / 2;
-    assert.ok(Math.abs((path.length - tailCenter) - arcHalf) < 0.001,
-        `the port pops out of the tail center, ${path.length - tailCenter} back`);
-    assert.ok(path.length - tailCenter < TILE_SIZE / 2,
-        "a bend's step is shorter than a tile, so a fixed half-tile would start behind it");
+    assert.equal(path.length - tailCenter, HALF);
 });

@@ -125,6 +125,18 @@ export class TextureCache {
     }
 
     /**
+     * Adds textures drawn outside an atlas, replacing any of the same name.
+     * @param {Map<string, Texture>} texturesByName
+     * @returns {void}
+     */
+    addTextures(texturesByName) {
+        for (const [name, texture] of texturesByName) {
+            this.textures[name] = texture;
+        }
+        this._buildAnimations();
+    }
+
+    /**
      * Groups every "<base>/<index>" frame into this.animations[base][index].
      * @private
      */
@@ -148,6 +160,14 @@ export class TextureCache {
     }
 
     /**
+     * @param {string} name
+     * @returns {boolean}
+     */
+    hasTexture(name) {
+        return this.textures[name] !== undefined;
+    }
+
+    /**
      * The texture for `name`, throwing if it isn't loaded (a missing texture is a content bug).
      * @param {string} name
      * @returns {Texture}
@@ -163,7 +183,7 @@ export class TextureCache {
     /**
      * The ordered frame textures for an animation sequence, throwing if no frames are grouped
      * under that base name.
-     * @param {string} name base sequence name (e.g. "belt-up")
+     * @param {string} name base sequence name (e.g. "worker-walk")
      * @returns {Texture[]}
      */
     getAnimation(name) {

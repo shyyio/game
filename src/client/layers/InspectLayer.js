@@ -44,7 +44,6 @@ export class InspectLayer extends AbstractDrawLayer {
                 texture,
                 type: highlight.type,
             });
-            sprite.y -= highlight.drawHeight;
             this.addChild(sprite);
             this._sprites.push(sprite);
         }

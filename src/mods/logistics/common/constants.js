@@ -43,7 +43,7 @@ class BeltKindEntry {
     }
 }
 
-const BELT_KINDS = [
+export const BELT_KIND_ENTRIES = [
     new BeltKindEntry(BELT_NORMAL, LANE_LEVEL_SURFACE, LANE_LEVEL_SURFACE, true),
     new BeltKindEntry(BELT_TUNNEL_DOWN, LANE_LEVEL_SURFACE, LANE_LEVEL_BURIED, false),
     new BeltKindEntry(BELT_TUNNEL_UP, LANE_LEVEL_BURIED, LANE_LEVEL_SURFACE, false),
@@ -59,7 +59,7 @@ const BELT_KINDS = [
  */
 export function getBeltKindEntryByKind(kind) {
     // Declared in kind order, so the ordinal indexes the table.
-    const entry = BELT_KINDS[kind];
+    const entry = BELT_KIND_ENTRIES[kind];
     if (entry === undefined) {
         throw new Error(`No belt kind ${kind}`);
     }
@@ -91,9 +91,8 @@ export function getBuildLevelByBeltKind(kind) {
 }
 
 /**
- * The level a belt kind draws at: its own when it stands off the surface at both ends, the same
- * rule that puts it on an elevated position layer, and the surface otherwise. A ramp keeps one end
- * on the ground, so it draws with the level below it.
+ * The level a belt kind draws at: its own when it stays off the surface at both ends, and the
+ * surface otherwise, where a ramp or tunnel mouth keeps one end.
  * @param {BeltType} kind
  * @returns {LaneLevel}
  */
@@ -101,6 +100,9 @@ export function getDrawLevelByBeltKind(kind) {
     const entry = getBeltKindEntryByKind(kind);
     if (entry.inLevel > LANE_LEVEL_SURFACE && entry.outLevel > LANE_LEVEL_SURFACE) {
         return Math.min(entry.inLevel, entry.outLevel);
+    }
+    if (entry.inLevel < LANE_LEVEL_SURFACE && entry.outLevel < LANE_LEVEL_SURFACE) {
+        return Math.max(entry.inLevel, entry.outLevel);
     }
     return LANE_LEVEL_SURFACE;
 }
@@ -113,7 +115,7 @@ export function getDrawLevelByBeltKind(kind) {
  * @returns {BeltType|null}
  */
 export function getBeltKindByLevelsOrNull(inLevel, outLevel) {
-    const entry = BELT_KINDS.find(candidate => candidate.inLevel === inLevel && candidate.outLevel === outLevel);
+    const entry = BELT_KIND_ENTRIES.find(candidate => candidate.inLevel === inLevel && candidate.outLevel === outLevel);
     if (entry === undefined) {
         return null;
     }
@@ -145,19 +147,19 @@ export function tunnelStep(mouthType, direction) {
 // Workers one Housing contributes to its road network.
 export const HOUSING_WORKER_SUPPLY = 5;
 
-// Map-mode tile colors.
-export const MAP_COLOR_HOUSING = 0x55a355;
-export const MAP_COLOR_ROAD = 0xFFBF00;
-export const MAP_COLOR_BELT = 0xf7df9e;
-export const MAP_COLOR_BELT_TUNNEL = 0xc8a16e;
-export const MAP_COLOR_BELT_RAMP = 0xe6b89c;
-export const MAP_COLOR_BELT_ELEVATED_1 = 0xd8c49a;
+// Map-mode colors, each its world art's stroke: the road's edge, the wire, the buried via, and
+// the elevated wire a ramp climbs to.
+export const MAP_COLOR_ROAD = 0x9C9A90;
+export const MAP_COLOR_BELT = 0x008400;
+export const MAP_COLOR_BELT_TUNNEL = 0x3A5A80;
+export const MAP_COLOR_BELT_ELEVATED_1 = 0xB86A00;
 
 // Roads draw below the worker figures (19) and the default object sprites (20).
 export const DRAW_LAYER_ROAD = 18;
 
-// Surface belts draw under the items riding them (15); elevated ones over the objects they pass
-// (20), under the wires (30).
+// Buried belts draw under the surface ones, which draw under the objects (20); elevated ones over
+// the objects they pass, under the items (26) and wires (30).
+export const DRAW_LAYER_BELT_BURIED = 9;
 export const DRAW_LAYER_BELT = 10;
 export const DRAW_LAYER_BELT_ELEVATED_1 = 25;
 
@@ -230,35 +232,86 @@ export function isWithinWireRange(x1, y1, x2, y2) {
     return Math.max(Math.abs(x1 - x2), Math.abs(y1 - y2)) <= WIRE_LINK_RANGE;
 }
 
-// Sprite sequence tokens, indexed by Direction; the atlas names a belt by the way items travel.
+const BELT_CHEVRON_SUFFIX = "-chevron";
+// Shape name tokens, indexed by Direction.
 const DIRECTION_TOKENS = ["up", "right", "down", "left"];
+// Shape name tokens, indexed by LaneLevel from the buried one up.
+const LEVEL_TOKENS = ["buried", "surface", "elevated"];
 
 /**
- * The spritesheet base sequence for a belt's travel and type (frames under "<base>/0..7").
+ * One belt shape: a travel through a cell and the levels it enters and leaves at.
+ */
+export class BeltShapeEntry {
+
+    /**
+     * @param {Direction} incoming - the way items travel as they enter the belt
+     * @param {Direction} direction - the belt's facing, the way items leave it
+     * @param {BeltKindEntry} kindEntry
+     */
+    constructor(incoming, direction, kindEntry) {
+        this.incoming = incoming;
+        this.direction = direction;
+        this.kind = kindEntry.kind;
+        this.inLevel = kindEntry.inLevel;
+        this.outLevel = kindEntry.outLevel;
+        this.name = [
+            "belt",
+            DIRECTION_TOKENS[incoming],
+            DIRECTION_TOKENS[direction],
+            LEVEL_TOKENS[kindEntry.inLevel - LANE_LEVEL_BURIED],
+            LEVEL_TOKENS[kindEntry.outLevel - LANE_LEVEL_BURIED],
+        ].join("-");
+    }
+}
+
+/**
+ * The shape a belt draws; a level change runs straight.
  * @param {Direction} incoming - the way items travel as they enter the belt
  * @param {Direction} direction - the belt's facing, the way items leave it
- * @param {BeltType} type
+ * @param {BeltType} kind
  * @returns {string}
  */
-export function beltFrameBase(incoming, direction, type) {
-    if (type === BELT_UNDERGROUND) {
-        return "belt-underground";
+export function getBeltShapeName(incoming, direction, kind) {
+    const kindEntry = getBeltKindEntryByKind(kind);
+    if (kindEntry.inLevel !== kindEntry.outLevel) {
+        return new BeltShapeEntry(direction, direction, kindEntry).name;
     }
-    if (type === BELT_TUNNEL_UP) {
-        return "belt-tunnel-up";
+    return new BeltShapeEntry(incoming, direction, kindEntry).name;
+}
+
+/**
+ * The texture a belt draws: its shape, marked with a chevron along its line.
+ * @param {Direction} incoming - the way items travel as they enter the belt
+ * @param {Direction} direction - the belt's facing, the way items leave it
+ * @param {BeltType} kind
+ * @param {boolean} hasChevron
+ * @returns {string}
+ */
+export function getBeltTextureName(incoming, direction, kind, hasChevron) {
+    const shapeName = getBeltShapeName(incoming, direction, kind);
+    if (hasChevron) {
+        return `${shapeName}${BELT_CHEVRON_SUFFIX}`;
     }
-    if (type === BELT_TUNNEL_DOWN) {
-        return "belt-tunnel-down";
-    }
-    if (isBeltRamp(type)) {
-        const ramp = getBeltKindEntryByKind(type);
-        if (ramp.outLevel > ramp.inLevel) {
-            return "belt-ramp-up";
+    return shapeName;
+}
+
+/**
+ * Every belt shape: each travel at a level, and the straight level changes.
+ * @returns {BeltShapeEntry[]}
+ */
+export function getBeltShapes() {
+    const shapes = [];
+    for (const kindEntry of BELT_KIND_ENTRIES) {
+        for (let direction = 0; direction < DIRECTION_TOKENS.length; direction += 1) {
+            for (let incoming = 0; incoming < DIRECTION_TOKENS.length; incoming += 1) {
+                const isStraight = incoming === direction;
+                const isTurn = incoming !== Direction.invert(direction) && !isStraight;
+                const isLevelChange = kindEntry.inLevel !== kindEntry.outLevel;
+                if (isStraight || (isTurn && !isLevelChange)) {
+                    shapes.push(new BeltShapeEntry(incoming, direction, kindEntry));
+                }
+            }
         }
-        return "belt-ramp-down";
     }
-    if (incoming === direction) {
-        return `belt-${DIRECTION_TOKENS[direction]}`;
-    }
-    return `belt-${DIRECTION_TOKENS[incoming]}-${DIRECTION_TOKENS[direction]}`;
+    return shapes;
 }

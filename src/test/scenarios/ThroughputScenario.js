@@ -65,7 +65,6 @@ function press(name, label, toolId, input, output) {
         inputPorts: [IN],
         outputPorts: [OUT],
         geometry: "1x1",
-        textureName: "machine/1x1",
         label,
         inspectable: true,
         placement: new PlacementRule({shouldReplaceSameKind: true}),
@@ -100,9 +99,9 @@ export class ThroughputDeclaration extends AbstractModDeclaration {
 
     get items() {
         return [new ItemCategory("Throughput", {
-            [ITEM_TYPE_THROUGHPUT_FEED]: new ItemType("Throughput Feed", "items/2-gray", 0xE0C878),
-            [ITEM_TYPE_THROUGHPUT_PART]: new ItemType("Throughput Part", "items/1-gray", 0xB0B8C0),
-            [ITEM_TYPE_THROUGHPUT_UNIT]: new ItemType("Throughput Unit", "items/4-gray", 0x8FBF5A),
+            [ITEM_TYPE_THROUGHPUT_FEED]: new ItemType("Throughput Feed", "TF"),
+            [ITEM_TYPE_THROUGHPUT_PART]: new ItemType("Throughput Part", "TP"),
+            [ITEM_TYPE_THROUGHPUT_UNIT]: new ItemType("Throughput Unit", "TU"),
         })];
     }
 

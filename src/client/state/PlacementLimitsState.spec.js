@@ -12,8 +12,8 @@ import {PlacementLimitBonusType} from "@/common/PlacementLimitBonusType.js";
 const LIMIT = 2;
 const BONUS_AMOUNT = 3;
 
-const FreeType = new ObjectType({name: "Free", geometry: "1x1", textureName: "machine/1x1", label: "Free"});
-const LimitedType = new ObjectType({name: "Limited", geometry: "1x1", textureName: "machine/1x1", label: "Limited", initialPlacementLimit: LIMIT});
+const FreeType = new ObjectType({name: "Free", geometry: "1x1", label: "Free"});
+const LimitedType = new ObjectType({name: "Limited", geometry: "1x1", label: "Limited", initialPlacementLimit: LIMIT});
 const FixtureBonus = new PlacementLimitBonusType("limit-fixture-bonus", "Fixture bonus", "Limited", BONUS_AMOUNT);
 
 class LimitDeclaration extends AbstractModDeclaration {

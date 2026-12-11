@@ -101,7 +101,7 @@ export class BeltTool extends AbstractTool {
     }
 
     get textureName() {
-        return "belt-up/0";
+        return getBeltTypeByKind(BELT_NORMAL).textureName;
     }
 
     get remainingPlacements() {

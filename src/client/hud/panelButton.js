@@ -107,19 +107,17 @@ export function buildPanelButton(textureCache, label, borderColor, onClick, isDi
 }
 
 /**
- * A square 9-slice HUD button showing a tinted icon instead of a label; tap fires onClick.
+ * A square 9-slice HUD button showing an icon instead of a label; tap fires onClick.
  * @param {TextureCache} textureCache
  * @param {string} iconTextureName
- * @param {number} iconTint
  * @param {number} borderColor
  * @param {function(): void} onClick
  * @returns {Container}
  */
-export function buildIconButton(textureCache, iconTextureName, iconTint, borderColor, onClick) {
+export function buildIconButton(textureCache, iconTextureName, borderColor, onClick) {
     const {button, hover} = buildButtonFace(textureCache, BUTTON_HEIGHT, borderColor);
 
     const icon = new Sprite(textureCache.get(iconTextureName));
-    icon.tint = iconTint;
     fitIcon(icon, BUTTON_HEIGHT, SLOT_FRAME_INSET);
     button.addChild(icon);
 

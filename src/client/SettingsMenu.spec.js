@@ -6,7 +6,7 @@ import {SettingCategory} from "@/client/hud/SettingCategory.js";
 import {PlayerSettingChoice} from "@/client/hud/PlayerSettingChoice.js";
 import {PlayerSettingToggle} from "@/client/hud/PlayerSettingToggle.js";
 import {AbstractPlayerSettingControl} from "@/client/hud/AbstractPlayerSettingControl.js";
-import {DEVICE_SETTING_TERRAIN, DEVICE_SETTING_DETAIL_OVERLAY} from "@/client/state/DeviceSettings.js";
+import {DEVICE_SETTING_DETAIL_OVERLAY} from "@/client/state/DeviceSettings.js";
 import {FPS_CAP_VALUES} from "@/client/constants.js";
 
 // The menu reads device preferences and the reduced-motion media query, both browser-only.
@@ -60,11 +60,8 @@ class FakeToggleableLayer {
 class FakeClient {
 
     constructor() {
-        this.terrainLayer = new FakeToggleableLayer();
-        this.terrainDetailLayer = new FakeToggleableLayer();
         this.productBadgeLayer = new FakeToggleableLayer();
         this.gridDrawLayer = new FakeToggleableLayer();
-        this.terrain = null;
         this.debugLayers = null;
         this.eventLogging = null;
         this.app = {ticker: {maxFPS: 0}};
@@ -111,7 +108,6 @@ test("the engine contributes a Display section", () => {
     const {menu} = build();
     const categories = menu.categories();
     assert.deepEqual(categories.map(category => category.name), [DISPLAY, KEYBINDINGS]);
-    assert.ok(categories[0].controls.some(control => control.label === "Terrain"));
 });
 
 test("a mod's section merges in behind the engine's", () => {
@@ -174,44 +170,6 @@ test("the frame-rate cap paces the render ticker", () => {
     const {menu, client} = build();
     menu.setFpsCap(1);
     assert.equal(client.app.ticker.maxFPS, FPS_CAP_VALUES[1]);
-});
-
-test("a rebuild rebakes both ground layers, keeping the classification", () => {
-    const {menu, client} = build();
-    client.terrain = {invalidations: 0, invalidate() {
-        this.invalidations += 1;
-    }};
-    menu.rebuildTerrain();
-    assert.equal(client.terrainLayer.rebuilds, 1);
-    assert.equal(client.terrainDetailLayer.rebuilds, 1);
-    assert.equal(client.terrain.invalidations, 0);
-});
-
-test("a retune reclassifies before rebuilding", () => {
-    const {menu, client} = build();
-    client.terrain = {invalidations: 0, invalidate() {
-        this.invalidations += 1;
-    }};
-    menu.retuneTerrain();
-    assert.equal(client.terrain.invalidations, 1);
-    assert.equal(client.terrainLayer.rebuilds, 1);
-});
-
-test("a retune before the seed arrives still rebuilds", () => {
-    const {menu, client} = build();
-    menu.retuneTerrain();
-    assert.equal(client.terrainLayer.rebuilds, 1);
-});
-
-test("the stored terrain preference drives the ground from the start", () => {
-    storage.setItem(DEVICE_SETTING_TERRAIN, "1");
-    const {client} = build();
-    assert.equal(client.terrainLayer.enabled, true);
-    assert.equal(client.terrainDetailLayer.enabled, true);
-
-    storage.setItem(DEVICE_SETTING_TERRAIN, "0");
-    const off = build();
-    assert.equal(off.client.terrainLayer.enabled, false);
 });
 
 test("the stored detailed-overlay preference drives the overlay from the start", () => {

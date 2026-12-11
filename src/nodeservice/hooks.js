@@ -24,7 +24,7 @@ export function resolve(specifier, context, nextResolve) {
 }
 
 // Mirror vite's asset semantics for mod assets only (a .png import resolves to its URL string, a
-// .json import to its parsed data), so mod declarations (BaseTextures) load under node.
+// .json import to its parsed data), so a mod's texture atlas loads under node.
 export function load(url, context, nextLoad) {
     if (url.startsWith(modsRoot)) {
         if (url.endsWith(".png")) {

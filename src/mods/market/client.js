@@ -1,10 +1,11 @@
-import {AbstractClientMod, CounterEntry} from "@spup/sdk/client";
+import {AbstractClientMod, CounterEntry, SymbolIconEntry, strokeCircle, strokePolyline} from "@spup/sdk/client";
 import {MARKET_SETTING_BALANCE} from "./common/constants.js";
 import {MARKET_SCHEMA, MarketWriter} from "./client/MarketState.js";
 import {drawCoinIcon, COIN_COLOR} from "./client/icons.js";
 import {TradingTerminalConfigLayer} from "./client/TradingTerminalConfigLayer.js";
 import {formatTradeAmount, getSplatColorByAmount, TRADE_SPLAT_JITTER} from "./client/splats.js";
 import {TradeSettledEvent} from "./common/events.js";
+import {TradingTerminalType} from "./common/objectTypes.js";
 
 // This mod's row in the core counter list.
 const BALANCE_COUNTER = "marketBalance";
@@ -20,6 +21,16 @@ export class MarketClientMod extends AbstractClientMod {
     constructor() {
         super();
         this._configLayer = null;
+    }
+
+    symbolIcons() {
+        // A coin.
+        return [new SymbolIconEntry(TradingTerminalType, (context, size) => {
+            const half = size / 2;
+            strokeCircle(context, 0, 0, half * 0.85);
+            strokePolyline(context, [0.35, -0.35, 0.2, -0.45, -0.2, -0.45, -0.35, -0.3, -0.2, -0.05, 0.2, 0.05, 0.35, 0.3, 0.2, 0.45, -0.2, 0.45, -0.35, 0.35], half);
+            strokePolyline(context, [0, -0.65, 0, 0.65], half);
+        })];
     }
 
     /**

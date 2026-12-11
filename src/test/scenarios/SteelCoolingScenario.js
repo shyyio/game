@@ -25,7 +25,6 @@ export const SteelTapType = new ObjectType({
     toolId: 95,
     outputPorts: [OUT],
     geometry: "1x1",
-    textureName: "machine/1x1",
     label: "Steel Tap",
     inspectable: true,
     placement: new PlacementRule({shouldReplaceSameKind: true}),

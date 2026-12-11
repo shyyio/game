@@ -155,6 +155,7 @@ export {WorkerAssignmentEvent, WorkerAssignmentSyncEvent, WorkerAssignmentBatchE
 export {
     Axis,
     Direction,
+    DIRECTIONS,
     CHUNK_SIZE,
     LAYER_SURFACE,
 } from "@/common/constants.js";

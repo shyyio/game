@@ -25,6 +25,23 @@ export class AbstractClientMod {
     }
 
     /**
+     * The textures this mod draws at startup; a texture named for one of its object types replaces
+     * the symbol the core would draw for it.
+     * @returns {DrawnTextureEntry[]}
+     */
+    drawnTextures() {
+        return [];
+    }
+
+    /**
+     * The icons inside the symbols the core draws for this mod's object types.
+     * @returns {SymbolIconEntry[]}
+     */
+    symbolIcons() {
+        return [];
+    }
+
+    /**
      * The draw layers this mod contributes, bound to the shared client surfaces.
      * @param {Client} client
      * @returns {AbstractDrawLayer[]}

@@ -193,8 +193,8 @@ export const TARGET_TILE_COLOR = 0x4CFF50;
 export const TARGET_TILE_FILL_ALPHA = 0.22;
 export const TARGET_TILE_BORDER_WIDTH = 3;
 
-// Map-mode tint for generic objects.
-export const MAP_TILE_COLOR = 0x888888;
+// Map-mode color for generic objects: the schematic body outline.
+export const MAP_TILE_COLOR = 0x840000;
 
 export const CLAIM_FILL_ALPHA = 0.2;
 export const CLAIM_BORDER_ALPHA = 0.9;

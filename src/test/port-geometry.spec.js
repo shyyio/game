@@ -4,11 +4,10 @@
 
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {Direction} from "@/common/constants.js";
+import {Direction, DIRECTIONS} from "@/common/constants.js";
 import {portAt, edgeKey} from "@/common/portGeometry.js";
 import {makeGameEngine} from "@/test/ecsSim.js";
 
-const DIRECTIONS = [Direction.UP, Direction.RIGHT, Direction.DOWN, Direction.LEFT];
 const PORT_KINDS = ["inputPorts", "outputPorts"];
 // Placed away from the origin so a sign error in the rotation cannot pass by symmetry.
 const ORIGIN_X = 37;

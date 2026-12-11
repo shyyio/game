@@ -24,9 +24,6 @@ declaration.js              what the mod adds: machines, items, wire classes. Th
 sim.js                      server code (optional)
 client.js, client/          browser code (optional)
 common/                     code both sides import
-assets.js                   the mod's texture atlases
-sprites/                    source art, one file per frame
-sprites.png, sprites.json   the packed atlas (pixi.js / TexturePacker format)
 *.spec.js                   specs, beside the module they test
 ```
 
@@ -35,21 +32,11 @@ path; nothing else may be imported. Specs may also reach the game's test harness
 
 ## Art
 
-Draw at half the size the game shows and let the packer double it, the way the base game's art is
-made:
-
-| what    | you draw        | packed frame    |
-|---------|-----------------|-----------------|
-| item    | 16x16           | 32x32           |
-| machine | 32x32 per tile  | 64x64 per tile  |
-
-Pack `sprites/` with TexturePacker at scale 2, pixel-art (nearest) scaling, JSON (hash) format, into
-`sprites.png` + `sprites.json`. The path inside `sprites/` is the frame name the code asks for:
-`sprites/pebble-generator/pebble.png` is `"pebble-generator/pebble"`. Frame names are shared with
-every other mod, so prefix yours with your mod's name.
-
-An item fills its frame: trim the transparent margin. A machine does not: its frame is the tile it
-stands on.
+The game draws its art as a schematic. A machine with no art of its own shows as a symbol: a body
+sized to its footprint, a pad at each port lettered with the items it takes, its label, and an icon
+your client part strokes in `symbolIcons()` (see `client.js`). An item shows as a ring lettered with
+the code its `ItemType` declares. A mod that wants other art draws it in `drawnTextures()`: a
+`DrawnTextureEntry` named for an object type's `textureName` replaces that type's symbol.
 
 ## Publishing
 

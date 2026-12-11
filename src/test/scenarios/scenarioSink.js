@@ -109,7 +109,6 @@ export const ScenarioSinkType = new ObjectType({
     toolId: 92,
     inputPorts: [SINK_INPUT_PORT],
     geometry: "1x1",
-    textureName: "machine/1x1",
     label: "Scenario Sink",
     placement: new PlacementRule({shouldReplaceSameKind: true}),
     behavior: new SinkBehavior(),

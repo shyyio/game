@@ -1,7 +1,7 @@
 import {AbstractDrawLayer} from "@/client/layers/AbstractDrawLayer.js";
 import {Direction} from "@/common/constants.js";
 import {LANE_LEVEL_SURFACE} from "@/sim/LaneIndex.js";
-import {buildLanePath} from "@/client/layers/LanePath.js";
+import {buildLanePath, getLaneOffsetBySide, LaneLiftEntry} from "@/client/layers/LanePath.js";
 import {PortItemSetEvent, PortItemClearEvent} from "@/common/PortItemEvents.js";
 import {
     LaneCreatedEvent,
@@ -99,8 +99,7 @@ export class LaneSlots {
         this.path = path;
         /**
          * Each slot's distance along the path: an edge slot where the next cell's stretch starts,
-         * a center slot halfway along its own, which in a cell items turn in is a point on the arc
-         * rather than the tile center.
+         * a center slot halfway along its own.
          * @type {number[]}
          */
         this.distances = [];
@@ -158,11 +157,13 @@ export class LaneSlots {
 export class LaneItemDrawLayer extends AbstractDrawLayer {
 
     /**
-     * @param {ItemDrawLayer} itemLayer
+     * @param {ItemDrawLayer} itemLayer - draws the items on and under the ground, beneath the objects
+     * @param {ItemDrawLayer} elevatedItemLayer - draws the items riding above the objects
      */
-    constructor(itemLayer) {
+    constructor(itemLayer, elevatedItemLayer) {
         super();
         this._itemLayer = itemLayer;
+        this._elevatedItemLayer = elevatedItemLayer;
         /**
          * @type {Map<number, LaneEntry>}
          * @private
@@ -263,9 +264,9 @@ export class LaneItemDrawLayer extends AbstractDrawLayer {
             return;
         }
         for (const itemRef of lane.items.keys()) {
-            this._itemLayer.removeItem(LANE_SPRITE_KEY(laneRef, itemRef));
+            this._removeItem(LANE_SPRITE_KEY(laneRef, itemRef));
         }
-        this._itemLayer.removeItem(LANE_PORT_SPRITE_KEY(lane.outputPortRef));
+        this._removeItem(LANE_PORT_SPRITE_KEY(lane.outputPortRef));
         this._laneByOutputPort.delete(lane.outputPortRef);
         for (const objectRef of lane.cellObjectRefs) {
             this._laneByCell.delete(objectRef);
@@ -299,7 +300,7 @@ export class LaneItemDrawLayer extends AbstractDrawLayer {
             return;
         }
         lane.items.delete(event.itemRef);
-        this._itemLayer.removeItem(LANE_SPRITE_KEY(event.laneRef, event.itemRef));
+        this._removeItem(LANE_SPRITE_KEY(event.laneRef, event.itemRef));
         // An item leaves a lane only by popping into its output port.
         lane.popPending = true;
         this._drawLane(event.laneRef, lane, false);
@@ -331,10 +332,40 @@ export class LaneItemDrawLayer extends AbstractDrawLayer {
         const key = LANE_PORT_SPRITE_KEY(event.portRef);
         const tail = this.cache.get(lane.cellObjectRefs[lane.cellObjectRefs.length - 1]);
         if (event.consumed === 1 && tail !== null) {
-            this._itemLayer.consumeItem(key, Direction.invert(tail.data.direction));
+            const sourceDirection = Direction.invert(tail.data.direction);
+            this._itemLayer.consumeItem(key, sourceDirection);
+            this._elevatedItemLayer.consumeItem(key, sourceDirection);
             return;
         }
+        this._removeItem(key);
+    }
+
+    /**
+     * Drops an item from whichever level's layer holds it.
+     * @private
+     * @param {string} key
+     * @returns {void}
+     */
+    _removeItem(key) {
         this._itemLayer.removeItem(key);
+        this._elevatedItemLayer.removeItem(key);
+    }
+
+    /**
+     * Moves an item on its level's layer, taking it off the other one as it changes level.
+     * @private
+     * @param {LaneLevel} level
+     * @param {Object} move - as {@link ItemDrawLayer#moveItemAlong} takes it
+     * @returns {void}
+     */
+    _moveItemAlong(level, move) {
+        if (level > LANE_LEVEL_SURFACE) {
+            this._itemLayer.removeItem(move.key);
+            this._elevatedItemLayer.moveItemAlong(move);
+        } else {
+            this._elevatedItemLayer.removeItem(move.key);
+            this._itemLayer.moveItemAlong(move);
+        }
     }
 
     /**
@@ -356,7 +387,8 @@ export class LaneItemDrawLayer extends AbstractDrawLayer {
         }
         // The port's resting spot is the tail's output edge, which is where the path ends, so an
         // item popping into it rides the tail's own curve on the way.
-        this._itemLayer.moveItemAlong({
+        const tail = slots.cells[slots.cells.length - 1];
+        this._moveItemAlong(tail.data.type.behavior.outLevel, {
             key: LANE_PORT_SPRITE_KEY(lane.outputPortRef),
             path: slots.path,
             distance: slots.path.length,
@@ -401,7 +433,7 @@ export class LaneItemDrawLayer extends AbstractDrawLayer {
             slots,
             offsets,
             total,
-            path: buildLanePath(cells, incomings),
+            path: buildLanePath(cells, incomings, getLaneLifts(cells, incomings)),
         });
         return lane.slots;
     }
@@ -448,11 +480,14 @@ export class LaneItemDrawLayer extends AbstractDrawLayer {
         const cell = slots.cells[index];
         const behavior = cell.data.type.behavior;
         let isHidden = behavior.inLevel < LANE_LEVEL_SURFACE;
+        let level = behavior.inLevel;
         if (!halfTile) {
-            // A center is under cover only while the cell is buried at both ends.
+            // A center is under cover only while the cell is buried at both ends, and above the
+            // objects while it is raised at either.
             isHidden = isHidden && behavior.outLevel < LANE_LEVEL_SURFACE;
+            level = Math.max(behavior.inLevel, behavior.outLevel);
         }
-        this._itemLayer.moveItemAlong({
+        this._moveItemAlong(level, {
             key,
             path: slots.path,
             distance: slots.getDistanceBySlot(physical),
@@ -463,4 +498,20 @@ export class LaneItemDrawLayer extends AbstractDrawLayer {
             isHidden,
         });
     }
+}
+
+/**
+ * Each cell's lift off the ground lane, by the levels it enters and leaves at.
+ * @param {CacheEntry[]} cells
+ * @param {Direction[]} incomings
+ * @returns {LaneLiftEntry[]}
+ */
+function getLaneLifts(cells, incomings) {
+    return cells.map((cell, index) => {
+        const behavior = cell.data.type.behavior;
+        return new LaneLiftEntry(
+            getLaneOffsetBySide(Direction.invert(incomings[index]), behavior.inLevel),
+            getLaneOffsetBySide(cell.data.direction, behavior.outLevel),
+        );
+    });
 }

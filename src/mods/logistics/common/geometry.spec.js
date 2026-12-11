@@ -135,12 +135,12 @@ test("a belt ghost bends from the belt parenting it, in its own UP-facing frame"
     const cache = new ObjectsView(null);
     belt(cache, 1, 5, 4, BeltType, Direction.DOWN);
 
-    assert.equal(BeltType.getGhostTextureNameAt(cache, 5, 5, Direction.LEFT), "belt-left-up/0");
+    assert.equal(BeltType.getTextureNameAt(cache, 5, 5, Direction.LEFT, null), "belt-left-up-surface-surface-chevron");
 });
 
 test("an elevated belt ghost bends from the elevated cell parenting it", () => {
     const cache = new ObjectsView(null);
     belt(cache, 1, 4, 5, BeltElevated1Type, Direction.RIGHT);
 
-    assert.equal(BeltElevated1Type.getGhostTextureNameAt(cache, 5, 5, Direction.UP), "belt-right-up/0");
+    assert.equal(BeltElevated1Type.getTextureNameAt(cache, 5, 5, Direction.UP, null), "belt-right-up-elevated-elevated-chevron");
 });

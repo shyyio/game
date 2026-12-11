@@ -1,11 +1,9 @@
-import {AbstractDrawLayer, currentAnimationFrame, Container, Mouse, TILE_SIZE, LANE_LEVEL_SURFACE} from "@spup/sdk/client";
+import {AbstractDrawLayer, Container, Mouse, Sprite, TILE_SIZE, LANE_LEVEL_SURFACE} from "@spup/sdk/client";
 import {
     BELT_UNDERGROUND,
     getBuildLevelByBeltKind,
-    getDrawLevelByBeltKind,
-    beltFrameBase,
+    getBeltTextureName,
 } from "../common/constants.js";
-import {BeltSprite, ELEVATED_DRAW_HEIGHT} from "./BeltDrawLayer.js";
 
 // Tints for tool preview ghosts.
 const GHOST_TINT = 0xFFFFFF; // untinted normal preview
@@ -70,11 +68,11 @@ export class BeltGhostLayer extends AbstractDrawLayer {
         const tint = isBlocked ? GHOST_BLOCKED_TINT : GHOST_TINT;
         const alpha = isBlocked ? GHOST_BLOCKED_ALPHA : GHOST_ALPHA;
         if (shouldSnapGhost(beltType)) {
-            this._addSprite(this._gridContainer, tileX, tileY, direction, beltType, tint, incoming, alpha);
+            this._addSprite(this._gridContainer, tileX, tileY, direction, beltType, tint, incoming, true, alpha);
         } else {
             this._anchorTileX = tileX;
             this._anchorTileY = tileY;
-            this._addSprite(this._floatingContainer, tileX, tileY, direction, beltType, tint, incoming, alpha);
+            this._addSprite(this._floatingContainer, tileX, tileY, direction, beltType, tint, incoming, true, alpha);
         }
         this._layoutPin();
     }
@@ -92,10 +90,10 @@ export class BeltGhostLayer extends AbstractDrawLayer {
         this.clear();
         this._anchorTileX = mouthTileX;
         this._anchorTileY = mouthTileY;
-        this._addSprite(this._floatingContainer, mouthTileX, mouthTileY, direction, mouthType, GHOST_TINT, direction);
+        this._addSprite(this._floatingContainer, mouthTileX, mouthTileY, direction, mouthType, GHOST_TINT, direction, true);
         const undergroundTint = isAtMax ? GHOST_AT_MAX_TINT : GHOST_TINT;
         for (const tile of undergroundTiles) {
-            this._addSprite(this._gridContainer, tile.x, tile.y, direction, BELT_UNDERGROUND, undergroundTint, direction);
+            this._addSprite(this._gridContainer, tile.x, tile.y, direction, BELT_UNDERGROUND, undergroundTint, direction, false);
         }
         this._layoutPin();
     }
@@ -109,15 +107,15 @@ export class BeltGhostLayer extends AbstractDrawLayer {
      * @param {BeltType} beltType
      * @param {number} tint
      * @param {Direction} incoming the way items travel as they enter the belt
+     * @param {boolean} hasChevron
      * @param {number} [alpha]
      * @private
      */
-    _addSprite(container, tileX, tileY, direction, beltType, tint, incoming, alpha=GHOST_ALPHA) {
-        const frames = this.textureCache.getAnimation(beltFrameBase(incoming, direction, beltType));
-        const sprite = new BeltSprite(0, tileX, tileY, frames);
-        sprite.setAnimationFrame(currentAnimationFrame());
-        sprite.setGhost(tint, alpha);
-        sprite.y -= getDrawLevelByBeltKind(beltType) * ELEVATED_DRAW_HEIGHT;
+    _addSprite(container, tileX, tileY, direction, beltType, tint, incoming, hasChevron, alpha=GHOST_ALPHA) {
+        const sprite = new Sprite(this.textureCache.get(getBeltTextureName(incoming, direction, beltType, hasChevron)));
+        sprite.position.set(tileX * TILE_SIZE, tileY * TILE_SIZE);
+        sprite.tint = tint;
+        sprite.alpha = alpha;
 
         this._sprites.push(sprite);
         container.addChild(sprite);
@@ -144,15 +142,12 @@ export class BeltGhostLayer extends AbstractDrawLayer {
     }
 
     /**
-     * Keeps the ghost on the shared animation frame and floating on its target.
-     * @param {number} frame in [0, 8)
+     * Keeps the ghost floating on its target.
+     * @param {number} frame
      * @param {number} deltaMS
      * @param {Set<number>} visibleChunks
      */
     tick(frame, deltaMS, visibleChunks) {
-        for (const sprite of this._sprites) {
-            sprite.setAnimationFrame(frame);
-        }
         this._layoutPin();
     }
 

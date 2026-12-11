@@ -3,17 +3,18 @@ import {
     Graphics,
     TILE_SIZE,
     EMPTY,
+    Direction,
     getOrAdd,
     removeFromGroup,
+    traceMapLine,
+    strokeMapLines,
 } from "@spup/sdk/client";
-import {isPipeType} from "../common/objectTypes.js";
+import {isPipeType, PipeType} from "../common/objectTypes.js";
 import {fluidColor, DRAW_LAYER_PIPE_FLUID} from "../common/constants.js";
 
-// The fill rectangle's inset from the tile edge, in pixels.
-const FILL_INSET = 12;
-
-// Fill opacity over the pipe sprite.
-const FILL_ALPHA = 0.9;
+// The fill dot on the bus, empty to full; the bus is nine pixels wide.
+const FILL_MIN_RADIUS = 1.5;
+const FILL_MAX_RADIUS = 3.5;
 
 /**
  * One pipe tile's fluid-fill state and pooled Graphics.
@@ -121,7 +122,7 @@ export class PipeFluidDrawLayer extends AbstractChunkedDrawLayer {
     }
 
     /**
-     * Redraws one fill's fill rectangle, bottom-up by fraction.
+     * Redraws one fill's dot on the bus, sized by fraction.
      * @private
      * @param {PipeFillSprite} fill
      * @returns {void}
@@ -132,19 +133,13 @@ export class PipeFluidDrawLayer extends AbstractChunkedDrawLayer {
         if (fill.fraction <= 0) {
             return;
         }
-        const inner = TILE_SIZE - 2 * FILL_INSET;
-        const height = Math.max(2, Math.round(inner * Math.min(fill.fraction, 1)));
-        graphics.rect(
-            fill.tileX * TILE_SIZE + FILL_INSET,
-            fill.tileY * TILE_SIZE + FILL_INSET + inner - height,
-            inner,
-            height,
-        );
-        graphics.fill({color: fluidColor(fill.fluidType), alpha: FILL_ALPHA});
+        const radius = FILL_MIN_RADIUS + (FILL_MAX_RADIUS - FILL_MIN_RADIUS) * Math.min(fill.fraction, 1);
+        graphics.circle((fill.tileX + 0.5) * TILE_SIZE, (fill.tileY + 0.5) * TILE_SIZE, radius);
+        graphics.fill(fluidColor(fill.fluidType));
     }
 
     /**
-     * Draws every filled pipe tile in the chunk into its pooled Graphics.
+     * Draws every filled pipe's map line in the chunk into its pooled Graphics, in its fluid's color.
      * @param {number} chunkKey
      * @param {Graphics} graphics
      * @returns {void}
@@ -158,8 +153,8 @@ export class PipeFluidDrawLayer extends AbstractChunkedDrawLayer {
             if (fill.fraction <= 0) {
                 continue;
             }
-            graphics.rect(fill.tileX * TILE_SIZE, fill.tileY * TILE_SIZE, TILE_SIZE, TILE_SIZE);
-            graphics.fill(fluidColor(fill.fluidType));
+            traceMapLine(graphics, fill.tileX, fill.tileY, PipeType.getMapSidesAt(this.cache, fill.tileX, fill.tileY, Direction.UP, null));
+            strokeMapLines(graphics, fluidColor(fill.fluidType));
         }
     }
 }

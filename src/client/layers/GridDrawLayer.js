@@ -105,7 +105,7 @@ export class GridDrawLayer extends AbstractDrawLayer {
     }
 
     /**
-     * The chunk outline, origin-relative; the ground under it is the terrain layer's.
+     * The chunk outline, origin-relative.
      * @private
      * @returns {GraphicsContext}
      */

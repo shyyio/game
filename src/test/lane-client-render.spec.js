@@ -152,7 +152,7 @@ class ReplayClient {
         this.session = new CapturingSession(playerRef);
         this.cache = new ReplayCache(modRegistry);
         this.items = new ReplayItemLayer();
-        this.layer = new LaneItemDrawLayer(this.items);
+        this.layer = new LaneItemDrawLayer(this.items, new ReplayItemLayer());
         this.layer.bindCache(this.cache);
         game.connect(this.session);
         game.dispatchMessage(new SetViewportMessage([chunkKeyAt(COLUMN_X, 0)]), this.session);

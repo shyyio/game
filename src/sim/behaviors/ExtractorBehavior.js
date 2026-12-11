@@ -78,6 +78,15 @@ export class ExtractorBehavior extends AbstractBehavior {
         return SYNCED_FIELDS;
     }
 
+    /**
+     * Every product, on its one output port.
+     * @param {string} portName
+     * @returns {number[]}
+     */
+    getItemTypeIdsByPortName(portName) {
+        return Array.from(new Set(this.recipes.values()));
+    }
+
     install(engine) {
         engine.components.register(new ExtractorComponent());
         engine.registerSystem(new ExtractorSystem(engine));

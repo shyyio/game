@@ -90,8 +90,7 @@ export class InspectSlot extends Container {
             return;
         }
         const definition = this._items.getItemTypeOrDefaultByTypeId(this._item);
-        this._icon.texture = this._textureCache.get(definition.texture);
-        this._icon.tint = definition.tint;
+        this._icon.texture = this._textureCache.get(definition.textureName);
         fitIcon(this._icon, SLOT_SIZE, ITEM_INSET);
         this._icon.visible = true;
         if (this._isPresent) {

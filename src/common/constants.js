@@ -139,6 +139,9 @@ export const Direction = {
     }
 };
 
+// Every direction, in Direction order.
+export const DIRECTIONS = [Direction.UP, Direction.RIGHT, Direction.DOWN, Direction.LEFT];
+
 // The 4-neighborhood of a tile, where footprints touch (road attachment, route seeds).
 export const NEIGHBOR_DELTAS = [
     {dx: 1, dy: 0},

@@ -1,5 +1,5 @@
 <script setup>
-import {computed, onMounted, onUnmounted, ref, shallowRef} from "vue";
+import {computed, onMounted, onUnmounted, ref} from "vue";
 import {useTheme} from "vuetify";
 import {createPixiApp} from "@/client/PixiApp.js";
 import {createClient} from "@/client/GameBootstrap.js";
@@ -26,13 +26,9 @@ import {gameStart, startError, GAME_MODE_REMOTE} from "@/client/GameStart.js";
 import {reportError} from "@/client/CrashReporter.js";
 import {ConnectionError} from "@/client/ConnectionError.js";
 import {useRouter} from "vue-router";
-import TerrainTuner from "@/components/TerrainTuner.vue";
 
 const router = useRouter();
 const settingsOpen = ref(false);
-// Temporary terrain-tuning dialog; shallow so the client never becomes a reactive proxy.
-const terrainOpen = ref(false);
-const terrainClient = shallowRef(null);
 
 const {
   settingsCategories,
@@ -189,15 +185,11 @@ onMounted(async () => {
   bindSettingsMenu(client);
   client.hud.settingsButtonLayer.onPress(() => settingsOpen.value = true);
   client.hud.artButtonLayer.onPress(toggleSpriteEditor);
-  client.hud.terrainButtonLayer.onPress(() => terrainOpen.value = true);
-  terrainClient.value = client;
 
   editorClient = client;
   const unbindKeyboard = bindGameKeyboardShortcuts(client, game, client.hud.toolbarLayer);
 
   teardown = () => {
-    terrainOpen.value = false;
-    terrainClient.value = null;
     closeSpriteEditor();
     if (spriteEditorSession !== null) {
       spriteEditorSession.destroy();
@@ -289,7 +281,6 @@ export default defineComponent({
       </v-card-text>
     </v-card>
   </v-dialog>
-  <TerrainTuner v-model="terrainOpen" :client="terrainClient" />
 </template>
 
 <style scoped>

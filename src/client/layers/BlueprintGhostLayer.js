@@ -71,18 +71,13 @@ export class BlueprintGhostLayer extends AbstractDrawLayer {
         const objects = this._buildObjectsView(blueprint);
         for (const entry of blueprint.entries) {
             const type = this._modRegistry.getObjectTypeByTypeId(entry.objectTypeId);
-            let bodyFrames = null;
-            if (type.bodyTextureName !== null) {
-                bodyFrames = [this.textureCache.get(type.bodyTextureName)];
-            }
             const sprite = new ObjectSprite({
                 id: 0,
                 tileX: entry.tileX,
                 tileY: entry.tileY,
                 direction: entry.direction,
-                texture: this.textureCache.get(type.getGhostTextureNameAt(objects, entry.tileX, entry.tileY, entry.direction)),
+                texture: this.textureCache.get(type.getTextureNameAt(objects, entry.tileX, entry.tileY, entry.direction, null)),
                 type,
-                bodyFrames,
             });
             sprite.setGhost(GHOST_TINT, GHOST_ALPHA);
             this._sprites.push(sprite);

@@ -19,6 +19,8 @@ export const MAP_MODE_SCALE_THRESHOLD = 0.25;
 // drop and the baked overworld snapshots render instead.
 export const OVERWORLD_SCALE_THRESHOLD = 0.03;
 
+// The closest zoom: a world pixel spans two screen pixels.
+export const MAX_VIEWPORT_SCALE = 2;
 // The zoom floor: the whole region fits a ~1024px screen.
 export const MIN_VIEWPORT_SCALE = 1024 / (REGION_SIZE * CHUNK_SIZE * TILE_SIZE);
 

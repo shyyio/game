@@ -85,8 +85,7 @@ class StorableItem {
     constructor(itemTypeId, definition) {
         this.itemTypeId = itemTypeId;
         this.name = definition.name;
-        this.texture = definition.texture;
-        this.tint = definition.tint;
+        this.textureName = definition.textureName;
     }
 }
 
@@ -409,7 +408,7 @@ export class LogicTerminalConfigLayer extends ConnectedPanelLayer {
                 deviceTexture = device.type.textureName;
             }
             // Only devices holding the rule's own key: the verb stays true of whatever is picked.
-            const target = buildIconButton(this.textureCache, deviceTexture, 0xffffff, ACTIVE_ACCENT,
+            const target = buildIconButton(this.textureCache, deviceTexture, ACTIVE_ACCENT,
                 () => this._openDropdown(
                     this._devicesWithWriteKey(snapshot, rule.actionKey).map(held => new DropdownOption(held.label, () => {
                         rule.actionDeviceId = held.objectRef;
@@ -522,7 +521,7 @@ export class LogicTerminalConfigLayer extends ConnectedPanelLayer {
             if (container !== undefined) {
                 containerTexture = container.type.textureName;
             }
-            const containerButton = buildIconButton(this.textureCache, containerTexture, 0xffffff, ACTIVE_ACCENT,
+            const containerButton = buildIconButton(this.textureCache, containerTexture, ACTIVE_ACCENT,
                 () => this._openDropdown(containers.map(device => new DropdownOption(device.label, () => {
                     condition.deviceId = device.objectRef;
                     this._sendConfigureLogicRules();
@@ -530,7 +529,7 @@ export class LogicTerminalConfigLayer extends ConnectedPanelLayer {
             buttons.push(containerButton);
         }
         const item = this._modRegistry.items.getItemTypeOrDefaultByTypeId(condition.itemTypeId);
-        const itemButton = buildIconButton(this.textureCache, item.texture, item.tint, ACTIVE_ACCENT,
+        const itemButton = buildIconButton(this.textureCache, item.textureName, ACTIVE_ACCENT,
             () => this._openIconPicker(this._storableEntries(), condition.itemTypeId, (itemTypeId) => {
                 condition.itemTypeId = itemTypeId;
                 this._sendConfigureLogicRules();
@@ -555,7 +554,7 @@ export class LogicTerminalConfigLayer extends ConnectedPanelLayer {
         if (device !== undefined) {
             deviceTexture = device.type.textureName;
         }
-        const deviceButton = buildIconButton(this.textureCache, deviceTexture, 0xffffff, ACTIVE_ACCENT,
+        const deviceButton = buildIconButton(this.textureCache, deviceTexture, ACTIVE_ACCENT,
             () => this._openDropdown(devices.map(held => new DropdownOption(held.label, () => {
                 condition.deviceId = held.objectRef;
                 this._sendConfigureLogicRules();
@@ -804,7 +803,7 @@ export class LogicTerminalConfigLayer extends ConnectedPanelLayer {
      * @returns {IconPickerEntry[]}
      */
     _storableEntries() {
-        return this._storableItems().map(item => new IconPickerEntry(item.itemTypeId, item.texture, {tint: item.tint}));
+        return this._storableItems().map(item => new IconPickerEntry(item.itemTypeId, item.textureName));
     }
 
     /**

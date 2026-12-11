@@ -3,6 +3,7 @@ import {
     PortDefinition,
     PlacementRule,
     Direction,
+    DIRECTIONS,
     RoadBehavior,
     HousingBehavior,
     CONVEYS_ITEM,
@@ -13,18 +14,16 @@ import {
     BELT_TUNNEL_DOWN,
     BELT_TUNNEL_UP,
     BELT_UNDERGROUND,
-    beltFrameBase,
+    getBeltTextureName,
     BELT_RAMP_UP_1,
     BELT_ELEVATED_1,
     BELT_RAMP_DOWN_1,
     getBeltKindEntryByKind,
     getBuildLevelByBeltKind,
     HOUSING_WORKER_SUPPLY,
-    MAP_COLOR_HOUSING,
     MAP_COLOR_ROAD,
     MAP_COLOR_BELT,
     MAP_COLOR_BELT_TUNNEL,
-    MAP_COLOR_BELT_RAMP,
     MAP_COLOR_BELT_ELEVATED_1,
     DRAW_LAYER_ROAD,
 } from "./constants.js";
@@ -63,8 +62,9 @@ class BeltObjectType extends ObjectType {
         this.beltKind = beltKind;
     }
 
-    // Bent by the parent the lane rebuild would give it; the frame faces UP since the ghost turns.
-    getGhostTextureNameAt(objects, tileX, tileY, direction) {
+    // Bent by the parent the lane rebuild would give it, facing UP since the ghost turns; a lone belt
+    // is a whole line, so the ghost carries its chevron.
+    getTextureNameAt(objects, tileX, tileY, direction, data) {
         let parent;
         if (getBuildLevelByBeltKind(this.beltKind) === LANE_LEVEL_SURFACE) {
             parent = inferBeltParent(objects, tileX, tileY, direction);
@@ -72,7 +72,7 @@ class BeltObjectType extends ObjectType {
             parent = inferElevatedBeltParent(objects, tileX, tileY, direction);
         }
         const incoming = Direction.toLocal(getIncomingDirection(direction, tileX, tileY, parent), direction);
-        return `${beltFrameBase(incoming, Direction.UP, this.beltKind)}/0`;
+        return getBeltTextureName(incoming, Direction.UP, this.beltKind, true);
     }
 
     // A non-merging kind takes only its straight-axis input (local UP); outputs are unchanged.
@@ -165,7 +165,7 @@ export const BeltRampUp1Type = new BeltObjectType({
     name: "BeltRampUp1",
     beltKind: BELT_RAMP_UP_1,
     label: "Ramp to level 1",
-    mapColor: MAP_COLOR_BELT_RAMP,
+    mapColor: MAP_COLOR_BELT_ELEVATED_1,
 });
 
 export const BeltElevated1Type = new BeltObjectType({
@@ -179,7 +179,7 @@ export const BeltRampDown1Type = new BeltObjectType({
     name: "BeltRampDown1",
     beltKind: BELT_RAMP_DOWN_1,
     label: "Ramp to ground",
-    mapColor: MAP_COLOR_BELT_RAMP,
+    mapColor: MAP_COLOR_BELT_ELEVATED_1,
 });
 
 const BELT_TYPES = [
@@ -210,18 +210,31 @@ export const SplitterType = new ObjectType({
         new PortDefinition("internalPortB"),
     ],
     geometry: "1x2",
-    textureName: "splitter/1",
     label: "Splitter",
     behavior: new SplitterBehavior(),
     conveys: CONVEYS_ITEM,
 });
 
+// Draws an arm toward each road beside it: one bit per direction in its texture name.
+class RoadObjectType extends ObjectType {
+
+    getTextureNameAt(objects, tileX, tileY, direction, data) {
+        let mask = 0;
+        for (const side of DIRECTIONS) {
+            const neighbors = objects.getObjectsAt(tileX + Direction.dx(side), tileY + Direction.dy(side), this.positionLayer);
+            if (neighbors.some(entry => entry.data.type === this)) {
+                mask |= 1 << side;
+            }
+        }
+        return `${this.textureName}/${mask}`;
+    }
+}
+
 // A road cell of the worker network; workers walk it from Housing to machines.
-export const RoadType = new ObjectType({
+export const RoadType = new RoadObjectType({
     name: "Road",
     toolId: 5,
     geometry: "1x1",
-    textureName: "road/0",
     mapColor: MAP_COLOR_ROAD,
     drawLayerIndex: DRAW_LAYER_ROAD,
     directional: false,
@@ -241,26 +254,23 @@ export function isGateType(type) {
 
 const toggleGate = (entry, session, client) => client.cache.writer("logistics").toggleGate(entry.id);
 
-// The synced `data.open`/`data.fluid` pick among four frames; the base texture is the open item
-// frame (also the tool icon and ghost).
+// The synced `data.open`/`data.fluid` pick among four textures; a ghost is an open item gate.
 class GateObjectType extends ObjectType {
 
-    /**
-     * @param {object} config - ObjectType config plus the closed/fluid texture names
-     */
-    constructor(config) {
-        const {closedTextureName, fluidTextureName, fluidClosedTextureName, ...base} = config;
-        super(base);
-        this.closedTextureName = closedTextureName;
-        this.fluidTextureName = fluidTextureName;
-        this.fluidClosedTextureName = fluidClosedTextureName;
-    }
-
-    getTextureByData(data) {
-        if (data.fluid === 1) {
-            return data.open === 0 ? this.fluidClosedTextureName : this.fluidTextureName;
+    getTextureNameAt(objects, tileX, tileY, direction, data) {
+        if (data === null) {
+            return this.textureName;
         }
-        return data.open === 0 ? this.closedTextureName : this.textureName;
+        let name = this.textureName;
+        if (data.fluid === 1) {
+            name += "/fluid";
+            if (data.open === 0) {
+                name += "-closed";
+            }
+        } else if (data.open === 0) {
+            name += "/closed";
+        }
+        return name;
     }
 }
 
@@ -272,10 +282,6 @@ export const GateType = new GateObjectType({
     inputPorts: [new PortDefinition("inputPort", {x: 0, y: 0, direction: Direction.UP})],
     outputPorts: [new PortDefinition("outputPort", {x: 0, y: -1, direction: Direction.UP})],
     geometry: "1x1",
-    textureName: "gate/open",
-    closedTextureName: "gate/closed",
-    fluidTextureName: "gate/pipe-open",
-    fluidClosedTextureName: "gate/pipe-closed",
     label: "Gate",
     behavior: new GateBehavior(),
     tapAction: toggleGate,
@@ -287,7 +293,6 @@ export const PoleType = new ObjectType({
     name: "Pole",
     toolId: 30,
     geometry: "1x1",
-    textureName: "pole/0",
     directional: false,
     label: "Pole",
     behavior: new PoleBehavior(),
@@ -310,7 +315,6 @@ export const LogicTerminalType = new ObjectType({
     name: "LogicTerminal",
     toolId: 29,
     geometry: "1x1",
-    textureName: "terminal/0",
     directional: false,
     label: "Logic Terminal",
     behavior: new LogicTerminalBehavior(),
@@ -322,8 +326,6 @@ export const HousingType = new ObjectType({
     name: "Housing",
     toolId: 6,
     geometry: "2x2",
-    textureName: "housing/0",
-    mapColor: MAP_COLOR_HOUSING,
     directional: false,
     label: "Housing",
     behavior: new HousingBehavior({workerSupply: HOUSING_WORKER_SUPPLY}),

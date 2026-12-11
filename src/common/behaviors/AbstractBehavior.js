@@ -199,4 +199,13 @@ export class AbstractBehavior {
     getLogicWriteKeys() {
         return [];
     }
+
+    /**
+     * The item types a port carries, for labeling it.
+     * @param {string} portName
+     * @returns {number[]}
+     */
+    getItemTypeIdsByPortName(portName) {
+        return [];
+    }
 }

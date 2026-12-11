@@ -46,7 +46,7 @@ export class PebbleGeneratorDeclaration extends AbstractModDeclaration {
     get items() {
         return [
             new ItemCategory("Pebbles", {
-                [ITEM_TYPE_PEBBLE]: new ItemType("Pebble", "pebble-generator/pebble"),
+                [ITEM_TYPE_PEBBLE]: new ItemType("Pebble", "PE"),
             }),
         ];
     }

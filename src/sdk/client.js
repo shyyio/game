@@ -12,6 +12,14 @@ export * from "@/sdk/common.js";
 // The optional client part of a ModPackage: draw layers, tools, and input hooks.
 export {AbstractClientMod} from "@/client/AbstractClientMod.js";
 
+// The schematic art a client mod draws: its textures, its symbol icons, and the shared look.
+export {DrawnTextureEntry} from "@/client/schematic/DrawnTextureEntry.js";
+export {SymbolIconEntry} from "@/client/schematic/SymbolIconEntry.js";
+export {strokePolyline, strokeCircle, strokeZigzag} from "@/client/schematic/iconStrokes.js";
+export {strokeText, measureStrokeText, TextAlign} from "@/client/schematic/strokeFont.js";
+export * from "@/client/schematic/schematicStyle.js";
+export {getLaneOffsetBySide, LANE_LIFT} from "@/client/layers/LanePath.js";
+
 // Base class for a Pixi layer that reacts to game events.
 export {AbstractDrawLayer} from "@/client/layers/AbstractDrawLayer.js";
 // `AbstractChunkedDrawLayer` adds per-chunk grouping: ChunkNode roots mounted by viewport,
@@ -20,17 +28,16 @@ export {AbstractChunkedDrawLayer} from "@/client/layers/AbstractChunkedDrawLayer
 
 // Debug overlays: visible only in debug mode, repainted lazily via markStale.
 export {AbstractDebugDrawLayer} from "@/client/layers/AbstractDebugDrawLayer.js";
-// Draws each chunk as one AnimatedTileMesh off a shared shader.
-export {AbstractTileMeshDrawLayer} from "@/client/layers/AbstractTileMeshDrawLayer.js";
 // Derived-default renderer for a placed object type, driven by the shared cache.
-export {ObjectDrawLayer} from "@/client/layers/ObjectDrawLayer.js";
+export {ObjectDrawLayer, MAP_LINE_WIDTH, traceMapLine, strokeMapLines} from "@/client/layers/ObjectDrawLayer.js";
 // The `data` payload of a derived-type cache entry ({type, direction}).
 export {ObjectClientEntry} from "@/client/state/ObjectsState.js";
 // The base-case object sprite (static, geometry-centered); the derived layers build it from a texture.
 export {ObjectSprite} from "@/client/layers/ObjectSprite.js";
 // The single shared item layer; mods that compute item positions (belts) drive it via
 // `client.itemLayer`. PORT_SPRITE_KEY namespaces resting output port item sprites.
-export {ItemDrawLayer, PORT_SPRITE_KEY} from "@/client/layers/ItemDrawLayer.js";
+export {ItemDrawLayer} from "@/client/layers/ItemDrawLayer.js";
+export {PORT_SPRITE_KEY} from "@/client/layers/PortItemDrawLayer.js";
 // The derived-default placement-preview ghost (single sprite + center-lock); paired with ObjectTool.
 export {ObjectGhostLayer} from "@/client/layers/ObjectGhostLayer.js";
 // The active tool's selection and held blueprint (`client.toolPreview`), for a mod mirroring them.
@@ -174,9 +181,6 @@ export {currentAnimationFrame} from "@/client/layers/animation.js";
 export {Tween, linear, easeOutBack, easeInCubic} from "@/client/layers/Tween.js";
 export {DisplayPool} from "@/client/layers/DisplayPool.js";
 export {KeyedDisplayPool} from "@/client/layers/KeyedDisplayPool.js";
-
-// Draws a group of animated tiles as one mesh, advancing frames via a single uniform write.
-export {AnimatedTile, AnimatedTileMesh, AnimatedTileShader, FrameTable} from "@/client/layers/AnimatedTileMesh.js";
 
 // Passed through so mods share the engine's single Pixi instance (multiple copies break rendering).
 export {Graphics, Rectangle, Sprite, Text, Texture, Container} from "pixi.js";

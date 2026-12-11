@@ -12,7 +12,6 @@ import {conversionLosses, convertSnapshot} from "@/sim/snapshotConversion.js";
 const GadgetType = new ObjectType({
     name: "ConversionGadget",
     geometry: "1x1",
-    textureName: "machine/1x1",
     label: "Gadget",
     placement: new PlacementRule({shouldReplaceSameKind: true}),
     behavior: new StaticBehavior(),

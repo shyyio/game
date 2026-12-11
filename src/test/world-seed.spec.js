@@ -93,12 +93,9 @@ test("game.terrain classifies the standard loadout's tiles", async () => {
     assert.ok(bake.biomes.every(biomeId => biomeId < game.modRegistry.biomes.length));
 });
 
-test("the base game declares grass over dirt, both drawn from the terrain sheet", async () => {
+test("the base game declares grass over dirt", async () => {
     const game = await makeSeededGame(undefined, 31337);
     assert.deepEqual(game.modRegistry.biomes.map(biome => biome.name), ["grass", "dirt"]);
-    for (const biome of game.modRegistry.biomes) {
-        assert.ok(biome.texture !== null, `biome "${biome.name}" has no ground art`);
-    }
 });
 
 test("the loadout's biomes each take part of the world", async () => {

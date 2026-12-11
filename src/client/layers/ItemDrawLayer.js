@@ -4,27 +4,15 @@ import {DisplayPool} from "@/client/layers/DisplayPool.js";
 import {KeyedDisplayPool} from "@/client/layers/KeyedDisplayPool.js";
 import {TILE_SIZE} from "@/client/constants.js";
 import {Direction, NO_TICK} from "@/common/constants.js";
-import {rotate} from "@/common/util.js";
-import {PortItemSetEvent, PortItemClearEvent} from "@/common/PortItemEvents.js";
 import ReducedMotion from "@/client/ReducedMotion.js";
-
-// Item sprites resting in output ports share this layer with lane items; their keys are
-// namespaced from the lane item keys so the two can't collide.
-export const PORT_SPRITE_KEY = portRef => `port:${portRef}`;
 
 // Items glide to each new position over this long (the game tick is 600ms, so they
 // arrive and briefly rest before the next move).
 const MOVE_DURATION_MS = 190;
 
-// World pixels an item rides above its tile: the belt carrying it stands 1 art pixel tall, drawn
-// at 2x.
-const ITEM_RIDE_HEIGHT = 2;
-
 /**
- * The single shared item layer. Renders item particles keyed by id, with glide. Mods that
- * compute item positions (belts) drive it imperatively; resting items in render-flagged
- * output ports are driven here from the PORT_ITEM_SET/CLEAR events, with the render tile derived
- * from the shared object index and the owning object's PortDefinition.
+ * One level's item layer. Renders item particles keyed by id, with glide, driven imperatively by
+ * whatever computes item positions: lanes, and the items resting in objects' output ports.
  *
  * Items render as a ParticleContainer: gliding positions ride the per-frame dynamic buffer,
  * while texture/alpha changes and add/removes flag a static-buffer flush — so thousands of
@@ -35,9 +23,11 @@ export class ItemDrawLayer extends AbstractDrawLayer {
     /**
      * @param {ItemRegistry} items item types merged across mods
      * @param {ClockView} clock the sim clock an item's age is read against
+     * @param {number} layerIndex
      */
-    constructor(items, clock) {
+    constructor(items, clock, layerIndex) {
         super();
+        this._layerIndex = layerIndex;
         /**
          * @type {ClockView}
          * @private
@@ -147,75 +137,7 @@ export class ItemDrawLayer extends AbstractDrawLayer {
     }
 
     get layerIndex() {
-        // Above belts (10), below the mod overlays (100).
-        return 15;
-    }
-
-    get eventClasses() {
-        return [PortItemSetEvent, PortItemClearEvent];
-    }
-
-    /**
-     * Renders or clears a resting output port item, deriving its tile from the object index;
-     * ignores ports not in the index (a lane's output port, which LaneItemDrawLayer draws).
-     * @param {AbstractEvent} event
-     * @returns {void}
-     */
-    onEvent(event) {
-        // A null placement means a port this layer doesn't own (a lane's output port, or a
-        // port whose id isn't in the index): leave it to the owning layer.
-        const placement = this._resolvePort(event.portRef);
-        if (placement === null) {
-            return;
-        }
-        if (event instanceof PortItemSetEvent) {
-            this.moveItem({
-                key: PORT_SPRITE_KEY(event.portRef),
-                tileX: placement.tileX,
-                tileY: placement.tileY,
-                halfTile: true,
-                sourceDirection: placement.sourceDirection,
-                type: event.itemTypeId,
-                birthTick: event.birthTick,
-            });
-        } else if (event.consumed === 1) {
-            this.consumeItem(PORT_SPRITE_KEY(event.portRef), placement.sourceDirection);
-        } else {
-            this.removeItem(PORT_SPRITE_KEY(event.portRef));
-        }
-    }
-
-    /**
-     * The render tile for a port ref, derived from its owning object's cached position/direction
-     * and the matching output PortDefinition (offset + facing rotated by the object). Null when
-     * the port isn't in the object index (another mod's port, or not yet cached).
-     * @param {number} portRef
-     * @returns {{tileX: number, tileY: number, sourceDirection: Direction}|null}
-     * @private
-     */
-    _resolvePort(portRef) {
-        const entry = this.cache.getByPort(portRef);
-        if (entry === null) {
-            return null;
-        }
-        const portDef = entry.data.type.outputPorts.find(port => port.name === entry.portName(portRef));
-        const world = rotate(portDef, entry.data.direction);
-        return {
-            tileX: entry.tileX + world.x,
-            tileY: entry.tileY + world.y,
-            sourceDirection: Direction.invert(world.direction),
-        };
-    }
-
-    /**
-     * Drops a removed object's resting output port item particles.
-     * @param {CacheEntry} entry
-     * @returns {void}
-     */
-    onCacheRemove(entry) {
-        for (const portRef of Object.values(entry.ports)) {
-            this.removeItem(PORT_SPRITE_KEY(portRef));
-        }
+        return this._layerIndex;
     }
 
     /**
@@ -261,7 +183,7 @@ export class ItemDrawLayer extends AbstractDrawLayer {
     }
 
     /**
-     * The live particle under a key, lit with an item type's texture and tint and ready to be
+     * The live particle under a key, lit with an item type's texture and ready to be
      * aimed; a move sets it stale so the next tick re-sorts.
      * @private
      * @param {number|string} key
@@ -279,7 +201,6 @@ export class ItemDrawLayer extends AbstractDrawLayer {
         particle.itemTypeId = type;
         particle.birthTick = birthTick;
         particle.setTexture(texture);
-        particle.setTint(definition.tint);
         particle.isHidden = isHidden;
         if (definition.isAging) {
             this._aging.add(particle);
@@ -299,7 +220,7 @@ export class ItemDrawLayer extends AbstractDrawLayer {
      */
     _getTextureName(definition, birthTick) {
         if (!definition.isAging) {
-            return definition.texture;
+            return definition.textureName;
         }
         return definition.getTextureByAge(this._clock.tick() - birthTick);
     }
@@ -584,19 +505,6 @@ class ItemParticle extends Particle {
     }
 
     /**
-     * Sets the tint; a static (uv) particle property, so a change flags the container flush.
-     * @param {number} tint
-     * @returns {void}
-     */
-    setTint(tint) {
-        if (this.tint === tint) {
-            return;
-        }
-        this.tint = tint;
-        this._container.update();
-    }
-
-    /**
      * Sets the alpha; a static particle property, so a change flags the container flush.
      * @param {number} alpha
      * @returns {void}
@@ -651,7 +559,7 @@ class ItemParticle extends Particle {
             offsetY = sdy * half;
         }
         const targetX = tileX * TILE_SIZE + half + offsetX;
-        const targetY = tileY * TILE_SIZE + half + offsetY - ITEM_RIDE_HEIGHT;
+        const targetY = tileY * TILE_SIZE + half + offsetY;
         this.sortOrder = targetY;
         if (snap) {
             this.x = targetX;
@@ -696,13 +604,13 @@ class ItemParticle extends Particle {
         this._startX = null;
         this._targetX = null;
         const target = path.getPointByDistance(distance);
-        this.sortOrder = target.y - ITEM_RIDE_HEIGHT;
+        this.sortOrder = target.y;
         if (snap) {
             this._startDistance = null;
             this._targetDistance = distance;
             this._distance = distance;
             this.x = target.x;
-            this.y = target.y - ITEM_RIDE_HEIGHT;
+            this.y = target.y;
             return;
         }
         if (!isSamePath || this._targetDistance === null) {
@@ -742,7 +650,7 @@ class ItemParticle extends Particle {
         this._distance = distance;
         const point = this._path.getPointByDistance(distance);
         this.x = point.x;
-        this.y = point.y - ITEM_RIDE_HEIGHT;
+        this.y = point.y;
     }
 
     /**
@@ -786,7 +694,7 @@ class ItemParticle extends Particle {
 
     /**
      * Advances a glide that rides a lane's path: the distance lerps, the point comes off the
-     * path, so a bend carries the item round its arc.
+     * path, so a bend carries the item round its corner.
      * @private
      * @param {number} deltaMS
      * @returns {void}

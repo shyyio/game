@@ -1,6 +1,7 @@
 import {AbstractClientMod, EMPTY, Direction, chunkKeyAt} from "@spup/sdk/client";
 import {PipeFluidDrawLayer} from "./client/PipeFluidDrawLayer.js";
 import {NetworkDebugDrawLayer} from "./client/NetworkDebugDrawLayer.js";
+import {collectPipeTextures, collectSymbolIcons} from "./client/art.js";
 import {isPipeType, PipeType} from "./common/objectTypes.js";
 import {PIPE_SEGMENT_CAPACITY, joinedFluidType} from "./common/constants.js";
 import {PipeNetworkRecalculateEvent, PipeFluidSetEvent} from "./common/events.js";
@@ -19,6 +20,14 @@ export class FluidsClientMod extends AbstractClientMod {
         this._fluidByNetwork = new Map();
         // Debug overlay of network membership and fill.
         this._debugLayer = new NetworkDebugDrawLayer(this._networkParts, this._fluidByNetwork, PIPE_SEGMENT_CAPACITY);
+    }
+
+    drawnTextures() {
+        return collectPipeTextures();
+    }
+
+    symbolIcons() {
+        return collectSymbolIcons();
     }
 
     drawLayers(client) {

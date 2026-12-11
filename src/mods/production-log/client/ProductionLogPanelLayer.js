@@ -31,7 +31,7 @@ const BOARD_VISIBLE_ROWS = 10;
 const CATEGORIES_HEIGHT_FRACTION = 0.5;
 const TOGGLE_GAP = 4;
 // Unproduced items keep their shape at a fraction of their brightness.
-const UNPRODUCED_BRIGHTNESS = 0.3;
+const UNPRODUCED_TINT = scaleColor(0xFFFFFF, 0.3);
 
 /**
  * @typedef {Object} ProductionCounts
@@ -331,13 +331,12 @@ export class ProductionLogPanelLayer extends Container {
             const itemTypeId = Number(key);
             const count = counts.get(itemTypeId);
             if (count === undefined) {
-                entries.push(new IconPickerEntry(itemTypeId, definition.texture, {
-                    tint: scaleColor(definition.tint, UNPRODUCED_BRIGHTNESS),
+                entries.push(new IconPickerEntry(itemTypeId, definition.textureName, {
+                    tint: UNPRODUCED_TINT,
                     tooltipText: definition.name,
                 }));
             } else {
-                entries.push(new IconPickerEntry(itemTypeId, definition.texture, {
-                    tint: definition.tint,
+                entries.push(new IconPickerEntry(itemTypeId, definition.textureName, {
                     label: this._cellLabel(count, ranks.get(itemTypeId)),
                     tooltipText: `${definition.name}\n${formatExactCount(count)}`,
                 }));

@@ -17,7 +17,7 @@ import {FriendsPanelLayer} from "@/client/hud/FriendsPanelLayer.js";
 import {ChunkActionsLayer} from "@/client/hud/ChunkActionsLayer.js";
 import {MapButtonsLayer} from "@/client/hud/MapButtonsLayer.js";
 import {InspectTooltipLayer} from "@/client/hud/InspectTooltipLayer.js";
-import {drawClaimIcon, drawHomeIcon, drawBrushIcon, drawMountainIcon, drawChartIcon, drawSettingsIcon, drawSmileyIcon} from "@/client/hud/icons.js";
+import {drawClaimIcon, drawHomeIcon, drawBrushIcon, drawChartIcon, drawSettingsIcon, drawSmileyIcon} from "@/client/hud/icons.js";
 import {onUiScaleChange} from "@/client/hud/UiScale.js";
 import {onThemeChange} from "@/client/Theme.js";
 import SafeArea from "@/client/SafeArea.js";
@@ -80,27 +80,6 @@ class ProductionButtonLayer extends CircleButtonLayer {
      */
     _x() {
         return this._slotX(2);
-    }
-}
-
-/**
- * Always-visible top-right terrain-tuning button, immediately left of the art button.
- */
-class TerrainButtonLayer extends CircleButtonLayer {
-
-    /**
-     * @param {Application} app
-     */
-    constructor(app) {
-        super(app, drawMountainIcon);
-    }
-
-    /**
-     * @protected
-     * @returns {number}
-     */
-    _x() {
-        return this._slotX(4);
     }
 }
 
@@ -269,8 +248,6 @@ export class Hud {
         this.productionButtonLayer.onPress(() => this.productionPanelLayer.toggle());
         // Opens the sprite editor (Game.vue owns it); sits left of production.
         this.artButtonLayer = new ArtButtonLayer(app);
-        // Opens the terrain tuner (Game.vue owns it); sits left of art.
-        this.terrainButtonLayer = new TerrainButtonLayer(app);
         this.productionPanelLayer.onSubscribe((metricsType, scope, tier, windowTicks) => this._client.sendMessage(
             new MetricsSubscribeMessage(metricsType, scope, tier, windowTicks),
         ));
@@ -290,7 +267,6 @@ export class Hud {
             this.friendsButtonLayer.setTopOffset(offset);
             this.productionButtonLayer.setTopOffset(offset);
             this.artButtonLayer.setTopOffset(offset);
-            this.terrainButtonLayer.setTopOffset(offset);
             this.statusLayer.setTopOffset(offset);
             for (const layer of this._modLayers) {
                 if (layer.setTopOffset !== undefined) {
@@ -367,7 +343,6 @@ export class Hud {
             this.productionButtonLayer,
             this.productionPanelLayer,
             this.artButtonLayer,
-            this.terrainButtonLayer,
             this.noticeLayer,
             this.confirmDialogLayer,
             this.mapButtonsLayer,
@@ -470,7 +445,6 @@ export class Hud {
         app.stage.addChild(this.friendsButtonLayer);
         app.stage.addChild(this.productionButtonLayer);
         app.stage.addChild(this.artButtonLayer);
-        app.stage.addChild(this.terrainButtonLayer);
         // Panels sit above every other HUD layer, and are ranked against each other by the host.
         this.panelHost.add(this.chunkActionsLayer);
         this.panelHost.add(this.inspectPanelLayer);
