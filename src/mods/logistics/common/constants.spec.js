@@ -8,7 +8,7 @@ import {
     BELT_TUNNEL_DOWN,
     BELT_UNDERGROUND,
     getBeltKindByLevelsOrNull,
-    getBeltShapeName,
+    getBeltShape,
     getBeltTextureName,
     getDrawLevelByBeltKind,
     getBeltShapes,
@@ -16,8 +16,8 @@ import {
 
 
 test("a belt's shape names its travel and the levels it enters and leaves at", () => {
-    assert.equal(getBeltShapeName(Direction.UP, Direction.LEFT, BELT_NORMAL), "belt-up-left-surface-surface");
-    assert.equal(getBeltShapeName(Direction.UP, Direction.UP, BELT_UNDERGROUND), "belt-up-up-buried-buried");
+    assert.equal(getBeltShape(Direction.UP, Direction.LEFT, BELT_NORMAL).name, "belt-up-left-surface-surface");
+    assert.equal(getBeltShape(Direction.UP, Direction.UP, BELT_UNDERGROUND).name, "belt-up-up-buried-buried");
 });
 
 test("a belt's texture is its shape, marked or not with a chevron", () => {
@@ -26,7 +26,7 @@ test("a belt's texture is its shape, marked or not with a chevron", () => {
 });
 
 test("a level change runs straight whatever edge feeds it", () => {
-    assert.equal(getBeltShapeName(Direction.LEFT, Direction.UP, BELT_RAMP_UP_1), "belt-up-up-surface-elevated");
+    assert.equal(getBeltShape(Direction.LEFT, Direction.UP, BELT_RAMP_UP_1).name, "belt-up-up-surface-elevated");
 });
 
 test("every shape a belt can ask for is listed once", () => {
@@ -38,7 +38,7 @@ test("every shape a belt can ask for is listed once", () => {
                 if (incoming === Direction.invert(direction)) {
                     continue;
                 }
-                assert.ok(names.includes(getBeltShapeName(incoming, direction, entry.kind)));
+                assert.ok(names.includes(getBeltShape(incoming, direction, entry.kind).name));
             }
         }
     }

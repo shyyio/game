@@ -147,30 +147,16 @@ export function tunnelStep(mouthType, direction) {
 // Workers one Housing contributes to its road network.
 export const HOUSING_WORKER_SUPPLY = 5;
 
-// Map-mode colors, each its world art's stroke: the road's edge, the wire, the buried via, and
-// the elevated wire a ramp climbs to.
-export const MAP_COLOR_ROAD = 0x9C9A90;
-export const MAP_COLOR_BELT = 0x008400;
-export const MAP_COLOR_BELT_TUNNEL = 0x3A5A80;
-export const MAP_COLOR_BELT_ELEVATED_1 = 0xB86A00;
-
 // Roads draw below the worker figures (19) and the default object sprites (20).
 export const DRAW_LAYER_ROAD = 18;
+// Traces draw with the roads.
+export const DRAW_LAYER_TRACE = 18;
 
 // Buried belts draw under the surface ones, which draw under the objects (20); elevated ones over
-// the objects they pass, under the items (26) and wires (30).
+// the objects they pass, under the items (26).
 export const DRAW_LAYER_BELT_BURIED = 9;
 export const DRAW_LAYER_BELT = 10;
 export const DRAW_LAYER_BELT_ELEVATED_1 = 25;
-
-// Wire catenaries draw above objects and fills.
-export const DRAW_LAYER_WIRES = 30;
-
-// Maximum chebyshev length of a wire.
-export const WIRE_LINK_RANGE = 10;
-
-// Save tables of wires (any wireable endpoint pair).
-export const LOGIC_WIRE_TABLE = "LogicWire";
 
 // A terminal's starting tier.
 export const LOGIC_TIER_BASE = 1;
@@ -220,18 +206,6 @@ export const LOGIC_CONDITION_KIND_STORED = 1;
 export const LOGIC_RULE_TABLE = "LogicRule";
 export const LOGIC_CONDITION_TABLE = "LogicRuleCondition";
 
-/**
- * Whether two tiles are within wire reach of each other.
- * @param {number} x1
- * @param {number} y1
- * @param {number} x2
- * @param {number} y2
- * @returns {boolean}
- */
-export function isWithinWireRange(x1, y1, x2, y2) {
-    return Math.max(Math.abs(x1 - x2), Math.abs(y1 - y2)) <= WIRE_LINK_RANGE;
-}
-
 const BELT_CHEVRON_SUFFIX = "-chevron";
 // Shape name tokens, indexed by Direction.
 const DIRECTION_TOKENS = ["up", "right", "down", "left"];
@@ -269,14 +243,14 @@ export class BeltShapeEntry {
  * @param {Direction} incoming - the way items travel as they enter the belt
  * @param {Direction} direction - the belt's facing, the way items leave it
  * @param {BeltType} kind
- * @returns {string}
+ * @returns {BeltShapeEntry}
  */
-export function getBeltShapeName(incoming, direction, kind) {
+export function getBeltShape(incoming, direction, kind) {
     const kindEntry = getBeltKindEntryByKind(kind);
     if (kindEntry.inLevel !== kindEntry.outLevel) {
-        return new BeltShapeEntry(direction, direction, kindEntry).name;
+        return new BeltShapeEntry(direction, direction, kindEntry);
     }
-    return new BeltShapeEntry(incoming, direction, kindEntry).name;
+    return new BeltShapeEntry(incoming, direction, kindEntry);
 }
 
 /**
@@ -288,7 +262,7 @@ export function getBeltShapeName(incoming, direction, kind) {
  * @returns {string}
  */
 export function getBeltTextureName(incoming, direction, kind, hasChevron) {
-    const shapeName = getBeltShapeName(incoming, direction, kind);
+    const shapeName = getBeltShape(incoming, direction, kind).name;
     if (hasChevron) {
         return `${shapeName}${BELT_CHEVRON_SUFFIX}`;
     }

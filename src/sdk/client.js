@@ -15,6 +15,7 @@ export {AbstractClientMod} from "@/client/AbstractClientMod.js";
 // The schematic art a client mod draws: its textures, its symbol icons, and the shared look.
 export {DrawnTextureEntry} from "@/client/schematic/DrawnTextureEntry.js";
 export {SymbolIconEntry} from "@/client/schematic/SymbolIconEntry.js";
+export {strokeSignalPin, SIGNAL_PIN_DOT_RADIUS} from "@/client/schematic/objectSymbols.js";
 export {strokePolyline, strokeCircle, strokeZigzag} from "@/client/schematic/iconStrokes.js";
 export {strokeText, measureStrokeText, TextAlign} from "@/client/schematic/strokeFont.js";
 export * from "@/client/schematic/schematicStyle.js";
@@ -29,7 +30,17 @@ export {AbstractChunkedDrawLayer} from "@/client/layers/AbstractChunkedDrawLayer
 // Debug overlays: visible only in debug mode, repainted lazily via markStale.
 export {AbstractDebugDrawLayer} from "@/client/layers/AbstractDebugDrawLayer.js";
 // Derived-default renderer for a placed object type, driven by the shared cache.
-export {ObjectDrawLayer, MAP_LINE_WIDTH, traceMapLine, strokeMapLines} from "@/client/layers/ObjectDrawLayer.js";
+export {
+    ObjectDrawLayer,
+    MAP_LINE_WIDTH,
+    LINE_HOVER_REACH,
+    traceMapLine,
+    strokeMapLines,
+    getBoldTextureName,
+    getWashedColor,
+    getDistanceToSegment,
+    isPointOnLine,
+} from "@/client/layers/ObjectDrawLayer.js";
 // The `data` payload of a derived-type cache entry ({type, direction}).
 export {ObjectClientEntry} from "@/client/state/ObjectsState.js";
 // The base-case object sprite (static, geometry-centered); the derived layers build it from a texture.
@@ -133,7 +144,7 @@ export {OverworldView} from "@/client/state/OverworldState.js";
 
 // The objects namespace's view doubles as the shared cross-mod spatial index; reached via
 // `client.objects` and injected into draw layers as `this.cache`.
-export {ObjectsView, CacheEntry} from "@/client/state/ObjectsState.js";
+export {ObjectsView, CacheEntry, ObjectPreviewEntry} from "@/client/state/ObjectsState.js";
 
 
 // `TILE_SIZE` is a tile's size in pixels; the snap helpers round pixel coordinates to tile/chunk boundaries.

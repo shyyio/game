@@ -1,8 +1,8 @@
 import {collectDrawnTextures} from "@/client/schematic/SchematicArt.js";
-import {installDrawnTextures} from "@/client/schematic/drawnAtlas.js";
+import {installDrawnTextures, repaintDrawnTextures} from "@/client/schematic/drawnAtlas.js";
+import {PAPER} from "@/common/schematicPalette.js";
 import {coreTextureAtlases} from "@/client/CoreTextures/assets.js";
 import {TextureCache} from "@/client/layers/TextureCache.js";
-import {SpriteOverrideStore} from "@/client/spriteEditor/SpriteOverrideStore.js";
 import {DrawLayerRegistry} from "@/client/layers/DrawLayerRegistry.js";
 import {EraserTool} from "@/client/input/EraserTool.js";
 import {AbstractSelectionTool} from "@/client/input/AbstractSelectionTool.js";
@@ -45,7 +45,8 @@ import {BlueprintGhostLayer} from "@/client/layers/BlueprintGhostLayer.js";
 import {InspectLayer} from "@/client/layers/InspectLayer.js";
 import {ItemInspectLayer} from "@/client/layers/ItemInspectLayer.js";
 import {ObjectsView} from "@/client/state/ObjectsState.js";
-import {ObjectDrawLayer} from "@/client/layers/ObjectDrawLayer.js";
+import {ObjectDrawLayer, isPointOnLine} from "@/client/layers/ObjectDrawLayer.js";
+import Mouse from "@/client/input/Mouse.js";
 import {ObjectGhostLayer} from "@/client/layers/ObjectGhostLayer.js";
 import {ObjectTool} from "@/client/input/ObjectTool.js";
 import {InspectHighlightSprite} from "@/client/layers/InspectHighlightSprite.js";
@@ -53,7 +54,7 @@ import {LaneItemDrawLayer} from "@/client/layers/LaneItemDrawLayer.js";
 import {ItemDrawLayer} from "@/client/layers/ItemDrawLayer.js";
 import {PortItemDrawLayer} from "@/client/layers/PortItemDrawLayer.js";
 import {HitsplatLayer} from "@/client/layers/HitsplatLayer.js";
-import {BLOCKED_TILE_COLOR} from "@/client/Theme.js";
+import {BLOCKED_TILE_COLOR, onThemeChange} from "@/client/Theme.js";
 import {BLOCKED_REASON_CANNOT_BUILD_HERE, getLimitReachedReason} from "@/client/input/placementBlockedReasons.js";
 import {ProductBadgeLayer} from "@/client/layers/ProductBadgeLayer.js";
 import {WorkerDrawLayer} from "@/client/layers/WorkerDrawLayer.js";
@@ -202,8 +203,6 @@ export class Client {
         this.modRegistry = modRegistry;
 
         this.textureCache = new TextureCache();
-        // Artist edits from the sprite editor, painted over the atlases once they load.
-        this.spriteOverrideStore = new SpriteOverrideStore();
         this.drawLayerRegistry = new DrawLayerRegistry();
         this._buildStateCache();
         this.keybindings = new KeybindingCache(this);
@@ -332,6 +331,9 @@ export class Client {
         // The derived client surface (draw layer + ghost + tool) of every behavior-driven type;
         // bespokeClient types (belts) bring their own through their client mod.
         this.bundles = this._buildBundles();
+        // The line-drawn object hover draws bold, and the bundle whose layer draws it.
+        this._boldBundle = null;
+        this._boldObjectId = null;
         for (const bundle of this.bundles) {
             this.drawLayerRegistry.add(bundle.drawLayer);
             this.drawLayerRegistry.add(bundle.ghostLayer);
@@ -560,17 +562,21 @@ export class Client {
     }
 
     /**
+     * Stops following theme changes, which outlive this client; the HUD's included.
+     * @returns {void}
+     */
+    shutdown() {
+        this._stopThemeListener();
+        this.hud.shutdown();
+    }
+
+    /**
      * @returns {Promise<void>}
      */
     async init() {
         await this.textureCache.load(coreTextureAtlases.concat(this.modRegistry.textureAtlases));
-        installDrawnTextures(this.textureCache, collectDrawnTextures(this.modRegistry));
-        // Storage can be off (private mode, policy); art edits are optional, the game is not.
-        try {
-            await this.spriteOverrideStore.applyTo(this.textureCache);
-        } catch (error) {
-            console.warn(`Sprite overrides unavailable: ${error.message}`);
-        }
+        const drawnAtlas = installDrawnTextures(this.textureCache, collectDrawnTextures(this.modRegistry));
+        this._stopThemeListener = onThemeChange(() => this._restyleWorld(drawnAtlas));
 
         for (const layer of this.drawLayerRegistry.layers) {
             layer.textureCache = this.textureCache;
@@ -599,6 +605,21 @@ export class Client {
         this.viewMode.resync();
         for (const mod of this.modRegistry.clientMods) {
             mod.onReady(this);
+        }
+    }
+
+    /**
+     * Repaints the world in the theme now in force: the paper, the drawn art, and each world layer's
+     * own drawing.
+     * @private
+     * @param {DrawnAtlasEntry} drawnAtlas
+     * @returns {void}
+     */
+    _restyleWorld(drawnAtlas) {
+        this.app.renderer.background.color = PAPER.color;
+        repaintDrawnTextures(drawnAtlas);
+        for (const layer of this.drawLayerRegistry.layers) {
+            layer.restyle();
         }
     }
 
@@ -741,30 +762,62 @@ export class Client {
 
     /**
      * Routes an inspect hover to every client mod and drives the inspect-highlight layer with the
-     * highlights they return (empty clears it); an item under the cursor outranks them.
+     * highlights they return (empty clears it); an item under the cursor outranks them. A
+     * line-drawn object draws bold while the pointer is on its line.
      * @param {number|null} tileX
      * @param {number|null} tileY
      * @returns {void}
      */
     onInspect(tileX, tileY) {
         const derived = [];
+        let boldBundle = null;
+        let boldObjectId = null;
         if (tileX !== null) {
             for (const bundle of this.bundles) {
                 const entry = this.objects.getObjectByTypeAtOrNull(tileX, tileY, bundle.type);
-                if (entry !== null) {
+                if (entry === null) {
+                    continue;
+                }
+                const paths = bundle.type.getLinePathsAt(this.objects, entry.tileX, entry.tileY, entry.data.direction, entry.data);
+                if (paths === null) {
                     derived.push(new InspectHighlightSprite({
                         tileX: entry.tileX,
                         tileY: entry.tileY,
                         direction: entry.data.direction,
                         type: bundle.type,
                     }));
+                } else if (isPointOnLine(Mouse.aimPoint(), entry.tileX, entry.tileY, paths)) {
+                    boldBundle = bundle;
+                    boldObjectId = entry.id;
                 }
             }
         }
+        this._showBoldObject(boldBundle, boldObjectId);
         const bespoke = this.modRegistry.clientMods
             .flatMap(mod => mod.onInspect(tileX, tileY, this));
         this.itemInspectLayer.setInspecting(tileX !== null);
         this.inspectLayer.show(derived.concat(bespoke));
+    }
+
+    /**
+     * Draws one line-drawn object bold, and the one drawn bold before plain.
+     * @private
+     * @param {ObjectTypeClientBundle|null} bundle
+     * @param {number|null} id
+     * @returns {void}
+     */
+    _showBoldObject(bundle, id) {
+        if (bundle === this._boldBundle && id === this._boldObjectId) {
+            return;
+        }
+        if (this._boldBundle !== null) {
+            this._boldBundle.drawLayer.showBold([]);
+        }
+        this._boldBundle = bundle;
+        this._boldObjectId = id;
+        if (bundle !== null) {
+            bundle.drawLayer.showBold([id]);
+        }
     }
 
     /**

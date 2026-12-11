@@ -18,8 +18,13 @@ class SplitterComponent extends AbstractComponent {
     }
 }
 
+// Bits of a splitter's output mask: which outputs have a consumer.
+const OUTPUT_MASK_A = 1;
+const OUTPUT_MASK_B = 2;
+
 /**
- * Ticks every splitter through the installed behavior.
+ * Ticks every splitter through the installed behavior, holding which of each splitter's outputs
+ * has a consumer, rebuilt whenever an object spawns or despawns.
  */
 class SplitterSystem extends AbstractSystem {
 
@@ -31,14 +36,49 @@ class SplitterSystem extends AbstractSystem {
         super();
         this.engine = engine;
         this.behavior = behavior;
+        /** @type {Map<number, number>} */
+        this._outputMaskBySplitterEid = new Map();
     }
 
     submitIntents() {
-        this.behavior._submitIntents(this.engine);
+        this.behavior._submitIntents(this.engine, this._outputMaskBySplitterEid);
     }
 
     postResolve() {
         this.behavior._finish(this.engine);
+    }
+
+    onSpawn(eid, objectRef) {
+        this._rebuildOutputMasks();
+    }
+
+    onDespawn(eid, objectRef) {
+        this._rebuildOutputMasks();
+    }
+
+    rebuild() {
+        this._rebuildOutputMasks();
+    }
+
+    /**
+     * @private
+     * @returns {void}
+     */
+    _rebuildOutputMasks() {
+        const ports = this.engine.ports;
+        const splitters = this.engine.components.getComponentByName("Splitter");
+        const splitter = splitters.store;
+        this._outputMaskBySplitterEid.clear();
+        for (let row = 0; row < splitters.count; row += 1) {
+            let mask = 0;
+            if (ports.getConsumerEidsByPortEid(splitter.outputPortA[row]).length > 0) {
+                mask |= OUTPUT_MASK_A;
+            }
+            if (ports.getConsumerEidsByPortEid(splitter.outputPortB[row]).length > 0) {
+                mask |= OUTPUT_MASK_B;
+            }
+            this._outputMaskBySplitterEid.set(splitters.eids[row], mask);
+        }
     }
 }
 
@@ -55,7 +95,8 @@ class SplitterSystem extends AbstractSystem {
 
 /**
  * 1x2 splitter routing in_X -> int_X -> out_Y through internal buffer ports, resting a tick per
- * hop; the round-robin state follows whichever output the resolver picked.
+ * hop, to the outputs that have a consumer; the round-robin state follows whichever output the
+ * resolver picked.
  */
 export class SplitterBehavior extends AbstractBehavior {
 
@@ -162,16 +203,23 @@ export class SplitterBehavior extends AbstractBehavior {
 
     /**
      * Submits each loaded input to its internal port, and each loaded internal port fanned out to
-     * both outputs ranked by the round-robin state.
+     * the outputs with a consumer, ranked by the round-robin state.
      * @private
      * @param {GameEngine} engine
+     * @param {Map<number, number>} outputMaskBySplitterEid
      * @returns {void}
      */
-    _submitIntents(engine) {
+    _submitIntents(engine, outputMaskBySplitterEid) {
         const item = engine.Port.item;
         const splitters = engine.components.getComponentByName("Splitter");
         const splitter = splitters.store;
         for (let row = 0; row < splitters.count; row += 1) {
+            let outputMask = outputMaskBySplitterEid.get(splitters.eids[row]);
+            if (outputMask === undefined) {
+                outputMask = 0;
+            }
+            const isOutputAConsumed = (outputMask & OUTPUT_MASK_A) !== 0;
+            const isOutputBConsumed = (outputMask & OUTPUT_MASK_B) !== 0;
             if (item[splitter.inputPortA[row]] !== EMPTY) {
                 engine.transfers.submitTransfer(splitter.inputPortA[row], splitter.internalPortA[row], item[splitter.internalPortA[row]] === EMPTY);
             }
@@ -181,12 +229,20 @@ export class SplitterBehavior extends AbstractBehavior {
             const preferA = splitter.state[row] === 0 ? 1 : 2;
             const preferB = splitter.state[row] === 0 ? 2 : 1;
             if (item[splitter.internalPortA[row]] !== EMPTY) {
-                engine.transfers.submitTransfer(splitter.internalPortA[row], splitter.outputPortA[row], item[splitter.outputPortA[row]] === EMPTY, preferA);
-                engine.transfers.submitTransfer(splitter.internalPortA[row], splitter.outputPortB[row], item[splitter.outputPortB[row]] === EMPTY, preferB);
+                if (isOutputAConsumed) {
+                    engine.transfers.submitTransfer(splitter.internalPortA[row], splitter.outputPortA[row], item[splitter.outputPortA[row]] === EMPTY, preferA);
+                }
+                if (isOutputBConsumed) {
+                    engine.transfers.submitTransfer(splitter.internalPortA[row], splitter.outputPortB[row], item[splitter.outputPortB[row]] === EMPTY, preferB);
+                }
             }
             if (item[splitter.internalPortB[row]] !== EMPTY) {
-                engine.transfers.submitTransfer(splitter.internalPortB[row], splitter.outputPortB[row], item[splitter.outputPortB[row]] === EMPTY, preferA);
-                engine.transfers.submitTransfer(splitter.internalPortB[row], splitter.outputPortA[row], item[splitter.outputPortA[row]] === EMPTY, preferB);
+                if (isOutputBConsumed) {
+                    engine.transfers.submitTransfer(splitter.internalPortB[row], splitter.outputPortB[row], item[splitter.outputPortB[row]] === EMPTY, preferA);
+                }
+                if (isOutputAConsumed) {
+                    engine.transfers.submitTransfer(splitter.internalPortB[row], splitter.outputPortA[row], item[splitter.outputPortA[row]] === EMPTY, preferB);
+                }
             }
         }
     }

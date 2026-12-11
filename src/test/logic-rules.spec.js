@@ -7,11 +7,11 @@ import {chunkKeyAt} from "@/common/util.js";
 import {NodeSaveStore} from "@/server/NodeSaveStore.js";
 import {makeGame, ecsModRegistry} from "@/test/ecsSim.js";
 import {CapturingSession} from "@/test/CapturingSession.js";
-import {GateType, PoleType, LogicTerminalType} from "@/mods/logistics/common/objectTypes.js";
+import {GateType, LogicTerminalType} from "@/mods/logistics/common/objectTypes.js";
+import {joinOnTraces} from "@/test/logicTraces.js";
 import {BlenderType} from "@/mods/base-game/common/objectTypes.js";
 import {ITEM_TYPE_NUTRIENT_SLOP} from "@/mods/base-game/common/constants.js";
 import {
-    WireLinkMessage,
     ConfigureLogicRulesMessage,
     LogicSnapshotRequestMessage,
 } from "@/mods/logistics/common/messages.js";
@@ -94,13 +94,10 @@ test("a rule whose conditions hold writes its action the same tick", async () =>
     const game = await makeGame();
     const player = claimedPlayer(game);
     const engine = game.simEngine;
-    const pole = place(engine, PoleType, 5, 5);
     const terminal = place(engine, LogicTerminalType, 6, 5);
     const gateA = place(engine, GateType, 8, 5, Direction.UP);
     const gateB = place(engine, GateType, 10, 5, Direction.UP);
-    for (const id of [terminal, gateA, gateB]) {
-        game.dispatchMessage(new WireLinkMessage(id, pole), player);
-    }
+    joinOnTraces(engine, [terminal, gateA, gateB]);
 
     // While gate A is open, hold gate B closed.
     game.dispatchMessage(rulesMessage(terminal, [
@@ -117,14 +114,11 @@ test("a condition-less rule always applies, and a failing condition stops the wr
     const game = await makeGame();
     const player = claimedPlayer(game);
     const engine = game.simEngine;
-    const pole = place(engine, PoleType, 5, 5);
     const terminal = place(engine, LogicTerminalType, 6, 5);
     const gateA = place(engine, GateType, 8, 5, Direction.UP);
     const gateB = place(engine, GateType, 10, 5, Direction.UP);
     const machine = place(engine, BlenderType, 10, 8, Direction.UP);
-    for (const id of [terminal, gateA, gateB, machine]) {
-        game.dispatchMessage(new WireLinkMessage(id, pole), player);
-    }
+    joinOnTraces(engine, [terminal, gateA, gateB, machine]);
 
     game.dispatchMessage(rulesMessage(terminal, [
         new LogicRule(machine, LOGIC_KEY_ENABLED, 0, []),
@@ -162,14 +156,11 @@ test("all conditions must hold (AND)", async () => {
     const game = await makeGame();
     const player = claimedPlayer(game);
     const engine = game.simEngine;
-    const pole = place(engine, PoleType, 5, 5);
     const terminal = place(engine, LogicTerminalType, 6, 5);
     const gateA = place(engine, GateType, 8, 5, Direction.UP);
     const gateB = place(engine, GateType, 10, 5, Direction.UP);
     const gateC = place(engine, GateType, 12, 5, Direction.UP);
-    for (const id of [terminal, gateA, gateB, gateC]) {
-        game.dispatchMessage(new WireLinkMessage(id, pole), player);
-    }
+    joinOnTraces(engine, [terminal, gateA, gateB, gateC]);
 
     // Gate A is open (holds) but gate B is not closed (fails): no write.
     game.dispatchMessage(rulesMessage(terminal, [
@@ -186,14 +177,11 @@ test("a stored condition sums the item across every storage in the network", asy
     const game = await makeGame();
     const player = claimedPlayer(game);
     const engine = game.simEngine;
-    const pole = place(engine, PoleType, 5, 5);
     const terminal = place(engine, LogicTerminalType, 6, 5);
     const gate = place(engine, GateType, 8, 5, Direction.UP);
     const tankA = place(engine, TankType, 10, 8, Direction.UP);
     const tankB = place(engine, TankType, 13, 8, Direction.UP);
-    for (const id of [terminal, gate, tankA, tankB]) {
-        game.dispatchMessage(new WireLinkMessage(id, pole), player);
-    }
+    joinOnTraces(engine, [terminal, gate, tankA, tankB]);
     fillTank(engine, tankA, FLUID_TYPE_WATER, 50);
     fillTank(engine, tankB, FLUID_TYPE_WATER, 40);
 
@@ -217,14 +205,11 @@ test("a container-filtered stored condition counts only that container", async (
     const game = await makeGame();
     const player = claimedPlayer(game);
     const engine = game.simEngine;
-    const pole = place(engine, PoleType, 5, 5);
     const terminal = place(engine, LogicTerminalType, 6, 5);
     const gate = place(engine, GateType, 8, 5, Direction.UP);
     const tankA = place(engine, TankType, 10, 8, Direction.UP);
     const tankB = place(engine, TankType, 13, 8, Direction.UP);
-    for (const id of [terminal, gate, tankA, tankB]) {
-        game.dispatchMessage(new WireLinkMessage(id, pole), player);
-    }
+    joinOnTraces(engine, [terminal, gate, tankA, tankB]);
     fillTank(engine, tankA, FLUID_TYPE_WATER, 30);
     fillTank(engine, tankB, FLUID_TYPE_WATER, 80);
 
@@ -246,12 +231,9 @@ test("the topmost rule writing a device wins the tick", async () => {
     const game = await makeGame();
     const player = claimedPlayer(game);
     const engine = game.simEngine;
-    const pole = place(engine, PoleType, 5, 5);
     const terminal = place(engine, LogicTerminalType, 6, 5);
     const gateB = place(engine, GateType, 10, 5, Direction.UP);
-    for (const id of [terminal, gateB]) {
-        game.dispatchMessage(new WireLinkMessage(id, pole), player);
-    }
+    joinOnTraces(engine, [terminal, gateB]);
 
     game.dispatchMessage(rulesMessage(terminal, [
         new LogicRule(gateB, LOGIC_KEY_OPEN, 0, []),
@@ -265,14 +247,11 @@ test("a rule referencing a device outside the network suspends without writing",
     const game = await makeGame();
     const player = claimedPlayer(game);
     const engine = game.simEngine;
-    const pole = place(engine, PoleType, 5, 5);
     const terminal = place(engine, LogicTerminalType, 6, 5);
     const gateB = place(engine, GateType, 10, 5, Direction.UP);
-    // Placed but never wired: not a network member.
+    // Placed with no trace on its pin: not a network member.
     const strayGate = place(engine, GateType, 8, 5, Direction.UP);
-    for (const id of [terminal, gateB]) {
-        game.dispatchMessage(new WireLinkMessage(id, pole), player);
-    }
+    joinOnTraces(engine, [terminal, gateB]);
 
     game.dispatchMessage(rulesMessage(terminal, [
         new LogicRule(gateB, LOGIC_KEY_OPEN, 0, [
@@ -289,12 +268,9 @@ test("an over-cap or wrong-shape rule list is rejected whole", async () => {
     const game = await makeGame();
     const player = claimedPlayer(game);
     const engine = game.simEngine;
-    const pole = place(engine, PoleType, 5, 5);
     const terminal = place(engine, LogicTerminalType, 6, 5);
     const gate = place(engine, GateType, 8, 5, Direction.UP);
-    for (const id of [terminal, gate]) {
-        game.dispatchMessage(new WireLinkMessage(id, pole), player);
-    }
+    joinOnTraces(engine, [terminal, gate]);
 
     const overCap = Array(LOGIC_RULE_CAP + 1).fill(null)
         .map(() => new LogicRule(gate, LOGIC_KEY_OPEN, 0, []));
@@ -319,13 +295,10 @@ test("rules and their conditions persist through a save/load and keep running", 
     const game = await makeGame([], store);
     const player = claimedPlayer(game);
     const engine = game.simEngine;
-    const pole = place(engine, PoleType, 5, 5);
     const terminal = place(engine, LogicTerminalType, 6, 5);
     const gateA = place(engine, GateType, 8, 5, Direction.UP);
     const gateB = place(engine, GateType, 10, 5, Direction.UP);
-    for (const id of [terminal, gateA, gateB]) {
-        game.dispatchMessage(new WireLinkMessage(id, pole), player);
-    }
+    joinOnTraces(engine, [terminal, gateA, gateB]);
     game.dispatchMessage(rulesMessage(terminal, [
         new LogicRule(gateB, LOGIC_KEY_OPEN, 0, [
             deviceCondition(gateA, LOGIC_KEY_OPEN, LOGIC_COMPARATOR_EXACTLY, 1),
@@ -364,13 +337,10 @@ test("the snapshot carries rules, their conditions, and suspended flags", async 
     const game = await makeGame();
     const player = claimedPlayer(game);
     const engine = game.simEngine;
-    const pole = place(engine, PoleType, 5, 5);
     const terminal = place(engine, LogicTerminalType, 6, 5);
     const gateB = place(engine, GateType, 10, 5, Direction.UP);
     const strayGate = place(engine, GateType, 8, 5, Direction.UP);
-    for (const id of [terminal, gateB]) {
-        game.dispatchMessage(new WireLinkMessage(id, pole), player);
-    }
+    joinOnTraces(engine, [terminal, gateB]);
     game.dispatchMessage(rulesMessage(terminal, [
         new LogicRule(gateB, LOGIC_KEY_OPEN, 1, [
             storedCondition(FLUID_TYPE_WATER, LOGIC_COMPARATOR_AT_LEAST, 100),
@@ -398,12 +368,9 @@ test("removing a terminal drops its rules", async () => {
     const game = await makeGame();
     const player = claimedPlayer(game);
     const engine = game.simEngine;
-    const pole = place(engine, PoleType, 5, 5);
     const terminal = place(engine, LogicTerminalType, 6, 5);
     const gate = place(engine, GateType, 8, 5, Direction.UP);
-    for (const id of [terminal, gate]) {
-        game.dispatchMessage(new WireLinkMessage(id, pole), player);
-    }
+    joinOnTraces(engine, [terminal, gate]);
     game.dispatchMessage(rulesMessage(terminal, [
         new LogicRule(gate, LOGIC_KEY_OPEN, 0, []),
     ]), player);

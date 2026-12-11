@@ -12,7 +12,7 @@ import { createVuetify } from "vuetify";
 import { aliases, mdi } from "vuetify/iconsets/mdi-svg";
 import { vuetifyThemes, vuetifyThemeName } from "@/client/vuetifyTheme.js";
 import DeviceSettings, { DEVICE_SETTING_THEME } from "@/client/state/DeviceSettings.js";
-import { THEME_DEFAULT } from "@/client/Theme.js";
+import { THEME_DEFAULT } from "@/common/ThemedColor.js";
 
 const vuetify = createVuetify({
     defaults: {

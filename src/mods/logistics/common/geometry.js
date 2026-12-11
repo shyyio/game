@@ -5,7 +5,6 @@ import {
     BELT_TUNNEL_UP,
     BELT_TUNNEL_DOWN,
     BELT_UNDERGROUND,
-    getBuildLevelByBeltKind,
     MAX_UNDERGROUND_LENGTH,
     tunnelStep,
 } from "./constants.js";
@@ -126,26 +125,6 @@ export function inferElevatedBeltParent(cache, tileX, tileY, direction) {
         return {parentX: null, parentY: null, parentLevel: LANE_LEVEL_SURFACE};
     }
     return {parentX: parent.tileX, parentY: parent.tileY, parentLevel: parent.data.type.behavior.outLevel};
-}
-
-/**
- * The belt a pointer on a tile means: the one standing highest, since that is the one drawn on top.
- * @param {ObjectsView} index
- * @param {number} tileX
- * @param {number} tileY
- * @returns {CacheEntry|null}
- */
-export function getTopBeltAtOrNull(index, tileX, tileY) {
-    let top = null;
-    for (const entry of index.getAtTile(tileX, tileY)) {
-        if (!isBeltType(entry.data.type)) {
-            continue;
-        }
-        if (top === null || getBuildLevelByBeltKind(entry.data.type.beltKind) > getBuildLevelByBeltKind(top.data.type.beltKind)) {
-            top = entry;
-        }
-    }
-    return top;
 }
 
 /**

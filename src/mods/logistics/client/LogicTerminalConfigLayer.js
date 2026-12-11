@@ -90,7 +90,7 @@ class StorableItem {
 }
 
 /**
- * Shows a placed Logic Terminal's network (wired state, tier, devices) and edits its rules
+ * Shows a placed Logic Terminal's network (linked state, tier, devices) and edits its rules
  * inline, train-schedule style: each rule is an action dropdown with AND'ed condition rows under
  * it, options picked from pop-up dropdown lists. Every edit sends the whole list.
  */
@@ -285,7 +285,7 @@ export class LogicTerminalConfigLayer extends ConnectedPanelLayer {
             return;
         }
         if (snapshot.linked === 0) {
-            stack.text("Not wired to a logic network.", TextRole.MUTED);
+            stack.text("No trace on its pin.", TextRole.MUTED);
             return;
         }
         stack.header(`Devices (${snapshot.deviceObjectRefs.length})`);
@@ -293,7 +293,7 @@ export class LogicTerminalConfigLayer extends ConnectedPanelLayer {
             label: device.label,
             rightLabel: `${device.tileX}, ${device.tileY}`,
             onRowClick: () => this._glideToDevice(device.tileX, device.tileY),
-        }), "No devices wired to this network.", {visibleRows: MAX_DEVICE_ROWS});
+        }), "No devices on this network.", {visibleRows: MAX_DEVICE_ROWS});
         stack.gap();
 
         stack.header(`Rules (${this._rules.length}/${LOGIC_RULE_CAP})`);

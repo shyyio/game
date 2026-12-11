@@ -1,12 +1,23 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {Direction, LAYER_SURFACE, ObjectType, PortDefinition, ObjectsView, CONVEYS_ITEM} from "@spup/sdk/client";
-import {PipeType} from "./objectTypes.js";
+import {Direction, LAYER_SURFACE, ObjectType, PortDefinition, ObjectsView, CONVEYS_ITEM, EMPTY} from "@spup/sdk/client";
+import {PipeType, TankType} from "./objectTypes.js";
+import {THEME_DEFAULT, THEME_HIGH_CONTRAST} from "@spup/sdk";
+import {FLUID_TYPE_WATER, TANK_CAPACITY, fluidColor} from "./constants.js";
 
+// Takes from the tile to its left, so it joins a pipe there.
 const MachineType = new ObjectType({
     name: "PipeTestMachine",
     geometry: "1x1",
+    inputPorts: [new PortDefinition("inputPort", {x: 0, y: 0, direction: Direction.RIGHT})],
+});
+
+// Takes from below and hands up, so a pipe beside it meets no port.
+const InlineType = new ObjectType({
+    name: "PipeTestInline",
+    geometry: "1x1",
     inputPorts: [new PortDefinition("inputPort", {x: 0, y: 0, direction: Direction.UP})],
+    outputPorts: [new PortDefinition("outputPort", {x: 0, y: -1, direction: Direction.UP})],
 });
 
 const ConveyorType = new ObjectType({
@@ -20,6 +31,14 @@ const ConveyorType = new ObjectType({
 function place(cache, id, x, y, type) {
     cache.set(id, x, y, [{x, y, layer: LAYER_SURFACE}], {}, {type, direction: Direction.UP});
 }
+
+test("a tank's body fills to its amount over capacity, in its fluid's color", () => {
+    assert.deepEqual(TankType.getBodyFillOrNull({fluidType: FLUID_TYPE_WATER, amount: TANK_CAPACITY / 4}), {color: fluidColor(FLUID_TYPE_WATER), fraction: 0.25});
+});
+
+test("an empty tank's body shows no fill", () => {
+    assert.equal(TankType.getBodyFillOrNull({fluidType: EMPTY, amount: 0}), null);
+});
 
 test("a pipe's texture names the pipes and ported objects beside it", () => {
     const cache = new ObjectsView(null);
@@ -36,11 +55,46 @@ test("a pipe does not join an item conveyor beside it", () => {
     assert.equal(PipeType.getTextureNameAt(cache, 5, 5, Direction.UP, null), "object/Pipe/0");
 });
 
+test("a pipe does not join an object beside it whose ports face elsewhere", () => {
+    const cache = new ObjectsView(null);
+    place(cache, 1, 6, 5, InlineType);
+
+    assert.equal(PipeType.getTextureNameAt(cache, 5, 5, Direction.UP, null), "object/Pipe/0");
+});
+
+test("a pipe joins the object whose output port hands onto it", () => {
+    const cache = new ObjectsView(null);
+    place(cache, 1, 5, 6, InlineType);
+
+    assert.deepEqual(PipeType.getLineSidesAt(cache, 5, 5, Direction.UP, null), [Direction.DOWN]);
+});
+
 test("a pipe's map line runs to the pipes and ported objects beside it", () => {
     const cache = new ObjectsView(null);
     place(cache, 1, 5, 4, PipeType);
     place(cache, 2, 6, 5, MachineType);
     place(cache, 3, 4, 5, ConveyorType);
 
-    assert.deepEqual(PipeType.getMapSidesAt(cache, 5, 5, Direction.UP, null), [Direction.UP, Direction.RIGHT]);
+    assert.deepEqual(PipeType.getLineSidesAt(cache, 5, 5, Direction.UP, null), [Direction.UP, Direction.RIGHT]);
+});
+
+test("a pipe's line paths run from its center to each joined side", () => {
+    const cache = new ObjectsView(null);
+    place(cache, 1, 5, 4, PipeType);
+    place(cache, 2, 6, 5, MachineType);
+
+    assert.deepEqual(PipeType.getLinePathsAt(cache, 5, 5, Direction.UP, null), [
+        [{x: 0, y: 0}, {x: 0, y: -0.5}],
+        [{x: 0, y: 0}, {x: 0.5, y: 0}],
+    ]);
+});
+
+test("a lone pipe's line path is its center", () => {
+    assert.deepEqual(PipeType.getLinePathsAt(new ObjectsView(null), 5, 5, Direction.UP, null), [[{x: 0, y: 0}]]);
+});
+
+test("a pipe's map color follows the theme", () => {
+    const mapColor = PipeType.mapColor;
+
+    assert.notEqual(mapColor.getColorByThemeId(THEME_HIGH_CONTRAST), mapColor.getColorByThemeId(THEME_DEFAULT));
 });

@@ -32,68 +32,6 @@ export class SetGateOpenMessage extends AbstractMessage {
 }
 
 /**
- * Adds a wire between two endpoints: pole-pole, or a wireable device and a pole.
- */
-export class WireLinkMessage extends AbstractMessage {
-
-    static wireFields = {
-        aObjectRef: "int64",
-        bObjectRef: "int64",
-    };
-
-    /**
-     * @param {number} aObjectRef
-     * @param {number} bObjectRef
-     */
-    constructor(aObjectRef, bObjectRef) {
-        super();
-        this.aObjectRef = aObjectRef;
-        this.bObjectRef = bObjectRef;
-    }
-
-    /**
-     * Shape only; endpoints, range, and build rights are checked server-side.
-     * @param {GameAPI} api
-     * @param {AbstractSession} session
-     * @returns {boolean}
-     */
-    validate(api, session) {
-        return Number.isInteger(this.aObjectRef) && Number.isInteger(this.bObjectRef);
-    }
-}
-
-/**
- * Removes the wire between two endpoints.
- */
-export class WireUnlinkMessage extends AbstractMessage {
-
-    static wireFields = {
-        aObjectRef: "int64",
-        bObjectRef: "int64",
-    };
-
-    /**
-     * @param {number} aObjectRef
-     * @param {number} bObjectRef
-     */
-    constructor(aObjectRef, bObjectRef) {
-        super();
-        this.aObjectRef = aObjectRef;
-        this.bObjectRef = bObjectRef;
-    }
-
-    /**
-     * Shape only; endpoints and build rights are checked server-side.
-     * @param {GameAPI} api
-     * @param {AbstractSession} session
-     * @returns {boolean}
-     */
-    validate(api, session) {
-        return Number.isInteger(this.aObjectRef) && Number.isInteger(this.bObjectRef);
-    }
-}
-
-/**
  * Requests a terminal's network snapshot, sent when its config panel opens.
  */
 export class LogicSnapshotRequestMessage extends AbstractMessage {

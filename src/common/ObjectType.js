@@ -1,6 +1,16 @@
-import {LAYER_SURFACE} from "@/common/constants.js";
+import {LAYER_SURFACE, Direction} from "@/common/constants.js";
 import {ObjectGeometries} from "@/common/ObjectGeometry.js";
 import {StaticBehavior} from "@/common/behaviors/StaticBehavior.js";
+import {rotate} from "@/common/util.js";
+
+// From a tile's center to its edge, in tiles.
+const HALF_TILE = 0.5;
+
+/**
+ * @typedef {Object} BodyFill
+ * @property {number} color
+ * @property {number} fraction - how far up the body the fill reaches, in [0, 1]
+ */
 
 export class PortDefinition {
     /**
@@ -30,6 +40,22 @@ export class PortDefinition {
             this.y = null;
             this.direction = null;
         }
+    }
+}
+
+/**
+ * The tile a signal trace must lie on to join an object to a logic network, for an UP-facing
+ * object, in tiles from its origin (top-left) tile.
+ */
+export class SignalPinDefinition {
+
+    /**
+     * @param {number} x
+     * @param {number} y
+     */
+    constructor(x, y) {
+        this.x = x;
+        this.y = y;
     }
 }
 
@@ -112,7 +138,7 @@ export class ObjectType {
      * @param [config.outputPorts] {PortDefinition[]}
      * @param [config.internalPorts] {PortDefinition[]}
      * @param config.geometry {string} a named geometry (key of ObjectGeometries, e.g. "1x1", "1x2")
-     * @param [config.mapColor] {number|null} map-mode tile color; null uses the shared default
+     * @param [config.mapColor] {ThemedColor|null} map-mode tile color; null uses the shared default
      * @param [config.overworldVisible] {boolean} whether the overworld bake includes this type's
      *     tiles; off for buried objects
      * @param [config.drawLayerIndex] {number} z-level of the type's derived draw layer (ground
@@ -137,10 +163,12 @@ export class ObjectType {
      *     reaches Client._buildBundles (a sim-only test fixture)
      * @param [config.conveys] {number|null} what this transport carries (CONVEYS_ITEM/CONVEYS_FLUID);
      *     null for non-transport types
-     * @param [config.wireAnchor] {{x: number, y: number}|null} where a logic wire attaches, in
-     *     tiles from the origin tile's top-left corner; null = not wireable
+     * @param [config.signalPin] {SignalPinDefinition|null} where a signal trace joins it to a logic
+     *     network; null for a type outside logic
      * @param [config.initialPlacementLimit] {number|null} how many a player may have placed before
      *     bonuses; null for an unlimited type
+     * @param [config.shouldRouteItemsThroughCenter] {boolean} items entering it glide to its
+     *     footprint's center, and items leaving start there
      */
     constructor({
         name,
@@ -161,8 +189,9 @@ export class ObjectType {
         bespokeClient=false,
         toolId=null,
         conveys=null,
-        wireAnchor=null,
+        signalPin=null,
         initialPlacementLimit=null,
+        shouldRouteItemsThroughCenter=false,
     }) {
         if (ObjectGeometries[geometry] === undefined) {
             throw new Error(`Unknown object geometry "${geometry}"`);
@@ -195,8 +224,9 @@ export class ObjectType {
         this.bespokeClient = bespokeClient;
         this.toolId = toolId;
         this.conveys = conveys;
-        this.wireAnchor = wireAnchor;
+        this.signalPin = signalPin;
         this.initialPlacementLimit = initialPlacementLimit;
+        this.shouldRouteItemsThroughCenter = shouldRouteItemsThroughCenter;
         this.inspectable = inspectable;
         if (tapAction !== null) {
             this.tapAction = tapAction;
@@ -241,6 +271,22 @@ export class ObjectType {
     }
 
     /**
+     * The tile an object placed at (tileX, tileY) facing `direction` takes its signal from, or null
+     * for a type outside logic.
+     * @param {number} tileX
+     * @param {number} tileY
+     * @param {Direction} direction
+     * @returns {Point|null}
+     */
+    getSignalPinAt(tileX, tileY, direction) {
+        if (this.signalPin === null) {
+            return null;
+        }
+        const rotated = rotate({x: this.signalPin.x, y: this.signalPin.y, direction: Direction.UP}, direction);
+        return {x: tileX + rotated.x, y: tileY + rotated.y};
+    }
+
+    /**
      * Client hook: the texture this type draws with at (tileX, tileY), facing UP, among the objects
      * standing around it; shape- and state-dependent art overrides this.
      * @param {ObjectsView} objects
@@ -255,8 +301,8 @@ export class ObjectType {
     }
 
     /**
-     * Client hook: the sides a map-mode line runs to from the tile's center, for a type drawn as
-     * a line; null fills its whole footprint.
+     * Client hook: the sides a line-drawn type runs to from the tile's center, which its map line
+     * traces; null for a type drawn as a box.
      * @param {ObjectsView} objects
      * @param {number} tileX
      * @param {number} tileY
@@ -264,7 +310,38 @@ export class ObjectType {
      * @param {ObjectClientEntry|null} data
      * @returns {Direction[]|null}
      */
-    getMapSidesAt(objects, tileX, tileY, direction, data) {
+    getLineSidesAt(objects, tileX, tileY, direction, data) {
+        return null;
+    }
+
+    /**
+     * Client hook: the polylines a line-drawn type draws, which its hover follows, in tiles from the
+     * origin tile's center; null for a type drawn as a box.
+     * @param {ObjectsView} objects
+     * @param {number} tileX
+     * @param {number} tileY
+     * @param {Direction} direction
+     * @param {ObjectClientEntry|null} data
+     * @returns {Point[][]|null}
+     */
+    getLinePathsAt(objects, tileX, tileY, direction, data) {
+        const sides = this.getLineSidesAt(objects, tileX, tileY, direction, data);
+        if (sides === null) {
+            return null;
+        }
+        const center = {x: 0, y: 0};
+        if (sides.length === 0) {
+            return [[center]];
+        }
+        return sides.map(side => [center, {x: Direction.dx(side) * HALF_TILE, y: Direction.dy(side) * HALF_TILE}]);
+    }
+
+    /**
+     * Client hook: how far the symbol's body fills, and in what color; null for an unfilled body.
+     * @param {ObjectClientEntry} data
+     * @returns {BodyFill|null}
+     */
+    getBodyFillOrNull(data) {
         return null;
     }
 

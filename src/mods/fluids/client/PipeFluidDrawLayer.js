@@ -2,7 +2,9 @@ import {
     AbstractChunkedDrawLayer,
     Graphics,
     TILE_SIZE,
+    BUS_LINE_WIDTH,
     EMPTY,
+    getWashedColor,
     Direction,
     getOrAdd,
     removeFromGroup,
@@ -12,9 +14,9 @@ import {
 import {isPipeType, PipeType} from "../common/objectTypes.js";
 import {fluidColor, DRAW_LAYER_PIPE_FLUID} from "../common/constants.js";
 
-// The fill dot on the bus, empty to full; the bus is nine pixels wide.
-const FILL_MIN_RADIUS = 1.5;
-const FILL_MAX_RADIUS = 3.5;
+// The wash under the bus, nearly empty to full; the bus is nine pixels wide.
+const WASH_MIN_WIDTH = BUS_LINE_WIDTH + 4;
+const WASH_MAX_WIDTH = BUS_LINE_WIDTH + 22;
 
 /**
  * One pipe tile's fluid-fill state and pooled Graphics.
@@ -122,7 +124,8 @@ export class PipeFluidDrawLayer extends AbstractChunkedDrawLayer {
     }
 
     /**
-     * Redraws one fill's dot on the bus, sized by fraction.
+     * Redraws one fill's wash under the bus, as wide as its fraction: round at the center, an arm to
+     * each joined side.
      * @private
      * @param {PipeFillSprite} fill
      * @returns {void}
@@ -133,9 +136,21 @@ export class PipeFluidDrawLayer extends AbstractChunkedDrawLayer {
         if (fill.fraction <= 0) {
             return;
         }
-        const radius = FILL_MIN_RADIUS + (FILL_MAX_RADIUS - FILL_MIN_RADIUS) * Math.min(fill.fraction, 1);
-        graphics.circle((fill.tileX + 0.5) * TILE_SIZE, (fill.tileY + 0.5) * TILE_SIZE, radius);
-        graphics.fill(fluidColor(fill.fluidType));
+        const width = WASH_MIN_WIDTH + (WASH_MAX_WIDTH - WASH_MIN_WIDTH) * Math.min(fill.fraction, 1);
+        const centerX = (fill.tileX + 0.5) * TILE_SIZE;
+        const centerY = (fill.tileY + 0.5) * TILE_SIZE;
+        const half = TILE_SIZE / 2;
+        graphics.circle(centerX, centerY, width / 2);
+        for (const side of PipeType.getLineSidesAt(this.cache, fill.tileX, fill.tileY, Direction.UP, null)) {
+            const edgeX = centerX + Direction.dx(side) * half;
+            const edgeY = centerY + Direction.dy(side) * half;
+            if (Direction.dx(side) === 0) {
+                graphics.rect(centerX - width / 2, Math.min(centerY, edgeY), width, half);
+            } else {
+                graphics.rect(Math.min(centerX, edgeX), centerY - width / 2, half, width);
+            }
+        }
+        graphics.fill(getWashedColor(fluidColor(fill.fluidType)));
     }
 
     /**
@@ -153,7 +168,7 @@ export class PipeFluidDrawLayer extends AbstractChunkedDrawLayer {
             if (fill.fraction <= 0) {
                 continue;
             }
-            traceMapLine(graphics, fill.tileX, fill.tileY, PipeType.getMapSidesAt(this.cache, fill.tileX, fill.tileY, Direction.UP, null));
+            traceMapLine(graphics, fill.tileX, fill.tileY, PipeType.getLineSidesAt(this.cache, fill.tileX, fill.tileY, Direction.UP, null));
             strokeMapLines(graphics, fluidColor(fill.fluidType));
         }
     }

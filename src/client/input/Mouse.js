@@ -152,6 +152,12 @@ class Mouse {
         this._tileDragCallbacks = [];
         this._longPressCallbacks = [];
         this._tileEnterCallbacks = [];
+        this._hoverMoveCallbacks = [];
+        /**
+         * The aimed world point at the last hover move, null while no tile is hovered.
+         * @type {Point|null}
+         */
+        this._hoverPoint = null;
         this._tileExitCallbacks = [];
         this._dragEndCallbacks = [];
     }
@@ -266,6 +272,14 @@ class Mouse {
      */
     onTileEnter(callback) {
         this._tileEnterCallbacks.push(callback);
+    }
+
+    /**
+     * The aimed point moved within the hovered tile.
+     * @param {function(tileX: number, tileY: number)} callback
+     */
+    onHoverMove(callback) {
+        this._hoverMoveCallbacks.push(callback);
     }
 
     /**
@@ -750,9 +764,12 @@ class Mouse {
             ({tileX, tileY} = this._centerTile());
         }
 
+        const aim = this.aimPoint();
         if (tileX === this._hoverTileX && tileY === this._hoverTileY) {
+            this._notifyHoverMove(aim);
             return;
         }
+        this._hoverPoint = aim;
 
         if (this._hoverTileX != null) {
             for (const cb of this._tileExitCallbacks) {
@@ -764,6 +781,25 @@ class Mouse {
         this._hoverTileY = tileY;
         for (const cb of this._tileEnterCallbacks) {
             cb(tileX, tileY);
+        }
+    }
+
+    /**
+     * Fires a hover move when the aimed point left where the last one saw it.
+     * @private
+     * @param {Point|null} aim
+     * @returns {void}
+     */
+    _notifyHoverMove(aim) {
+        if (aim === null || this._hoverPoint === null) {
+            return;
+        }
+        if (aim.x === this._hoverPoint.x && aim.y === this._hoverPoint.y) {
+            return;
+        }
+        this._hoverPoint = aim;
+        for (const cb of this._hoverMoveCallbacks) {
+            cb(this._hoverTileX, this._hoverTileY);
         }
     }
 

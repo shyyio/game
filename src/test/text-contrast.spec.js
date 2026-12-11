@@ -4,15 +4,54 @@ import {readdirSync, readFileSync, statSync} from "node:fs";
 import {contrastRatio, requiredRatio, tinted, composited, LEVEL_AA, LEVEL_AAA} from "@/client/contrast.js";
 import {centerPixel} from "@/test/png.js";
 import * as Theme from "@/client/Theme.js";
+import {THEME_DEFAULT, THEME_HIGH_CONTRAST, THEME_NAMES} from "@/common/ThemedColor.js";
 import * as TextInput from "@/client/hud/TextInput.js";
+import * as Schematic from "@/common/schematicPalette.js";
+import {BURIED_CHEVRON} from "@/mods/logistics/client/beltArt.js";
 
 const UI_SPRITES = "src/client/CoreTextures/sprites/ui/";
+const PALETTE_SOURCE = "src/common/schematicPalette.js";
 
-// The level each theme is held to: the high-contrast one exists to clear AAA.
+// The level each theme is held to: the high-contrast one exists to clear AAA. WCAG asks 3:1 of
+// graphics at AA and sets no AAA, so the high-contrast theme takes the AA text ratio.
 const THEME_LEVELS = [
-    {themeId: Theme.THEME_DEFAULT, level: LEVEL_AA},
-    {themeId: Theme.THEME_HIGH_CONTRAST, level: LEVEL_AAA},
+    {themeId: THEME_DEFAULT, level: LEVEL_AA, graphicRatio: 3},
+    {themeId: THEME_HIGH_CONTRAST, level: LEVEL_AAA, graphicRatio: 4.5},
 ];
+
+/**
+ * Every themed art color and the surface it is drawn on; letters drawn as strokes are held to the
+ * text ratio of their size.
+ * @returns {object[]}
+ */
+function themedArt() {
+    const {PAPER, BODY_FILL, WHITE} = Schematic;
+    return [
+        {where: "object outline", color: Schematic.BODY_STROKE, background: PAPER},
+        {where: "object label", color: Schematic.LABEL, background: BODY_FILL, fontSize: 12},
+        {where: "belt wire", color: Schematic.WIRE, background: PAPER},
+        {where: "pipe bus", color: Schematic.BUS, background: PAPER},
+        {where: "item outline", color: Schematic.ITEM_STROKE, background: PAPER},
+        {where: "item letter", color: Schematic.ITEM_TEXT, background: WHITE, fontSize: 12},
+        {where: "worker figure", color: Schematic.WORKER, background: PAPER},
+        {where: "road edge", color: Schematic.ROAD_EDGE, background: PAPER},
+        {where: "buried belt via", color: Schematic.VIA, background: PAPER},
+        {where: "buried belt chevron", color: BURIED_CHEVRON, background: PAPER},
+        {where: "elevated belt wire", color: Schematic.ELEVATED_WIRE, background: PAPER},
+        {where: "signal trace", color: Schematic.SIGNAL, background: PAPER},
+    ];
+}
+
+// ThemedColor constructions per file, so a new one has to be classified before this suite passes.
+// All are checked in themedArt but the surfaces (paper, body fill, item white), the ground grid
+// dots, the road fill inside its checked edge, the buried wire faded on purpose (its via and
+// chevron mark it), and the item age frames, which are identity colors.
+const ART_COLORS = {
+    "src/client/schematic/itemGlyphs.js": 1,
+    "src/common/schematicPalette.js": 15,
+    "src/mods/logistics/client/beltArt.js": 2,
+    "src/mods/logistics/client/objectArt.js": 1,
+};
 
 /**
  * @param {string} name - a sprite in {@link UI_SPRITES}
@@ -126,7 +165,7 @@ function effectiveRatio(entry) {
 }
 
 for (const {themeId, level} of THEME_LEVELS) {
-    test(`every HUD text meets WCAG ${level} in the ${Theme.THEME_NAMES[themeId]} theme`, () => {
+    test(`every HUD text meets WCAG ${level} in the ${THEME_NAMES[themeId]} theme`, () => {
         Theme.applyTheme(themeId);
         const failures = [];
         for (const entry of themedTexts()) {
@@ -139,17 +178,48 @@ for (const {themeId, level} of THEME_LEVELS) {
                 );
             }
         }
-        Theme.applyTheme(Theme.THEME_DEFAULT);
+        Theme.applyTheme(THEME_DEFAULT);
         assert.deepEqual(failures, [], `\n${failures.join("\n")}\n`);
     });
 }
 
+for (const {themeId, level, graphicRatio} of THEME_LEVELS) {
+    test(`every art color meets its contrast in the ${THEME_NAMES[themeId]} theme`, () => {
+        const failures = [];
+        for (const entry of themedArt()) {
+            const color = entry.color.getColorByThemeId(themeId);
+            const background = entry.background.getColorByThemeId(themeId);
+            const ratio = contrastRatio(color, background);
+            let required = graphicRatio;
+            if (entry.fontSize !== undefined) {
+                required = requiredRatio(entry.fontSize, false, level);
+            }
+            if (ratio < required) {
+                failures.push(`${entry.where}: is ${ratio.toFixed(2)}:1, needs ${required}:1`);
+            }
+        }
+        assert.deepEqual(failures, [], `\n${failures.join("\n")}\n`);
+    });
+}
+
+test("every themed art color in the client is classified for contrast", () => {
+    const found = {};
+    const paths = [sourceFiles("src/client"), sourceFiles("src/mods"), [PALETTE_SOURCE]].flat();
+    for (const path of paths) {
+        const count = readFileSync(path, "utf8").split("new ThemedColor(").length - 1;
+        if (count > 0) {
+            found[path] = count;
+        }
+    }
+    assert.deepEqual(found, ART_COLORS);
+});
+
 test("every theme defines every themed color", () => {
     const names = Array.from(Theme.themedColorNames()).sort();
     for (const {themeId} of THEME_LEVELS) {
-        assert.deepEqual(Object.keys(Theme.palette(themeId)).sort(), names, Theme.THEME_NAMES[themeId]);
+        assert.deepEqual(Object.keys(Theme.palette(themeId)).sort(), names, THEME_NAMES[themeId]);
     }
-    assert.equal(THEME_LEVELS.length, Theme.THEME_NAMES.length, "a theme was added without a contrast level");
+    assert.equal(THEME_LEVELS.length, THEME_NAMES.length, "a theme was added without a contrast level");
 });
 
 test("every pixi Text in the client is either contrast-checked or drawn over the world", () => {

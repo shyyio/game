@@ -95,11 +95,6 @@ test("a pipe network drains into a tank through the shared edge port", async () 
         engine.tick();
     }
 
-    // Only the type change syncs: one delta when the tank adopts water, none for the fill.
-    const tankDeltas = collector.drain().filter(event => event instanceof ObjectFieldsEvent);
-    assert.equal(tankDeltas.length, 1, "amount changes emit nothing");
-    assert.deepEqual(tankDeltas[0].values, [FLUID_TYPE_WATER]);
-
     const def = engine.components.getComponentByName("Tank");
     const row = def.getRowByEid(engine.placed.getEidsByTypeId(TankType.objectTypeId)[0]);
     const outputPort = engine.ports.getPortEidAt(1, -1, Direction.UP);
@@ -108,6 +103,23 @@ test("a pipe network drains into a tank through the shared edge port", async () 
     // One payload rests in the tank's output port (its unconsumed output).
     assert.equal(engine.ports.getItemByPortEid(outputPort), FLUID_TYPE_WATER);
     assert.equal(def.store.amount[row] + 1, 4, "everything the network lost the tank (plus its output port) holds");
+});
+
+test("a filling tank syncs its fluid and amount", async () => {
+    const engine = await makeGameEngine();
+    engine.applyMessage(new CreateObjectMessage(PipeType.objectTypeId, 0, 2, Direction.UP));
+    engine.applyMessage(new CreateObjectMessage(PipeType.objectTypeId, 0, 3, Direction.UP));
+    engine.applyMessage(new CreateObjectMessage(TankType.objectTypeId, 0, 0, Direction.UP));
+    pipesOf(engine).addFluid(0, 2, FLUID_TYPE_WATER, 4);
+    const collector = new EventCollector(engine);
+
+    for (let i = 0; i < 20; i += 1) {
+        engine.tick();
+    }
+
+    const tankDeltas = collector.drain().filter(event => event instanceof ObjectFieldsEvent);
+    // One payload rests in the tank's output port.
+    assert.deepEqual(tankDeltas.at(-1).values, [FLUID_TYPE_WATER, 3]);
 });
 
 test("an extractor pumps its produce into an adjacent pipe network", async () => {

@@ -84,6 +84,19 @@ export class KeyedDisplayPool {
     }
 
     /**
+     * Binds a detached object to a free key.
+     * @param {number|string} key
+     * @param {*} object
+     * @returns {void}
+     */
+    attach(key, object) {
+        if (this._live.has(key)) {
+            throw new Error(`Key ${key} is already live`);
+        }
+        this._live.set(key, object);
+    }
+
+    /**
      * Releases a key's object back to the pool; a no-op for an unknown key.
      * @param {number|string} key
      * @returns {void}

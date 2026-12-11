@@ -133,6 +133,27 @@ export class ObjectClientEntry {
     }
 }
 
+// The preview stands for the object placed next, which the sim gives the highest id yet.
+export const OBJECT_PREVIEW_ID = Number.MAX_SAFE_INTEGER;
+
+/**
+ * An object a tool is about to place, standing in for it where its output ports reach.
+ */
+export class ObjectPreviewEntry {
+
+    /**
+     * @param {number} tileX
+     * @param {number} tileY
+     * @param {ObjectClientEntry} data
+     */
+    constructor(tileX, tileY, data) {
+        this.id = OBJECT_PREVIEW_ID;
+        this.tileX = tileX;
+        this.tileY = tileY;
+        this.data = data;
+    }
+}
+
 /**
  * @typedef {Object} PortMatch
  * @property {CacheEntry} entry
@@ -334,6 +355,43 @@ export class ObjectsView extends AbstractCacheView {
          * @private
          */
         this._updateListeners = new ListenerList();
+        /**
+         * @type {ObjectPreviewEntry|null}
+         * @private
+         */
+        this._preview = null;
+        /**
+         * @type {ListenerList}
+         * @private
+         */
+        this._previewListeners = new ListenerList();
+    }
+
+    /**
+     * Stands an object a tool is about to place in, for {@link connectedPorts}, as the parent of
+     * the input ports its outputs reach; null for none.
+     * @param {ObjectPreviewEntry|null} preview
+     * @returns {void}
+     */
+    setPreview(preview) {
+        const previous = this._preview;
+        this._preview = preview;
+        if (previous !== null) {
+            this._previewListeners.notify(previous);
+        }
+        if (preview !== null) {
+            this._previewListeners.notify(preview);
+        }
+    }
+
+    /**
+     * Registers a callback invoked with the preview set and the one it replaced, each time one
+     * changes.
+     * @param {function(ObjectPreviewEntry): void} listener
+     * @returns {function(): void} unsubscribe
+     */
+    onPreviewChange(listener) {
+        return this._previewListeners.add(listener);
     }
 
     /**
@@ -696,9 +754,27 @@ export class ObjectsView extends AbstractCacheView {
     }
 
     /**
+     * The output port reaching (tileX, tileY) facing `direction`, the preview's first, or null.
+     * @private
+     * @param {number} tileX
+     * @param {number} tileY
+     * @param {Direction} direction
+     * @returns {PortMatch|null}
+     */
+    _getParentPortAtOrNull(tileX, tileY, direction) {
+        if (this._preview !== null) {
+            const previewMatch = this._getPortMatchOrNull(this._preview, "outputPorts", tileX, tileY, direction);
+            if (previewMatch !== null) {
+                return previewMatch;
+            }
+        }
+        return this.getOutputPortAtOrNull(tileX, tileY, direction);
+    }
+
+    /**
      * The `portKind` port of `entry` whose rotated world cell is (portX, portY) facing `facing`, or
      * null.
-     * @param {CacheEntry} entry
+     * @param {CacheEntry|ObjectPreviewEntry} entry
      * @param {("inputPorts"|"outputPorts")} portKind
      * @param {number} portX
      * @param {number} portY
@@ -749,7 +825,7 @@ export class ObjectsView extends AbstractCacheView {
 
         for (const port of type.getSurfacePortsByKind("inputPorts")) {
             const placed = portAt(port, entry.tileX, entry.tileY, direction);
-            const parent = this.getOutputPortAtOrNull(placed.x, placed.y, placed.direction);
+            const parent = this._getParentPortAtOrNull(placed.x, placed.y, placed.direction);
             if (parent !== null) {
                 // An input port's stub sits on its own cell; the parent is the tile behind it.
                 connections.push({

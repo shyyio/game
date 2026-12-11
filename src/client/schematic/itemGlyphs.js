@@ -1,11 +1,14 @@
 import {DEFAULT_ITEM_TYPE} from "@/common/ItemRegistry.js";
 import {strokeText, measureStrokeText, TextAlign} from "@/client/schematic/strokeFont.js";
 import {DrawnTextureEntry} from "@/client/schematic/DrawnTextureEntry.js";
-import {ITEM_STROKE, ITEM_TEXT, WHITE} from "@/client/schematic/schematicStyle.js";
+import {ITEM_STROKE, ITEM_TEXT, WHITE} from "@/common/schematicPalette.js";
+import {ThemedColor, THEME_NAMES} from "@/common/ThemedColor.js";
 
 const ITEM_SIZE = 32;
 const ITEM_RADIUS = 12;
 const ITEM_LINE_WIDTH = 2;
+// How far an item glyph reaches from its center, ring stroke included.
+export const ITEM_OUTER_RADIUS = ITEM_RADIUS + ITEM_LINE_WIDTH / 2;
 const CODE_MAX_CAP = 9;
 const CODE_MAX_WIDTH = 17;
 
@@ -21,7 +24,8 @@ export function collectItemGlyphTextures(items) {
     for (const itemType of itemTypes) {
         let restColor = ITEM_STROKE;
         for (const [index, frame] of itemType.ageFrames.entries()) {
-            const color = toCssColor(frame.color);
+            // An aging frame's color tells the item's age, the same in every theme.
+            const color = new ThemedColor(THEME_NAMES.map(() => frame.color));
             entries.push(createGlyphEntry(itemType.getTextureNameByAgeFrame(index), itemType.code, color));
             restColor = color;
         }
@@ -33,7 +37,7 @@ export function collectItemGlyphTextures(items) {
 /**
  * @param {string} name
  * @param {string} code
- * @param {string} color
+ * @param {ThemedColor} color
  * @returns {DrawnTextureEntry}
  */
 function createGlyphEntry(name, code, color) {
@@ -41,23 +45,15 @@ function createGlyphEntry(name, code, color) {
 }
 
 /**
- * @param {number} color 0xRRGGBB
- * @returns {string}
- */
-function toCssColor(color) {
-    return `#${color.toString(16).padStart(6, "0")}`;
-}
-
-/**
  * An item: a ring in its color with its code in the stroke font.
  * @param {CanvasRenderingContext2D} context
  * @param {string} code
- * @param {string} color
+ * @param {ThemedColor} color
  */
 function drawItem(context, code, color) {
     const center = ITEM_SIZE / 2;
-    context.fillStyle = WHITE;
-    context.strokeStyle = color;
+    context.fillStyle = WHITE.css;
+    context.strokeStyle = color.css;
     context.lineWidth = ITEM_LINE_WIDTH;
     context.beginPath();
     context.arc(center, center, ITEM_RADIUS, 0, 2 * Math.PI);
@@ -67,7 +63,7 @@ function drawItem(context, code, color) {
     while (measureStrokeText(code, capHeight) > CODE_MAX_WIDTH) {
         capHeight -= 0.5;
     }
-    context.strokeStyle = ITEM_TEXT;
+    context.strokeStyle = ITEM_TEXT.css;
     context.lineWidth = 1.6;
     strokeText(context, code, center, center, capHeight, TextAlign.CENTER);
 }

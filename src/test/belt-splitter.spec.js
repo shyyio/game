@@ -16,6 +16,8 @@ test("a belt line parents a splitter through the shared edge port", async () => 
     placeBelt(engine, 5, 7, Direction.UP);
     placeBelt(engine, 5, 6, Direction.UP);
     engine.applyMessage(new CreateObjectMessage(SplitterType.objectTypeId, 5, 5, Direction.UP));
+    placeBelt(engine, 5, 4, Direction.UP);
+    placeBelt(engine, 6, 4, Direction.UP);
     const parent = beltLaneAt(engine, 5, 7);
     const def = engine.components.getComponentByName("Splitter");
     const row = def.getRowByEid(def.eids[0]);

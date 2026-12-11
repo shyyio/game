@@ -1,7 +1,21 @@
-import {DIRECTIONS, Direction, tileKeyAt, getOrAdd, removeFromGroup} from "@spup/sdk/client";
-import {getBeltKindEntryByKind, getDrawLevelByBeltKind} from "../common/constants.js";
+import {
+    DIRECTIONS,
+    Direction,
+    LINE_HOVER_REACH,
+    TILE_SIZE,
+    getDistanceToSegment,
+    tileKeyAt,
+    getOrAdd,
+    removeFromGroup,
+} from "@spup/sdk/client";
+import {LANE_LEVEL_SURFACE} from "@spup/sdk";
+import {getBeltKindEntryByKind, getDrawLevelByBeltKind, getBeltShape} from "../common/constants.js";
 import {getBeltTypeByKind} from "../common/objectTypes.js";
 import {getChevronCellIndices} from "./beltChevrons.js";
+import {getBeltLine, ELEVATED_HALO_WIDTH} from "./beltArt.js";
+
+// Within an elevated belt's paper band, the belt drawn on top is the one the pointer is on.
+const BELT_COVER_REACH = ELEVATED_HALO_WIDTH / 2;
 
 /**
  * One cached belt cell.
@@ -153,6 +167,68 @@ export class BeltCache {
     }
 
     /**
+     * The belt under a world point: the topmost whose band covers it, else the nearest in reach; a
+     * buried belt is never under it.
+     * @param {Point|null} point
+     * @returns {BeltEntry|null}
+     */
+    getBeltAtOrNull(point) {
+        if (point === null) {
+            return null;
+        }
+        const tileX = Math.floor(point.x / TILE_SIZE);
+        const tileY = Math.floor(point.y / TILE_SIZE);
+        const localPoint = {x: point.x - tileX * TILE_SIZE, y: point.y - tileY * TILE_SIZE};
+        let nearest = null;
+        let nearestDistance = LINE_HOVER_REACH;
+        let covering = null;
+        for (const belt of this._getBeltsAt(tileX, tileY)) {
+            if (isBeltBuried(belt)) {
+                continue;
+            }
+            const line = getBeltLine(getBeltShape(belt.incoming, belt.direction, belt.type));
+            const distance = Math.min(
+                getDistanceToSegment(localPoint, line.start, line.center),
+                getDistanceToSegment(localPoint, line.center, line.end),
+            );
+            if (distance <= BELT_COVER_REACH && (covering === null || isBeltAbove(belt, covering))) {
+                covering = belt;
+            }
+            if (distance <= nearestDistance) {
+                nearest = belt;
+                nearestDistance = distance;
+            }
+        }
+        if (covering !== null) {
+            return covering;
+        }
+        return nearest;
+    }
+
+    /**
+     * Draws these belts bold and every other one plain.
+     * @param {BeltEntry[]} belts
+     * @returns {void}
+     */
+    showBold(belts) {
+        for (const layer of this._layers.values()) {
+            layer.showBold(belts.filter(belt => this._getLayerByBelt(belt) === layer));
+        }
+    }
+
+    /**
+     * @param {number} id
+     * @returns {BeltEntry|null}
+     */
+    getBeltByIdOrNull(id) {
+        const belt = this._belts.get(id);
+        if (belt === undefined) {
+            return null;
+        }
+        return belt;
+    }
+
+    /**
      * @param {number} id
      * @returns {boolean}
      */
@@ -287,4 +363,23 @@ export class BeltCache {
     _getLayerByBelt(belt) {
         return this._layers.get(getDrawLevelByBeltKind(belt.type));
     }
+}
+
+/**
+ * Whether one belt draws above another.
+ * @param {BeltEntry} belt
+ * @param {BeltEntry} other
+ * @returns {boolean}
+ */
+function isBeltAbove(belt, other) {
+    return getDrawLevelByBeltKind(belt.type) > getDrawLevelByBeltKind(other.type);
+}
+
+/**
+ * Whether a belt runs underground at both ends.
+ * @param {BeltEntry} belt
+ * @returns {boolean}
+ */
+function isBeltBuried(belt) {
+    return getDrawLevelByBeltKind(belt.type) < LANE_LEVEL_SURFACE;
 }

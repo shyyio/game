@@ -40,6 +40,7 @@ test("a RIGHT-facing splitter adopts a RIGHT belt on its inputPortA", async () =
     // Splitter at (6,5) facing RIGHT; inputPortA is its own tile edge. Belt (5,5) RIGHT parents it.
     engine.applyMessage(new CreateObjectMessage(SplitterType.objectTypeId, 6, 5, Direction.RIGHT));
     engine.applyMessage(new CreateObjectMessage(BeltType.objectTypeId, 5, 5, Direction.RIGHT));
+    engine.applyMessage(new CreateObjectMessage(BeltType.objectTypeId, 7, 5, Direction.RIGHT));
     const belt = beltLaneAt(engine, 5, 5);
     assert.equal(belt.outputPort, engine.ports.getPortEidAt(6, 5, Direction.RIGHT), "belt out adopted as splitter inputPortA");
 

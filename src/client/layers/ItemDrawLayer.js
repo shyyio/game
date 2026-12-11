@@ -4,6 +4,7 @@ import {DisplayPool} from "@/client/layers/DisplayPool.js";
 import {KeyedDisplayPool} from "@/client/layers/KeyedDisplayPool.js";
 import {TILE_SIZE} from "@/client/constants.js";
 import {Direction, NO_TICK} from "@/common/constants.js";
+import {getOrAdd} from "@/common/util.js";
 import ReducedMotion from "@/client/ReducedMotion.js";
 
 // Items glide to each new position over this long (the game tick is 600ms, so they
@@ -52,6 +53,12 @@ export class ItemDrawLayer extends AbstractDrawLayer {
          * @private
          */
         this._dying = new Set();
+        /**
+         * Consumed particles parked inside their consumer, oldest first, until a move carries them on.
+         * @type {Map<string, ParkedItemEntry[]>}
+         * @private
+         */
+        this._handoffs = new Map();
         /**
          * The particle pool behind {@link _items}; also releases detached dying particles.
          * Idle particles await reuse parked in the container at alpha 0 and kept at the
@@ -172,11 +179,22 @@ export class ItemDrawLayer extends AbstractDrawLayer {
      * @param {number} move.type - item type, selecting the texture
      * @param {boolean} [move.snap] - place at the target without animating (a re-sync)
      * @param {boolean} [move.isHidden] - the item is under cover (in a tunnel)
+     * @param {Point|null} [move.origin] - where a new item glides in from; null for a half-tile
+     *     toward its source
+     * @param {string|null} [move.handoffKey] - a new item carries on an item parked under it, if any
      */
-    moveItem({key, tileX, tileY, halfTile, sourceDirection, type, birthTick=NO_TICK, snap=false, isHidden=false}) {
+    moveItem({key, tileX, tileY, halfTile, sourceDirection, type, birthTick=NO_TICK, snap=false, isHidden=false, origin=null, handoffKey=null}) {
+        if (!this._items.has(key) && this._handoffs.has(handoffKey)) {
+            this._adoptHandoff(handoffKey, key, type);
+        }
+        const isNew = !this._items.has(key);
         const particle = this._acquireItem(key, type, birthTick, isHidden);
         // Reduced motion puts the item on its new tile outright, no glide.
-        particle.moveTo(tileX, tileY, halfTile, sourceDirection, snap || ReducedMotion.isEnabled);
+        const isSnapped = snap || ReducedMotion.isEnabled;
+        particle.moveTo(tileX, tileY, halfTile, sourceDirection, isSnapped);
+        if (isNew && origin !== null && !isSnapped) {
+            particle.glideFrom(origin);
+        }
         if (particle.gliding) {
             this._gliding.add(particle);
         }
@@ -357,6 +375,83 @@ export class ItemDrawLayer extends AbstractDrawLayer {
     }
 
     /**
+     * Glides a consumed item into the consumer and parks it there under a handoff key, until a move
+     * naming that key carries it on; the item key frees immediately. A lone parked item waits on
+     * the center, two or more each on their own side.
+     * @param {number|string} key
+     * @param {Point} center
+     * @param {Point} sidePoint
+     * @param {string} handoffKey
+     * @returns {void}
+     */
+    handOverItem(key, center, sidePoint, handoffKey) {
+        const particle = this._items.detach(key);
+        if (particle === undefined) {
+            return;
+        }
+        if (ReducedMotion.isEnabled) {
+            this._itemPool.release(particle);
+            return;
+        }
+        const entries = getOrAdd(this._handoffs, handoffKey, () => []);
+        entries.push(new ParkedItemEntry(particle, center, sidePoint));
+        this._layoutParkedItems(entries);
+    }
+
+    /**
+     * Glides parked items to where they wait: a lone one on the center, more each on its side.
+     * @private
+     * @param {ParkedItemEntry[]} entries
+     * @returns {void}
+     */
+    _layoutParkedItems(entries) {
+        for (const entry of entries) {
+            if (entries.length === 1) {
+                entry.particle.glideTo(entry.center);
+            } else {
+                entry.particle.glideTo(entry.sidePoint);
+            }
+            this._gliding.add(entry.particle);
+        }
+    }
+
+    /**
+     * Drops the items parked under a handoff key.
+     * @param {string} handoffKey
+     * @returns {void}
+     */
+    removeHandoffs(handoffKey) {
+        const entries = this._handoffs.get(handoffKey);
+        if (entries === undefined) {
+            return;
+        }
+        for (const entry of entries) {
+            this._itemPool.release(entry.particle);
+        }
+        this._handoffs.delete(handoffKey);
+    }
+
+    /**
+     * Binds the oldest item of a type parked under a handoff key to an item key, or the oldest of
+     * any type when none matches.
+     * @private
+     * @param {string} handoffKey
+     * @param {number|string} key
+     * @param {number} type
+     * @returns {void}
+     */
+    _adoptHandoff(handoffKey, key, type) {
+        const entries = this._handoffs.get(handoffKey);
+        const index = Math.max(0, entries.findIndex(entry => entry.particle.itemTypeId === type));
+        this._items.attach(key, entries.splice(index, 1)[0].particle);
+        if (entries.length === 0) {
+            this._handoffs.delete(handoffKey);
+        } else {
+            this._layoutParkedItems(entries);
+        }
+    }
+
+    /**
      * Drops an item; a no-op for an unknown key.
      * @param {number|string} key
      */
@@ -438,6 +533,23 @@ export class ItemDrawLayer extends AbstractDrawLayer {
             this._applyItemVisibility(particle);
         }
         this._applyMask();
+    }
+}
+
+/**
+ * An item parked inside its consumer: where it waits alone, and where beside others.
+ */
+class ParkedItemEntry {
+
+    /**
+     * @param {ItemParticle} particle
+     * @param {Point} center
+     * @param {Point} sidePoint
+     */
+    constructor(particle, center, sidePoint) {
+        this.particle = particle;
+        this.center = center;
+        this.sidePoint = sidePoint;
     }
 }
 
@@ -660,11 +772,34 @@ class ItemParticle extends Particle {
      */
     consumeAlong(direction) {
         const half = TILE_SIZE / 2;
+        this.glideTo({x: this.x + Direction.dx(direction) * half, y: this.y + Direction.dy(direction) * half});
+    }
+
+    /**
+     * Starts a straight glide from the current position to a point.
+     * @param {Point} point
+     * @returns {void}
+     */
+    glideTo(point) {
         this._clearPath();
         this._startX = this.x;
         this._startY = this.y;
-        this._targetX = this.x + Direction.dx(direction) * half;
-        this._targetY = this.y + Direction.dy(direction) * half;
+        this._targetX = point.x;
+        this._targetY = point.y;
+        this._elapsed = 0;
+    }
+
+    /**
+     * Restarts the glide toward the current target from a point, for an item that enters from
+     * somewhere other than its source edge.
+     * @param {Point} point
+     * @returns {void}
+     */
+    glideFrom(point) {
+        this.x = point.x;
+        this.y = point.y;
+        this._startX = point.x;
+        this._startY = point.y;
         this._elapsed = 0;
     }
 

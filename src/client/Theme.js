@@ -1,14 +1,10 @@
 import {Color} from "pixi.js";
 import {getOrAdd} from "@/common/util.js";
 import {contrastRatio} from "@/client/contrast.js";
+import {THEME_DEFAULT, setActiveThemeId} from "@/common/ThemedColor.js";
 
 // Central color palette for all client-side (pixi) rendering. Mods keep their own
 // domain palettes; this holds shared HUD/panel colors and engine render colors.
-
-// A theme names one full set of the colors below. Ids are the dropdown's option indices: only append.
-export const THEME_DEFAULT = 0;
-export const THEME_HIGH_CONTRAST = 1;
-export const THEME_NAMES = ["Default", "High contrast"];
 
 // Light warm panels, dark translucent fill under the round buttons.
 const DEFAULT_PALETTE = {
@@ -106,6 +102,7 @@ export function applyTheme(themeId) {
         throw new Error(`Unknown theme id ${themeId}`);
     }
     currentTheme = themeId;
+    setActiveThemeId(themeId);
     PANEL_FILL = palette.PANEL_FILL;
     PANEL_FILL_ALPHA = palette.PANEL_FILL_ALPHA;
     PANEL_BORDER = palette.PANEL_BORDER;
@@ -193,8 +190,6 @@ export const TARGET_TILE_COLOR = 0x4CFF50;
 export const TARGET_TILE_FILL_ALPHA = 0.22;
 export const TARGET_TILE_BORDER_WIDTH = 3;
 
-// Map-mode color for generic objects: the schematic body outline.
-export const MAP_TILE_COLOR = 0x840000;
 
 export const CLAIM_FILL_ALPHA = 0.2;
 export const CLAIM_BORDER_ALPHA = 0.9;

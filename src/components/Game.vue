@@ -20,7 +20,8 @@ import {PlayerSettingChoice} from "@/client/hud/PlayerSettingChoice.js";
 import {PlayerSettingKeybind} from "@/client/hud/PlayerSettingKeybind.js";
 import {DeviceSettingChoice} from "@/client/hud/DeviceSettingChoice.js";
 import {DeviceSettingSlider} from "@/client/hud/DeviceSettingSlider.js";
-import {applyTheme, onThemeChange, THEME_DEFAULT} from "@/client/Theme.js";
+import {applyTheme, onThemeChange} from "@/client/Theme.js";
+import {THEME_DEFAULT} from "@/common/ThemedColor.js";
 import {vuetifyThemeName} from "@/client/vuetifyTheme.js";
 import {gameStart, startError, GAME_MODE_REMOTE} from "@/client/GameStart.js";
 import {reportError} from "@/client/CrashReporter.js";
@@ -53,47 +54,6 @@ const dialogTransition = computed(() => {
   }
   return "dialog-bottom-transition";
 });
-// The sprite editor is its own chunk, fetched on first open, and runs in its own window.
-let spriteEditorSession = null;
-let spriteEditorModule = null;
-let closeSpriteEditorWindow = null;
-let editorClient = null;
-
-async function openSpriteEditor() {
-  if (editorClient === null || closeSpriteEditorWindow !== null) {
-    return;
-  }
-  if (spriteEditorModule === null) {
-    spriteEditorModule = await import("@/client/spriteEditor/spriteEditor.js");
-  }
-  if (spriteEditorSession === null) {
-    spriteEditorSession = new spriteEditorModule.SpriteEditorSession(editorClient.textureCache, editorClient.spriteOverrideStore);
-  }
-  try {
-    closeSpriteEditorWindow = spriteEditorModule.openSpriteEditorWindow(spriteEditorSession, () => {
-      closeSpriteEditorWindow = null;
-    });
-  } catch (error) {
-    window.alert(error.message);
-  }
-}
-
-function closeSpriteEditor() {
-  if (closeSpriteEditorWindow !== null) {
-    const close = closeSpriteEditorWindow;
-    closeSpriteEditorWindow = null;
-    close();
-  }
-}
-
-function toggleSpriteEditor() {
-  if (closeSpriteEditorWindow !== null) {
-    closeSpriteEditor();
-  } else {
-    openSpriteEditor();
-  }
-}
-
 /**
  * What went wrong, in a form the screen we bounce to can show. Mod code throws whatever it likes, so
  * a bare `.message` is not enough: an object with none leaves the player staring at a blank line.
@@ -184,18 +144,10 @@ onMounted(async () => {
 
   bindSettingsMenu(client);
   client.hud.settingsButtonLayer.onPress(() => settingsOpen.value = true);
-  client.hud.artButtonLayer.onPress(toggleSpriteEditor);
 
-  editorClient = client;
   const unbindKeyboard = bindGameKeyboardShortcuts(client, game, client.hud.toolbarLayer);
 
   teardown = () => {
-    closeSpriteEditor();
-    if (spriteEditorSession !== null) {
-      spriteEditorSession.destroy();
-      spriteEditorSession = null;
-    }
-    editorClient = null;
     unbindKeyboard();
     keyboardPan.uninstall();
     inputHandler.destroy();

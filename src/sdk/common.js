@@ -48,6 +48,7 @@ export {AbstractComponent, FieldDefinition} from "@/sim/AbstractComponent.js";
 export {
     ObjectType,       // the entity blueprint for a placeable: ports, geometry, behavior, rules
     PortDefinition,   // one input/output/internal port on an object (position + facing)
+    SignalPinDefinition, // the tile a signal trace joins an object to a logic network on
     RecipeDefinition, // one recipe: a consumed input set mapping to an output item
     RecipeByproduct,  // a recipe's chance-driven secondary output
     PlacementRule,    // how an object type may be placed (overwrite/advance/placeOn/isSolid)
@@ -58,6 +59,10 @@ export {
 // Component+system bundles a declaration plugs into an ObjectType's `behavior` slot; the engine's
 // PlacedObjectIndex host derives the whole entity lifecycle from them. The base class and the empty
 // StaticBehavior sit in common/ beside ObjectType; the ones below it reach into the engine.
+export {ThemedColor, THEME_DEFAULT, THEME_HIGH_CONTRAST, THEME_NAMES} from "@/common/ThemedColor.js";
+
+// The schematic's palette: every object's art and map color draws from it.
+export * from "@/common/schematicPalette.js";
 export {AbstractBehavior} from "@/common/behaviors/AbstractBehavior.js";
 export {StaticBehavior} from "@/common/behaviors/StaticBehavior.js";
 // A behavior's `syncedFields`: component fields the engine mirrors into the client's object data.
@@ -208,6 +213,9 @@ export {formatExactCount} from "@/common/util.js";
 // Rotates a `{x, y}` offset (a port or size vector) by a placement direction, so a mod
 // can compute where an object's ports/geometry land from its ObjectType.
 export {rotate} from "@/common/util.js";
+
+// Where a port definition lands on an object placed at a tile and facing.
+export {portAt} from "@/common/portGeometry.js";
 
 // Mods declare NoiseChannels (declaration.noiseChannels); `game.noise` on the sim and `client.noise`
 // on the client sample them by channelId, both seeded by GameSettingsKey.SEED so terrain derives

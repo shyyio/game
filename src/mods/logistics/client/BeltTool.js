@@ -11,6 +11,8 @@ import {
     BLOCKED_REASON_OCCUPIED,
     Blueprint,
     BlueprintEntry,
+    ObjectClientEntry,
+    ObjectPreviewEntry,
 } from "@spup/sdk/client";
 import {
     BELT_NORMAL,
@@ -124,6 +126,7 @@ export class BeltTool extends AbstractTool {
     }
 
     onDeactivate() {
+        this._cache.setPreview(null);
         // Leaving the tool drops the level, so opening it from the toolbar always starts on the
         // ground; a tap on a placed belt sets the level before selecting it instead.
         this.setLevel(LANE_LEVEL_SURFACE);
@@ -195,6 +198,7 @@ export class BeltTool extends AbstractTool {
     }
 
     onTileExit(tileX, tileY) {
+        this._cache.setPreview(null);
         this._ghostLayer.clear();
         this._placementFeedbackLayer.clear();
     }
@@ -233,7 +237,10 @@ export class BeltTool extends AbstractTool {
      * @returns {void}
      */
     _showGhost(tileX, tileY, direction) {
+        // The last ghost must not parent this one.
+        this._cache.setPreview(null);
         const placement = this._resolvePlacement(tileX, tileY, direction);
+        this._cache.setPreview(new ObjectPreviewEntry(tileX, tileY, new ObjectClientEntry(getBeltTypeByKind(placement.kind), direction)));
         const occupant = this._cache.getObjectAtOrNull(tileX, tileY, placement.layer);
         const isBlocked = this._getTileBlockedReasonOrNull(tileX, tileY, direction, placement) !== null;
         const isOverwrite = occupant !== null && !isBlocked;

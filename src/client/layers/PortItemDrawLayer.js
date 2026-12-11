@@ -6,6 +6,8 @@ import {PortItemSetEvent, PortItemClearEvent} from "@/common/PortItemEvents.js";
 // Item sprites resting in output ports share the item layer with lane items; their keys are
 // namespaced from the lane item keys so the two can't collide.
 export const PORT_SPRITE_KEY = portRef => `port:${portRef}`;
+// Items handed into a center-routing object park under its id until one of its output ports takes them.
+export const CENTER_HANDOFF_KEY = objectId => `center:${objectId}`;
 
 /**
  * Where a port item rests: the port's tile, and the edge it entered over.
@@ -13,6 +15,8 @@ export const PORT_SPRITE_KEY = portRef => `port:${portRef}`;
  * @property {number} tileX
  * @property {number} tileY
  * @property {Direction} sourceDirection
+ * @property {Point|null} origin - where a new item glides in from; null for its source edge
+ * @property {string|null} handoffKey - where a new item's parked predecessor waits, if anywhere
  */
 
 /**
@@ -59,6 +63,8 @@ export class PortItemDrawLayer extends AbstractDrawLayer {
                 sourceDirection: placement.sourceDirection,
                 type: event.itemTypeId,
                 birthTick: event.birthTick,
+                origin: placement.origin,
+                handoffKey: placement.handoffKey,
             });
         } else if (event.consumed === 1) {
             this._itemLayer.consumeItem(PORT_SPRITE_KEY(event.portRef), placement.sourceDirection);
@@ -68,7 +74,7 @@ export class PortItemDrawLayer extends AbstractDrawLayer {
     }
 
     /**
-     * Drops a removed object's resting output port items.
+     * Drops a removed object's resting output port items and the items parked inside it.
      * @param {CacheEntry} entry
      * @returns {void}
      */
@@ -76,6 +82,7 @@ export class PortItemDrawLayer extends AbstractDrawLayer {
         for (const portRef of Object.values(entry.ports)) {
             this._itemLayer.removeItem(PORT_SPRITE_KEY(portRef));
         }
+        this._itemLayer.removeHandoffs(CENTER_HANDOFF_KEY(entry.id));
     }
 
     /**
@@ -90,10 +97,18 @@ export class PortItemDrawLayer extends AbstractDrawLayer {
         }
         const portDef = entry.data.type.outputPorts.find(port => port.name === entry.portName(portRef));
         const world = rotate(portDef, entry.data.direction);
+        let origin = null;
+        let handoffKey = null;
+        if (entry.data.type.shouldRouteItemsThroughCenter) {
+            origin = entry.center;
+            handoffKey = CENTER_HANDOFF_KEY(entry.id);
+        }
         return {
             tileX: entry.tileX + world.x,
             tileY: entry.tileY + world.y,
             sourceDirection: Direction.invert(world.direction),
+            origin,
+            handoffKey,
         };
     }
 }

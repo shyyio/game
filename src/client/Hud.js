@@ -17,7 +17,7 @@ import {FriendsPanelLayer} from "@/client/hud/FriendsPanelLayer.js";
 import {ChunkActionsLayer} from "@/client/hud/ChunkActionsLayer.js";
 import {MapButtonsLayer} from "@/client/hud/MapButtonsLayer.js";
 import {InspectTooltipLayer} from "@/client/hud/InspectTooltipLayer.js";
-import {drawClaimIcon, drawHomeIcon, drawBrushIcon, drawChartIcon, drawSettingsIcon, drawSmileyIcon} from "@/client/hud/icons.js";
+import {drawClaimIcon, drawHomeIcon, drawChartIcon, drawSettingsIcon, drawSmileyIcon} from "@/client/hud/icons.js";
 import {onUiScaleChange} from "@/client/hud/UiScale.js";
 import {onThemeChange} from "@/client/Theme.js";
 import SafeArea from "@/client/SafeArea.js";
@@ -80,27 +80,6 @@ class ProductionButtonLayer extends CircleButtonLayer {
      */
     _x() {
         return this._slotX(2);
-    }
-}
-
-/**
- * Always-visible top-right art (sprite editor) button, immediately left of the production button.
- */
-class ArtButtonLayer extends CircleButtonLayer {
-
-    /**
-     * @param {Application} app
-     */
-    constructor(app) {
-        super(app, drawBrushIcon);
-    }
-
-    /**
-     * @protected
-     * @returns {number}
-     */
-    _x() {
-        return this._slotX(3);
     }
 }
 
@@ -171,8 +150,8 @@ export class Hud {
         this._buildOverlays();
         this._buildChunkActions();
         this._collectThemedLayers();
-        onThemeChange(() => this._restyle());
-        onUiScaleChange(() => this._rescale());
+        this._stopThemeListener = onThemeChange(() => this._restyle());
+        this._stopUiScaleListener = onUiScaleChange(() => this._rescale());
         this._client.keybindings.notifyChange(() => this._rebuildKeyHints());
     }
 
@@ -246,8 +225,6 @@ export class Hud {
             modRegistry.items,
         );
         this.productionButtonLayer.onPress(() => this.productionPanelLayer.toggle());
-        // Opens the sprite editor (Game.vue owns it); sits left of production.
-        this.artButtonLayer = new ArtButtonLayer(app);
         this.productionPanelLayer.onSubscribe((metricsType, scope, tier, windowTicks) => this._client.sendMessage(
             new MetricsSubscribeMessage(metricsType, scope, tier, windowTicks),
         ));
@@ -266,7 +243,6 @@ export class Hud {
             this.settingsButtonLayer.setTopOffset(offset);
             this.friendsButtonLayer.setTopOffset(offset);
             this.productionButtonLayer.setTopOffset(offset);
-            this.artButtonLayer.setTopOffset(offset);
             this.statusLayer.setTopOffset(offset);
             for (const layer of this._modLayers) {
                 if (layer.setTopOffset !== undefined) {
@@ -342,7 +318,6 @@ export class Hud {
             this.friendsPanelLayer,
             this.productionButtonLayer,
             this.productionPanelLayer,
-            this.artButtonLayer,
             this.noticeLayer,
             this.confirmDialogLayer,
             this.mapButtonsLayer,
@@ -402,6 +377,15 @@ export class Hud {
     }
 
     /**
+     * Stops following theme and UI-scale changes, which outlive this HUD.
+     * @returns {void}
+     */
+    shutdown() {
+        this._stopThemeListener();
+        this._stopUiScaleListener();
+    }
+
+    /**
      * Hands every layer its textures, then stacks them onto the stage in painting order.
      * @returns {void}
      */
@@ -444,7 +428,6 @@ export class Hud {
         app.stage.addChild(this.settingsButtonLayer);
         app.stage.addChild(this.friendsButtonLayer);
         app.stage.addChild(this.productionButtonLayer);
-        app.stage.addChild(this.artButtonLayer);
         // Panels sit above every other HUD layer, and are ranked against each other by the host.
         this.panelHost.add(this.chunkActionsLayer);
         this.panelHost.add(this.inspectPanelLayer);

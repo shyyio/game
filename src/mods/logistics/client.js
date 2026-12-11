@@ -3,13 +3,10 @@ import {BeltCache} from "./client/BeltCache.js";
 import {BeltGhostLayer} from "./client/BeltGhostLayer.js";
 import {BeltTool} from "./client/BeltTool.js";
 import {LOGISTICS_SCHEMA, LogisticsWriter} from "./client/LogisticsState.js";
-import {WireDrawLayer} from "./client/WireDrawLayer.js";
-import {WireTool} from "./client/WireTool.js";
 import {LogicTerminalConfigLayer} from "./client/LogicTerminalConfigLayer.js";
 import {collectBeltTextures} from "./client/beltArt.js";
 import {collectObjectTextures, collectSymbolIcons} from "./client/objectArt.js";
 import {isBeltType, isGateType, isTerminalType} from "./common/objectTypes.js";
-import {LogicWireSetEvent, LogicWireClearEvent} from "./common/events.js";
 import {
     BELT_TUNNEL_UP,
     getBuildLevelByBeltKind,
@@ -17,18 +14,18 @@ import {
     DRAW_LAYER_BELT_BURIED,
     DRAW_LAYER_BELT_ELEVATED_1,
 } from "./common/constants.js";
-import {walkTunnel, isTunnelMouth, getTopBeltAtOrNull} from "./common/geometry.js";
+import {walkTunnel, isTunnelMouth} from "./common/geometry.js";
 import {isPlacementBlockedByGate, gateConnections} from "./common/gateConnections.js";
 import {
     AbstractClientMod,
     Direction,
-    InspectHighlightSprite,
     Rectangle,
     TILE_SIZE,
     LAYER_SURFACE,
     CONVEYS_ITEM,
     CONVEYS_FLUID,
     LaneCreatedEvent,
+    Mouse,
 } from "@spup/sdk/client";
 import {LANE_LEVEL_SURFACE, LANE_LEVEL_BURIED, LANE_LEVEL_ELEVATED_1} from "@spup/sdk";
 
@@ -55,8 +52,6 @@ export class LogisticsClientMod extends AbstractClientMod {
             this._belts.addLayer(level, layer);
             this._beltLayers.push(layer);
         }
-        // Catenary overlay for the logic network, fed in init.
-        this._wireLayer = new WireDrawLayer();
         // Screen-space terminal panel, built in init.
         this._terminalConfigLayer = null;
         // The one belt tool, held so a tap on a belt can open it on that belt's level.
@@ -74,17 +69,13 @@ export class LogisticsClientMod extends AbstractClientMod {
     drawLayers(client) {
         return this._beltLayers.concat([
             this._ghostLayer,
-            this._wireLayer,
         ]);
     }
 
     tools(client) {
         // TODO: Filter to the tools available for the player (playerSettings state).
         this._beltTool = new BeltTool(client, this._ghostLayer);
-        return [
-            this._beltTool,
-            new WireTool(client, this._wireLayer),
-        ];
+        return [this._beltTool];
     }
 
     /**
@@ -96,12 +87,12 @@ export class LogisticsClientMod extends AbstractClientMod {
      * @returns {boolean}
      */
     onObjectTap(tileX, tileY, client) {
-        const belt = getTopBeltAtOrNull(client.objects, tileX, tileY);
+        const belt = this._belts.getBeltAtOrNull(Mouse.aimPoint());
         if (belt === null || this._beltTool === null) {
             return false;
         }
         // Set before selecting: the toolbar renders the tool's status line as it activates.
-        this._beltTool.setLevel(getBuildLevelByBeltKind(belt.data.type.beltKind));
+        this._beltTool.setLevel(getBuildLevelByBeltKind(belt.type));
         client.hud.toolbarLayer.setActiveTool(this._beltTool);
         return true;
     }
@@ -114,7 +105,6 @@ export class LogisticsClientMod extends AbstractClientMod {
     init(client) {
         client.cache.register("logistics", LOGISTICS_SCHEMA, new LogisticsWriter(client.cache, client.session));
         this._terminalConfigLayer = new LogicTerminalConfigLayer(client.app, client.cache, client.modRegistry);
-        this._wireLayer.bindObjects(client.objects);
         client.objects.onSet(entry => {
             if (isBeltType(entry.data.type)) {
                 this._onBeltSet(client, entry);
@@ -125,16 +115,10 @@ export class LogisticsClientMod extends AbstractClientMod {
             if (entry.data.type.conveys !== null) {
                 this._predictNeighborGateModes(client, entry);
             }
-            if (entry.data.type.wireAnchor !== null) {
-                this._wireLayer.touchEndpoint(entry.id);
-            }
         });
         client.objects.onRemove(entry => {
             if (isBeltType(entry.data.type)) {
                 this._onBeltRemoved(client, entry);
-            }
-            if (entry.data.type.wireAnchor !== null) {
-                this._wireLayer.removeEndpoint(entry.id);
             }
             if (isTerminalType(entry.data.type) && client.cache.get("logistics.configTarget") === entry.id) {
                 client.cache.writer("logistics").closeTerminalConfig();
@@ -233,14 +217,6 @@ export class LogisticsClientMod extends AbstractClientMod {
             for (const [index, id] of event.cellObjectRefs.entries()) {
                 this._belts.setParentEdge(id, event.cellParentEdges[index]);
             }
-            return;
-        }
-        if (event instanceof LogicWireSetEvent) {
-            this._wireLayer.setEdge(event.aObjectRef, event.bObjectRef);
-            return;
-        }
-        if (event instanceof LogicWireClearEvent) {
-            this._wireLayer.removeEdge(event.aObjectRef, event.bObjectRef);
         }
     }
 
@@ -284,7 +260,7 @@ export class LogisticsClientMod extends AbstractClientMod {
     }
 
     /**
-     * Tool-less hover: highlight the belt under the pointer, and for a tunnel mouth the mouth it
+     * Tool-less hover: draws the belt under the pointer bold, and for a tunnel mouth the mouth it
      * pairs with.
      * @param {number|null} tileX
      * @param {number|null} tileY
@@ -292,44 +268,39 @@ export class LogisticsClientMod extends AbstractClientMod {
      * @returns {InspectHighlightSprite[]}
      */
     onInspect(tileX, tileY, client) {
-        if (tileX === null) {
-            return [];
+        let belt = null;
+        if (tileX !== null) {
+            belt = this._belts.getBeltAtOrNull(Mouse.aimPoint());
         }
-        const entries = client.objects.getAtTile(tileX, tileY);
-        const mouth = entries.find(entry => isBeltType(entry.data.type) && isTunnelMouth(entry.data.type.beltKind));
-        let tunnel;
-        if (mouth === undefined) {
-            tunnel = null;
-        } else {
-            tunnel = walkTunnel(client.objects, mouth);
-        }
-        const belt = getTopBeltAtOrNull(client.objects, tileX, tileY);
         if (belt === null) {
+            this._belts.showBold([]);
             return [];
         }
-        const highlights = [this._createBeltHighlight(belt, false)];
-        // The mouth it tunnels to takes the alternate highlight.
-        if (tunnel !== null && tunnel.pair !== null) {
-            highlights.push(this._createBeltHighlight(tunnel.pair, true));
-        }
-        return highlights;
+        this._belts.showBold([belt, ...this._collectTunnelPairBelts(client, belt)]);
+        return [];
     }
 
     /**
-     * A belt's hover highlight.
+     * The mouth a tunnel mouth pairs with, when both are cached.
      * @private
-     * @param {CacheEntry} belt
-     * @param {boolean} alt
-     * @returns {InspectHighlightSprite}
+     * @param {Client} client
+     * @param {BeltEntry} belt
+     * @returns {BeltEntry[]}
      */
-    _createBeltHighlight(belt, alt) {
-        return new InspectHighlightSprite({
-            tileX: belt.tileX,
-            tileY: belt.tileY,
-            direction: belt.data.direction,
-            type: belt.data.type,
-            alt,
-        });
+    _collectTunnelPairBelts(client, belt) {
+        const entry = client.objects.get(belt.id);
+        if (!isTunnelMouth(entry.data.type.beltKind)) {
+            return [];
+        }
+        const pair = walkTunnel(client.objects, entry).pair;
+        if (pair === null) {
+            return [];
+        }
+        const pairBelt = this._belts.getBeltByIdOrNull(pair.id);
+        if (pairBelt === null) {
+            return [];
+        }
+        return [pairBelt];
     }
 }
 

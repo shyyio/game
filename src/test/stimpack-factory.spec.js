@@ -26,6 +26,17 @@ import {
 } from "@/mods/base-game/common/objectTypes.js";
 import {ITEM_TYPE_STIMPACK} from "@/mods/base-game/common/constants.js";
 import {TradingTerminalType} from "@/mods/market/common/objectTypes.js";
+import {
+    SplitterType,
+    GateType,
+    LogicTerminalType,
+    BeltRampUp1Type,
+    BeltRampDown1Type,
+    BeltTunnelDownType,
+    BeltTunnelUpType,
+} from "@/mods/logistics/common/objectTypes.js";
+import {TankType} from "@/mods/fluids/common/objectTypes.js";
+import {LogicNetworkIndex} from "@/mods/logistics/sim/LogicNetworkIndex.js";
 import {CHUNK_SIZE} from "@/common/constants.js";
 
 async function buildFactory() {
@@ -48,13 +59,21 @@ const COUNT_PER_FACTORY = [
     [SpawningPoolType, 1],
     [BlenderType, 1],
     [GreenhouseType, 2],
-    [ExtractorType, 7],
+    [ExtractorType, 8],
     [TradingTerminalType, 2],
     [WaterResourceType, 3],
     [GraveyardResourceType, 1],
     [OxideDepositResourceType, 1],
-    [CoalDepositResourceType, 1],
+    [CoalDepositResourceType, 2],
     [QuartzDepositResourceType, 1],
+    [SplitterType, 1],
+    [TankType, 1],
+    [GateType, 2],
+    [LogicTerminalType, 1],
+    [BeltRampUp1Type, 1],
+    [BeltRampDown1Type, 1],
+    [BeltTunnelDownType, 1],
+    [BeltTunnelUpType, 1],
 ];
 
 /**
@@ -73,6 +92,20 @@ function assertPlacedCounts(engine, factories) {
 test("the Stimpack factory places every object with no tile collisions", async () => {
     const {game} = await buildFactory();
     assertPlacedCounts(game.simEngine, 1);
+});
+
+test("the Stimpack factory's logic terminal shares one network with both gates and the tank", async () => {
+    const {game} = await buildFactory();
+    const engine = game.simEngine;
+    const [terminalEid] = engine.placed.getEidsByTypeId(LogicTerminalType.objectTypeId);
+    const network = engine.resolve(LogicNetworkIndex).getNetworkByObjectRefOrNull(engine.placed.getObjectRefByEid(terminalEid));
+    const deviceEids = [
+        terminalEid,
+        engine.placed.getEidsByTypeId(GateType.objectTypeId),
+        engine.placed.getEidsByTypeId(TankType.objectTypeId),
+    ].flat();
+    const expected = deviceEids.map(eid => engine.placed.getObjectRefByEid(eid)).sort((a, b) => a - b);
+    assert.deepEqual(network.deviceIds, expected);
 });
 
 test("the Stimpack factory actually produces a Stimpack when ticked", async () => {

@@ -8,10 +8,19 @@ import {
     PAPER,
     WHITE,
     WIRE,
+    ELEVATED_WIRE,
+    VIA,
     WIRE_LINE_WIDTH,
+    getBoldTextureName,
     getLaneOffsetBySide,
+    ThemedColor,
 } from "@spup/sdk/client";
-import {BELT_KIND_ENTRIES, getBeltShapes, getBeltShapeName, getBeltTextureName} from "../common/constants.js";
+import {
+    BELT_KIND_ENTRIES,
+    getBeltShapes,
+    getBeltShape,
+    getBeltTextureName,
+} from "../common/constants.js";
 import {getBeltTypeByKind} from "../common/objectTypes.js";
 
 // How far along a cell's line its chevron sits: the center of a straight run, along the exit leg
@@ -26,12 +35,20 @@ const VIA_RADIUS = 7;
 const VIA_DRILL_RADIUS = 2.5;
 const VIA_LINE_WIDTH = 2.5;
 // The paper band an elevated belt draws under itself, cutting the ground belt it passes over.
-const ELEVATED_HALO_WIDTH = 14;
-const ELEVATED_WIRE = "#B86A00";
-const BURIED_VIA = "#3A5A80";
+export const ELEVATED_HALO_WIDTH = 14;
 // The via's slate faded into the paper, as if seen through the ground; its chevron less so.
-const BURIED_WIRE = "#BEC7CE";
-const BURIED_CHEVRON = "#8FA0B2";
+const BURIED_WIRE = new ThemedColor([0xC4C9CC, 0x8C969E]);
+export const BURIED_CHEVRON = new ThemedColor([0x76899F, 0x5A6A7C]);
+// How much wider a hovered belt or splitter strokes its lines.
+export const BOLD_WEIGHT = 2;
+export const PLAIN_WEIGHT = 1;
+
+/**
+ * @typedef {Object} BeltLine
+ * @property {Point} start - the edge items enter at, in tile pixels
+ * @property {Point} center
+ * @property {Point} end - the edge items leave by
+ */
 
 /**
  * How one belt level draws: its wire, chevron and via colors.
@@ -39,9 +56,9 @@ const BURIED_CHEVRON = "#8FA0B2";
 class BeltLevelStyleEntry {
 
     /**
-     * @param {string} wireColor
-     * @param {string} chevronColor
-     * @param {string} viaColor
+     * @param {ThemedColor} wireColor
+     * @param {ThemedColor} chevronColor
+     * @param {ThemedColor} viaColor
      */
     constructor(wireColor, chevronColor, viaColor) {
         this.wireColor = wireColor;
@@ -52,37 +69,61 @@ class BeltLevelStyleEntry {
 
 // Indexed by level, from the buried one up.
 const BELT_LEVEL_STYLES = [
-    new BeltLevelStyleEntry(BURIED_WIRE, BURIED_CHEVRON, BURIED_VIA),
+    new BeltLevelStyleEntry(BURIED_WIRE, BURIED_CHEVRON, VIA),
     new BeltLevelStyleEntry(WIRE, WIRE, WIRE),
     new BeltLevelStyleEntry(ELEVATED_WIRE, ELEVATED_WIRE, ELEVATED_WIRE),
 ];
 
 /**
- * Every belt shape, plain and with its chevron, and each belt type's still facing up.
+ * Every belt shape, plain and with its chevron, each also bold, and each belt type's still facing up.
  * @returns {DrawnTextureEntry[]}
  */
 export function collectBeltTextures() {
     const entries = [];
     for (const shape of getBeltShapes()) {
         for (const hasChevron of [false, true]) {
+            const name = getBeltTextureName(shape.incoming, shape.direction, shape.kind, hasChevron);
             entries.push(new DrawnTextureEntry(
-                getBeltTextureName(shape.incoming, shape.direction, shape.kind, hasChevron),
+                name,
                 TILE_SIZE,
                 TILE_SIZE,
-                context => drawBelt(context, shape, hasChevron),
+                context => drawBelt(context, shape, hasChevron, PLAIN_WEIGHT),
+            ));
+            entries.push(new DrawnTextureEntry(
+                getBoldTextureName(name),
+                TILE_SIZE,
+                TILE_SIZE,
+                context => drawBelt(context, shape, hasChevron, BOLD_WEIGHT),
             ));
         }
     }
     for (const kindEntry of BELT_KIND_ENTRIES) {
-        const name = getBeltShapeName(Direction.UP, Direction.UP, kindEntry.kind);
         entries.push(new DrawnTextureEntry(
             getBeltTypeByKind(kindEntry.kind).textureName,
             TILE_SIZE,
             TILE_SIZE,
-            context => drawBelt(context, getBeltShapes().find(shape => shape.name === name), true),
+            context => drawBelt(context, getBeltShape(Direction.UP, Direction.UP, kindEntry.kind), true, PLAIN_WEIGHT),
         ));
     }
     return entries;
+}
+
+/**
+ * The line a belt shape strokes: in at its entry edge on its in-level's lane, to the center between
+ * the two levels, out at its exit edge on its out-level's lane.
+ * @param {BeltShapeEntry} shape
+ * @returns {BeltLine}
+ */
+export function getBeltLine(shape) {
+    const meanLevel = (shape.inLevel + shape.outLevel) / 2;
+    return {
+        start: getLaneEdgePoint(Direction.invert(shape.incoming), shape.inLevel),
+        center: {
+            x: TILE_SIZE / 2 + LANE_LIFT.x * meanLevel,
+            y: TILE_SIZE / 2 + LANE_LIFT.y * meanLevel,
+        },
+        end: getLaneEdgePoint(shape.direction, shape.outLevel),
+    };
 }
 
 /**
@@ -114,32 +155,27 @@ function getLaneEdgePoint(side, level) {
  * @param {CanvasRenderingContext2D} context
  * @param {BeltShapeEntry} shape
  * @param {boolean} hasChevron
+ * @param {number} weight - the multiple of the plain line widths to stroke at
  */
-function drawBelt(context, shape, hasChevron) {
+function drawBelt(context, shape, hasChevron, weight) {
     const inLevel = shape.inLevel;
     const outLevel = shape.outLevel;
-    const start = getLaneEdgePoint(Direction.invert(shape.incoming), inLevel);
-    const end = getLaneEdgePoint(shape.direction, outLevel);
-    const meanLevel = (inLevel + outLevel) / 2;
-    const center = {
-        x: TILE_SIZE / 2 + LANE_LIFT.x * meanLevel,
-        y: TILE_SIZE / 2 + LANE_LIFT.y * meanLevel,
-    };
-    const path = sampleBeltPath(start, center, end);
+    const line = getBeltLine(shape);
+    const path = sampleBeltPath(line.start, line.center, line.end);
     const middle = Math.floor(path.length / 2);
     const halves = [path.slice(0, middle + 1), path.slice(middle)];
     const halfLevels = [inLevel, outLevel];
 
     for (const [index, half] of halves.entries()) {
         if (halfLevels[index] === LANE_LEVEL_ELEVATED_1) {
-            context.strokeStyle = PAPER;
-            context.lineWidth = ELEVATED_HALO_WIDTH;
+            context.strokeStyle = PAPER.css;
+            context.lineWidth = ELEVATED_HALO_WIDTH + (weight - 1) * WIRE_LINE_WIDTH;
             strokePath(context, half);
         }
     }
     for (const [index, half] of halves.entries()) {
-        context.strokeStyle = getBeltLevelStyleByLevel(halfLevels[index]).wireColor;
-        context.lineWidth = WIRE_LINE_WIDTH;
+        context.strokeStyle = getBeltLevelStyleByLevel(halfLevels[index]).wireColor.css;
+        context.lineWidth = WIRE_LINE_WIDTH * weight;
         strokePath(context, half);
     }
     if (hasChevron) {
@@ -147,11 +183,11 @@ function drawBelt(context, shape, hasChevron) {
         if (shape.incoming === shape.direction && inLevel === outLevel) {
             t = CHEVRON_AT_STRAIGHT;
         }
-        drawChevron(context, path, t, getBeltLevelStyleByLevel(outLevel).chevronColor);
+        drawChevron(context, path, t, getBeltLevelStyleByLevel(outLevel).chevronColor, weight);
     }
     if (inLevel !== outLevel) {
         // One end is on the surface, so the sum is the level off the ground, which colors the via.
-        drawVia(context, path[middle], getBeltLevelStyleByLevel(inLevel + outLevel).viaColor);
+        drawVia(context, path[middle], getBeltLevelStyleByLevel(inLevel + outLevel).viaColor, weight);
     }
 }
 
@@ -159,17 +195,18 @@ function drawBelt(context, shape, hasChevron) {
  * A level change's mark: a ring and drill hole.
  * @param {CanvasRenderingContext2D} context
  * @param {Point} point
- * @param {string} color
+ * @param {ThemedColor} color
+ * @param {number} weight
  */
-function drawVia(context, point, color) {
-    context.fillStyle = WHITE;
-    context.strokeStyle = color;
-    context.lineWidth = VIA_LINE_WIDTH;
+function drawVia(context, point, color, weight) {
+    context.fillStyle = WHITE.css;
+    context.strokeStyle = color.css;
+    context.lineWidth = VIA_LINE_WIDTH * weight;
     context.beginPath();
     context.arc(point.x, point.y, VIA_RADIUS, 0, 2 * Math.PI);
     context.fill();
     context.stroke();
-    context.fillStyle = color;
+    context.fillStyle = color.css;
     context.beginPath();
     context.arc(point.x, point.y, VIA_DRILL_RADIUS, 0, 2 * Math.PI);
     context.fill();
@@ -210,9 +247,10 @@ function strokePath(context, path) {
  * @param {CanvasRenderingContext2D} context
  * @param {Point[]} path
  * @param {number} t 0..1 along the path
- * @param {string} color
+ * @param {ThemedColor} color
+ * @param {number} weight
  */
-function drawChevron(context, path, t, color) {
+function drawChevron(context, path, t, color, weight) {
     const at = t * (path.length - 1);
     const index = Math.min(Math.floor(at), path.length - 2);
     const fraction = at - index;
@@ -221,8 +259,8 @@ function drawChevron(context, path, t, color) {
     context.save();
     context.translate(a.x + (b.x - a.x) * fraction, a.y + (b.y - a.y) * fraction);
     context.rotate(Math.atan2(b.y - a.y, b.x - a.x));
-    context.strokeStyle = color;
-    context.lineWidth = CHEVRON_LINE_WIDTH;
+    context.strokeStyle = color.css;
+    context.lineWidth = CHEVRON_LINE_WIDTH * weight;
     context.beginPath();
     context.moveTo(-CHEVRON_REACH, -CHEVRON_HALF_WIDTH);
     context.lineTo(CHEVRON_REACH, 0);

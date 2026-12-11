@@ -1,9 +1,9 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {ObjectType, PlacementRule} from "@/common/ObjectType.js";
+import {ObjectType, PlacementRule, SignalPinDefinition} from "@/common/ObjectType.js";
 import {Direction} from "@/common/constants.js";
 import {ObjectsView} from "@/client/state/ObjectsState.js";
-import {BeltType, BeltUndergroundType, BeltRampUp1Type, GateType} from "@/mods/logistics/common/objectTypes.js";
+import {BeltType, BeltUndergroundType, BeltRampUp1Type, GateType, SplitterType} from "@/mods/logistics/common/objectTypes.js";
 import {PipeType} from "@/mods/fluids/common/objectTypes.js";
 
 test("a placement rule is copyable unless it opts out", () => {
@@ -22,9 +22,45 @@ test("a type's texture is named for the type, wherever it stands", () => {
     assert.equal(type.getTextureNameAt(new ObjectsView(null), 5, 5, Direction.UP, null), "object/Kiln");
 });
 
-test("a type fills its whole footprint on the map", () => {
+test("a type draws as a box, not a line", () => {
     const type = new ObjectType({name: "Kiln", geometry: "1x1"});
-    assert.equal(type.getMapSidesAt(new ObjectsView(null), 5, 5, Direction.UP, null), null);
+    assert.equal(type.getLineSidesAt(new ObjectsView(null), 5, 5, Direction.UP, null), null);
+});
+
+test("a box type has no line paths", () => {
+    const type = new ObjectType({name: "Kiln", geometry: "1x1"});
+    assert.equal(type.getLinePathsAt(new ObjectsView(null), 5, 5, Direction.UP, null), null);
+});
+
+test("a splitter's line paths pinch both lanes through the node between them", () => {
+    assert.deepEqual(SplitterType.getLinePathsAt(new ObjectsView(null), 5, 5, Direction.UP, null), [
+        [{x: 0, y: 0.5}, {x: 0.5, y: 0}],
+        [{x: 1, y: 0.5}, {x: 0.5, y: 0}],
+        [{x: 0.5, y: 0}, {x: 0, y: -0.5}],
+        [{x: 0.5, y: 0}, {x: 1, y: -0.5}],
+    ]);
+});
+
+test("a turned splitter's line paths turn with it", () => {
+    assert.deepEqual(SplitterType.getLinePathsAt(new ObjectsView(null), 5, 5, Direction.RIGHT, null), [
+        [{x: -0.5, y: 0}, {x: 0, y: 0.5}],
+        [{x: -0.5, y: 1}, {x: 0, y: 0.5}],
+        [{x: 0, y: 0.5}, {x: 0.5, y: 0}],
+        [{x: 0, y: 0.5}, {x: 0.5, y: 1}],
+    ]);
+});
+
+test("a type's items pass straight through its ports", () => {
+    assert.equal(new ObjectType({name: "Kiln", geometry: "1x1"}).shouldRouteItemsThroughCenter, false);
+});
+
+test("a splitter routes its items through its center", () => {
+    assert.equal(SplitterType.shouldRouteItemsThroughCenter, true);
+});
+
+test("a type's body shows no fill", () => {
+    const type = new ObjectType({name: "Kiln", geometry: "1x1"});
+    assert.equal(type.getBodyFillOrNull({}), null);
 });
 
 test("a belt ghost names its UP-facing shape, marked with a chevron", () => {
@@ -43,4 +79,14 @@ test("a gate draws its kind and whether it is open; its ghost is an open item ga
 
 test("a pipe placed over a pipe overwrites it", () => {
     assert.equal(PipeType.placement.shouldReplaceSameKind, true);
+});
+
+test("a signal pin turns with its object", () => {
+    const type = new ObjectType({name: "Kiln", geometry: "1x1", signalPin: new SignalPinDefinition(-1, 0)});
+
+    assert.deepEqual(type.getSignalPinAt(5, 5, Direction.RIGHT), {x: 5, y: 4});
+});
+
+test("a type without a signal pin has none", () => {
+    assert.equal(new ObjectType({name: "Kiln", geometry: "1x1"}).getSignalPinAt(5, 5, Direction.UP), null);
 });

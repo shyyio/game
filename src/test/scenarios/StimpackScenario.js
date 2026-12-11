@@ -3,7 +3,7 @@ import {positiveIntParam} from "@/test/scenarios/scenarioParam.js";
 import {buildStimpackFactory} from "@/test/stimpackLine.js";
 import {CHUNK_SIZE} from "@/common/constants.js";
 
-const ORIGIN_X = 2;
+const ORIGIN_X = 1;
 const ORIGIN_Y = 2;
 // One factory per quarter chunk: a factory fits in a 32-tile box, and a quadrant never crosses a
 // chunk border, which no object may straddle.

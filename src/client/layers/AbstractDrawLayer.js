@@ -73,7 +73,16 @@ export class AbstractDrawLayer extends Container {
         if (this.onCacheUpdate !== AbstractDrawLayer.prototype.onCacheUpdate) {
             cache.onUpdate(entry => this.onCacheUpdate(entry));
         }
+        if (this.onCachePreviewChange !== AbstractDrawLayer.prototype.onCachePreviewChange) {
+            cache.onPreviewChange(preview => this.onCachePreviewChange(preview));
+        }
     }
+
+    /**
+     * Optional hook: the theme changed; a layer drawing its own colors draws them again.
+     * @returns {void}
+     */
+    restyle() {}
 
     /**
      * Optional hook: a cache entry was set; registered only when overridden.
@@ -110,6 +119,14 @@ export class AbstractDrawLayer extends Container {
      * @returns {void}
      */
     onCacheUpdate(entry) {}
+
+    /**
+     * Optional hook: a tool's preview object was set or replaced, called with each; registered only
+     * when overridden.
+     * @param {ObjectPreviewEntry} preview
+     * @returns {void}
+     */
+    onCachePreviewChange(preview) {}
 
     /**
      * Handles an event whose class matches {@link eventClasses}; never called otherwise, so only

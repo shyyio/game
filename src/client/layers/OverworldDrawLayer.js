@@ -3,7 +3,7 @@ import {AbstractDrawLayer} from "@/client/layers/AbstractDrawLayer.js";
 import {CHUNK_PX, TILE_SIZE, ViewMode} from "@/client/constants.js";
 import {CHUNK_SIZE, REGION_SIZE} from "@/common/constants.js";
 import {chunkOrigin, chunkPosition} from "@/common/util.js";
-import {MAP_TILE_COLOR} from "@/client/Theme.js";
+import {BODY_STROKE} from "@/common/schematicPalette.js";
 
 const REGION_HALF_PX = (REGION_SIZE / 2) * CHUNK_PX;
 
@@ -24,6 +24,11 @@ export class OverworldDrawLayer extends AbstractDrawLayer {
         this.modRegistry = modRegistry;
         // Chunk ordinal -> its runs Graphics.
         this._graphics = new Map();
+        /**
+         * The runs each drawn chunk shows, kept to draw them again in a new theme.
+         * @type {Map<number, OverworldChunkState>}
+         */
+        this._entries = new Map();
         this._background = null;
         this._lastCullKey = null;
         this.visible = false;
@@ -38,6 +43,12 @@ export class OverworldDrawLayer extends AbstractDrawLayer {
 
     get layerIndex() {
         return 40;
+    }
+
+    restyle() {
+        for (const entry of this._entries.values()) {
+            this._drawChunk(entry);
+        }
     }
 
     /**
@@ -97,6 +108,7 @@ export class OverworldDrawLayer extends AbstractDrawLayer {
         this.removeChild(graphics);
         graphics.destroy();
         this._graphics.delete(chunkKey);
+        this._entries.delete(chunkKey);
     }
 
     /**
@@ -106,6 +118,7 @@ export class OverworldDrawLayer extends AbstractDrawLayer {
      * @returns {void}
      */
     _drawChunk(entry) {
+        this._entries.set(entry.chunkKey, entry);
         let graphics = this._graphics.get(entry.chunkKey);
         if (graphics === undefined) {
             graphics = new Graphics();
@@ -121,11 +134,9 @@ export class OverworldDrawLayer extends AbstractDrawLayer {
         const runsByColor = new Map();
         for (let run = 0; run < entry.runStarts.length; run += 1) {
             const type = this.modRegistry.getObjectTypeByTypeId(entry.runTypeIds[run]);
-            let color;
+            let color = BODY_STROKE;
             if (type.mapColor !== null) {
                 color = type.mapColor;
-            } else {
-                color = MAP_TILE_COLOR;
             }
             let runs = runsByColor.get(color);
             if (runs === undefined) {
@@ -141,7 +152,7 @@ export class OverworldDrawLayer extends AbstractDrawLayer {
                 const tileY = Math.floor(start / CHUNK_SIZE);
                 graphics.rect(tileX * TILE_SIZE, tileY * TILE_SIZE, entry.runLengths[run] * TILE_SIZE, TILE_SIZE);
             }
-            graphics.fill(color);
+            graphics.fill(color.color);
         }
     }
 

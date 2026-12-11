@@ -1,6 +1,7 @@
 import {Container, Graphics, Text} from "pixi.js";
 import {GAME_FONT} from "@/client/constants.js";
-import {activeTheme, PROGRESS_TEXT_STROKE, THEME_HIGH_CONTRAST} from "@/client/Theme.js";
+import {activeTheme, PROGRESS_TEXT_STROKE} from "@/client/Theme.js";
+import {THEME_HIGH_CONTRAST} from "@/common/ThemedColor.js";
 import {formatCount, formatExactCount} from "@/common/util.js";
 import SafeArea from "@/client/SafeArea.js";
 import {HudLayer} from "@/client/hud/HudLayer.js";

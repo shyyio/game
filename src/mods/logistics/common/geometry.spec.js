@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {Direction, LAYER_SURFACE, ObjectType, PortDefinition, ObjectsView} from "@spup/sdk/client";
+import {Direction, LAYER_SURFACE, ObjectType, PortDefinition, ObjectsView, ObjectPreviewEntry, ObjectClientEntry} from "@spup/sdk/client";
 import {inferBeltParent, inferElevatedBeltParent} from "./geometry.js";
 import {
     BeltType,
@@ -143,4 +143,22 @@ test("an elevated belt ghost bends from the elevated cell parenting it", () => {
     belt(cache, 1, 4, 5, BeltElevated1Type, Direction.RIGHT);
 
     assert.equal(BeltElevated1Type.getTextureNameAt(cache, 5, 5, Direction.UP, null), "belt-right-up-elevated-elevated-chevron");
+});
+
+test("inferBeltParent ranks a previewed belt behind above a placed side belt", () => {
+    const cache = new ObjectsView(null);
+    surface(cache, 7, 4, 5, {type: BeltType, direction: Direction.RIGHT});
+    cache.setPreview(new ObjectPreviewEntry(5, 6, new ObjectClientEntry(BeltType, Direction.UP)));
+
+    const parent = inferBeltParent(cache, 5, 5, Direction.UP);
+    assert.deepEqual([parent.parentX, parent.parentY], [5, 6]);
+});
+
+test("inferBeltParent ranks a previewed side belt above a placed one behind", () => {
+    const cache = new ObjectsView(null);
+    surface(cache, 7, 5, 6, {type: BeltType, direction: Direction.UP});
+    cache.setPreview(new ObjectPreviewEntry(4, 5, new ObjectClientEntry(BeltType, Direction.RIGHT)));
+
+    const parent = inferBeltParent(cache, 5, 5, Direction.UP);
+    assert.deepEqual([parent.parentX, parent.parentY], [4, 5]);
 });

@@ -103,6 +103,13 @@ export class InputDispatcher {
             this._enterTile(tileX, tileY);
         });
 
+        Mouse.onHoverMove((tileX, tileY) => {
+            if (this._isMapMode || this.activeTool != null) {
+                return;
+            }
+            this._notifyInspect(tileX, tileY);
+        });
+
         Mouse.onTileExit((tileX, tileY) => {
             // Map-mode hover persists across exits; the next enter retargets it.
             if (this._isMapMode) {

@@ -12,18 +12,12 @@ import {
     RoadType,
     HousingType,
     GateType,
-    PoleType,
+    TraceType,
     LogicTerminalType,
 } from "./common/objectTypes.js";
-import {
-    LogicWireSetEvent,
-    LogicWireClearEvent,
-    LogicSnapshotEvent,
-} from "./common/events.js";
+import {LogicSnapshotEvent} from "./common/events.js";
 import {
     SetGateOpenMessage,
-    WireLinkMessage,
-    WireUnlinkMessage,
     LogicSnapshotRequestMessage,
     ConfigureLogicRulesMessage,
 } from "./common/messages.js";
@@ -52,7 +46,7 @@ export class LogisticsDeclaration extends AbstractModDeclaration {
             BeltTunnelUpType,
             BeltUndergroundType,
             GateType,
-            PoleType,
+            TraceType,
             LogicTerminalType,
             BeltRampUp1Type,
             BeltElevated1Type,
@@ -63,10 +57,6 @@ export class LogisticsDeclaration extends AbstractModDeclaration {
     get wireClasses() {
         return [
             SetGateOpenMessage,
-            LogicWireSetEvent,
-            LogicWireClearEvent,
-            WireLinkMessage,
-            WireUnlinkMessage,
             LogicSnapshotEvent,
             LogicSnapshotRequestMessage,
             ConfigureLogicRulesMessage,

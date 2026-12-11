@@ -164,14 +164,12 @@ test("a splitter draining its rendered input port emits a consumed clear", async
     engine.portItems.addOutputPort(s.inputPortA, 5, 4);
     // Jam the splitter so the fed item rests in the input port for a tick.
     engine.ports.setItem(s.internalPortA, ITEM);
-    engine.ports.setItem(s.outputPortA, ITEM);
-    engine.ports.setItem(s.outputPortB, ITEM);
     engine.ports.setItem(s.inputPortA, ITEM);
     engine.tick();
     collector.drain();
 
     // Unjam: the internal hop frees, the resting input port item transfers into it.
-    engine.ports.setItem(s.outputPortA, EMPTY);
+    engine.ports.setItem(s.internalPortA, EMPTY);
     engine.tick();
     const events = collector.drain();
     assert.equal(events.length, 1);

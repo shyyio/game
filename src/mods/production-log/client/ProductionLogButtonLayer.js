@@ -1,6 +1,6 @@
 import {CircleButtonLayer, PANEL_TEXT, ICON_STROKE} from "@spup/sdk/client";
 
-const BUTTON_SLOT = 4;
+const BUTTON_SLOT = 3;
 
 /**
  * The production log icon: a checklist, three ticked rows.

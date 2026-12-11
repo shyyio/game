@@ -2,7 +2,7 @@ import {TILE_SIZE} from "@/client/constants.js";
 import {DrawnTextureEntry} from "@/client/schematic/DrawnTextureEntry.js";
 import {collectSymbolTextures} from "@/client/schematic/objectSymbols.js";
 import {collectItemGlyphTextures} from "@/client/schematic/itemGlyphs.js";
-import {WORKER} from "@/client/schematic/schematicStyle.js";
+import {WORKER} from "@/common/schematicPalette.js";
 
 const WORKER_ANIMATION = "worker-walk";
 const WORKER_FRAME_COUNT = 8;
@@ -67,8 +67,8 @@ function drawWorker(context, phase) {
     const shoulderY = 24;
     const hipY = 38;
     const limb = 14;
-    context.strokeStyle = WORKER;
-    context.fillStyle = WORKER;
+    context.strokeStyle = WORKER.css;
+    context.fillStyle = WORKER.css;
     context.lineWidth = WORKER_LINE_WIDTH;
     context.beginPath();
     context.arc(centerX, headY, WORKER_HEAD_RADIUS, 0, 2 * Math.PI);

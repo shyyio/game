@@ -24,6 +24,7 @@ mods-cache
 
 /cypress/videos/
 /cypress/screenshots/
+/.shot/
 
 # Editor directories and files
 .vscode/*

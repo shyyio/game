@@ -3,6 +3,9 @@ import {Direction} from "@/common/constants.js";
 import {LANE_LEVEL_SURFACE} from "@/sim/LaneIndex.js";
 import {buildLanePath, getLaneOffsetBySide, LaneLiftEntry} from "@/client/layers/LanePath.js";
 import {PortItemSetEvent, PortItemClearEvent} from "@/common/PortItemEvents.js";
+import {CENTER_HANDOFF_KEY} from "@/client/layers/PortItemDrawLayer.js";
+import {TILE_SIZE} from "@/client/constants.js";
+import {ITEM_OUTER_RADIUS} from "@/client/schematic/itemGlyphs.js";
 import {
     LaneCreatedEvent,
     LaneItemUpsertEvent,
@@ -332,12 +335,59 @@ export class LaneItemDrawLayer extends AbstractDrawLayer {
         const key = LANE_PORT_SPRITE_KEY(event.portRef);
         const tail = this.cache.get(lane.cellObjectRefs[lane.cellObjectRefs.length - 1]);
         if (event.consumed === 1 && tail !== null) {
-            const sourceDirection = Direction.invert(tail.data.direction);
-            this._itemLayer.consumeItem(key, sourceDirection);
-            this._elevatedItemLayer.consumeItem(key, sourceDirection);
+            const consumer = this._getCenterRoutedConsumerOrNull(tail);
+            if (consumer === null) {
+                const sourceDirection = Direction.invert(tail.data.direction);
+                this._itemLayer.consumeItem(key, sourceDirection);
+                this._elevatedItemLayer.consumeItem(key, sourceDirection);
+            } else {
+                const sidePoint = this._getSidePoint(consumer, tail);
+                this._itemLayer.handOverItem(key, consumer.center, sidePoint, CENTER_HANDOFF_KEY(consumer.id));
+                this._elevatedItemLayer.handOverItem(key, consumer.center, sidePoint, CENTER_HANDOFF_KEY(consumer.id));
+            }
             return;
         }
         this._removeItem(key);
+    }
+
+    /**
+     * The object whose input port takes a lane tail's items, when that object routes them through
+     * its center.
+     * @private
+     * @param {CacheEntry} tail
+     * @returns {CacheEntry|null}
+     */
+    _getCenterRoutedConsumerOrNull(tail) {
+        for (const connection of this.cache.connectedPorts(tail)) {
+            if (connection.isOutput && connection.neighbor.data.type.shouldRouteItemsThroughCenter) {
+                return connection.neighbor;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Where an item handed into a center-routed consumer waits beside another: off its center, on
+     * the tail's side across the flow, so items from two sides never stack.
+     * @private
+     * @param {CacheEntry} consumer
+     * @param {CacheEntry} tail
+     * @returns {Point}
+     */
+    _getSidePoint(consumer, tail) {
+        const center = consumer.center;
+        const flowX = Direction.dx(consumer.data.direction);
+        const flowY = Direction.dy(consumer.data.direction);
+        const towardTailX = tail.tileX * TILE_SIZE + TILE_SIZE / 2 - center.x;
+        const towardTailY = tail.tileY * TILE_SIZE + TILE_SIZE / 2 - center.y;
+        const along = towardTailX * flowX + towardTailY * flowY;
+        const acrossX = towardTailX - along * flowX;
+        const acrossY = towardTailY - along * flowY;
+        const acrossLength = Math.hypot(acrossX, acrossY);
+        return {
+            x: center.x + acrossX / acrossLength * ITEM_OUTER_RADIUS,
+            y: center.y + acrossY / acrossLength * ITEM_OUTER_RADIUS,
+        };
     }
 
     /**

@@ -4,6 +4,7 @@ import {DeleteObjectMessage, CreateObjectMessage} from "@/common/CoreMessages.js
 import Haptics from "@/client/Haptics.js";
 import {Blueprint, BlueprintEntry} from "@/common/Blueprint.js";
 import {evaluatePlacement, getPlaceOnTargetTiles} from "@/client/input/placementEvaluation.js";
+import {ObjectClientEntry, ObjectPreviewEntry} from "@/client/state/ObjectsState.js";
 
 /**
  * Tap-to-place tool: drops one object over its geometry, overwriting an aligned conveyor lane (and
@@ -139,6 +140,7 @@ export class ObjectTool extends AbstractTool {
 
     onDeactivate() {
         this._active = false;
+        this._cache.setPreview(null);
         for (const unsubscribe of this._unsubscribes) {
             unsubscribe();
         }
@@ -163,6 +165,7 @@ export class ObjectTool extends AbstractTool {
     }
 
     onTileExit(tileX, tileY) {
+        this._cache.setPreview(null);
         this._ghostLayer.clear();
         this._placementFeedbackLayer.clear();
     }
@@ -214,5 +217,6 @@ export class ObjectTool extends AbstractTool {
         // The ghost floats onto its target (cursor, or screen center in center-lock): just (re)create
         // the sprite; the layer pins it and drives the snapped feedback via _previewFollow each frame.
         this._ghostLayer.showGhost(tileX, tileY, direction, false);
+        this._cache.setPreview(new ObjectPreviewEntry(tileX, tileY, new ObjectClientEntry(this._type, direction)));
     }
 }

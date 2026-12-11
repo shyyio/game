@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert";
 
-import {ObjectsView, ObjectClientEntry} from "@/client/state/ObjectsState.js";
+import {ObjectsView, ObjectClientEntry, ObjectPreviewEntry} from "@/client/state/ObjectsState.js";
 import {AbstractBehavior} from "@/common/behaviors/AbstractBehavior.js";
 import {SyncedFieldSet, SyncedField, FIELD_ROLE_PRODUCT} from "@/common/SyncedFieldSet.js";
 import {EMPTY} from "@/sim/AbstractComponent.js";
@@ -222,4 +222,23 @@ test("a multi-tile entry centers in the middle of its footprint", () => {
     ];
     cache.set(1, 2, 2, cells, {}, {type: machineType, direction: Direction.UP});
     assert.deepStrictEqual(cache.get(1).center, {x: 3 * TILE_SIZE, y: 3 * TILE_SIZE});
+});
+
+test("an input port finds the previewed object feeding it", () => {
+    const cache = new ObjectsView(null);
+    machine(cache, 1, 5, 5, Direction.UP);
+
+    cache.setPreview(new ObjectPreviewEntry(5, 6, new ObjectClientEntry(machineType, Direction.UP)));
+
+    assert.deepStrictEqual(cache.connectedPorts(cache.get(1)).map(connection => connection.key), ["inputPort"]);
+});
+
+test("a cleared preview feeds nothing", () => {
+    const cache = new ObjectsView(null);
+    machine(cache, 1, 5, 5, Direction.UP);
+    cache.setPreview(new ObjectPreviewEntry(5, 6, new ObjectClientEntry(machineType, Direction.UP)));
+
+    cache.setPreview(null);
+
+    assert.deepStrictEqual(cache.connectedPorts(cache.get(1)), []);
 });

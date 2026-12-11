@@ -1,4 +1,5 @@
-import {THEME_DEFAULT, THEME_HIGH_CONTRAST, palette} from "@/client/Theme.js";
+import {palette} from "@/client/Theme.js";
+import {THEME_DEFAULT, THEME_HIGH_CONTRAST} from "@/common/ThemedColor.js";
 
 // Vuetify theme names, indexed by the pixi palette's theme ids so the menus follow the HUD.
 const VUETIFY_THEME_NAMES = ["spupDefault", "spupHighContrast"];

@@ -66,8 +66,6 @@ export function fluidColor(fluidType) {
 }
 
 // Pipes draw below the default object sprites (20), so a machine's art overhangs them; the fluid
-// overlay draws just above the pipes carrying it.
-// A pipe's map-mode color: the schematic bus.
-export const MAP_COLOR_PIPE = 0x0000C8;
-export const DRAW_LAYER_PIPE = 11;
-export const DRAW_LAYER_PIPE_FLUID = 12;
+// wash draws just below the pipes carrying it.
+export const DRAW_LAYER_PIPE_FLUID = 11;
+export const DRAW_LAYER_PIPE = 12;

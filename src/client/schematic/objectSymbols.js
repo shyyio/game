@@ -1,19 +1,20 @@
 import {Rectangle} from "pixi.js";
-import {Direction} from "@/common/constants.js";
+import {Direction, DIRECTIONS} from "@/common/constants.js";
 import {CONVEYS_FLUID} from "@/common/ObjectType.js";
 import {portAt} from "@/common/portGeometry.js";
 import {TILE_SIZE} from "@/client/constants.js";
 import {strokeText, measureStrokeText, TextAlign} from "@/client/schematic/strokeFont.js";
 import {DrawnTextureEntry} from "@/client/schematic/DrawnTextureEntry.js";
+import {BODY_LINE_WIDTH, SIGNAL_LINE_WIDTH} from "@/client/schematic/schematicStyle.js";
 import {
     BODY_FILL,
-    BODY_LINE_WIDTH,
     BODY_STROKE,
     BUS,
     LABEL,
+    SIGNAL,
     WHITE,
     WIRE,
-} from "@/client/schematic/schematicStyle.js";
+} from "@/common/schematicPalette.js";
 
 const BODY_INSET = 8;
 const PAD_HALF_WIDTH = 15;
@@ -27,6 +28,7 @@ const PAD_CODE_MAX_CAP = 6;
 const PAD_CODE_MAX_ITEMS = 2;
 const PAD_CODE_WILDCARD = "*";
 const MIN_ICON_SIZE = 10;
+export const SIGNAL_PIN_DOT_RADIUS = 6;
 const LINE_SPACING = 1.6;
 // The label never takes more of the body's height than this.
 const LABEL_MAX_HEIGHT_FRACTION = 0.6;
@@ -96,7 +98,7 @@ export function collectSymbolTextures(modRegistry, type, icon) {
         type.textureName,
         bounds.width * TILE_SIZE,
         bounds.height * TILE_SIZE,
-        (context, width, height) => drawSymbol(context, modRegistry, type, icon, width, height),
+        context => drawSymbol(context, modRegistry, type, icon),
     )];
     for (const pad of getPortPads(type)) {
         const code = getPortCode(modRegistry, type, pad.port);
@@ -167,6 +169,26 @@ function isFluidConveyorAt(cache, tileX, tileY) {
 }
 
 /**
+ * A type's symbol body, in symbol pixels.
+ * @param {ObjectType} type
+ * @returns {BodyRect}
+ */
+export function getBodyRect(type) {
+    const bounds = getFootprint(type);
+    // Pads straddle the top and bottom edges, so a ported body leaves them room.
+    let insetY = BODY_INSET;
+    if (type.inputPorts.length + type.outputPorts.length > 0) {
+        insetY = PORT_INSET;
+    }
+    return {
+        left: BODY_INSET,
+        top: insetY,
+        right: bounds.width * TILE_SIZE - BODY_INSET,
+        bottom: bounds.height * TILE_SIZE - insetY,
+    };
+}
+
+/**
  * The footprint's tile bounds facing up.
  * @param {ObjectType} type
  * @returns {FootprintBounds}
@@ -188,48 +210,68 @@ function getFootprint(type) {
  * @param {ModRegistry} modRegistry
  * @param {ObjectType} type
  * @param {SymbolIconEntry|null} icon
- * @param {number} width
- * @param {number} height
  */
-function drawSymbol(context, modRegistry, type, icon, width, height) {
-    // Pads straddle the top and bottom edges, so a ported body leaves them room.
-    let insetY = BODY_INSET;
-    if (type.inputPorts.length + type.outputPorts.length > 0) {
-        insetY = PORT_INSET;
-    }
-    const body = {
-        left: BODY_INSET,
-        top: insetY,
-        right: width - BODY_INSET,
-        bottom: height - insetY,
-    };
+function drawSymbol(context, modRegistry, type, icon) {
+    const body = getBodyRect(type);
     const bodyWidth = body.right - body.left;
     const bodyHeight = body.bottom - body.top;
     context.lineWidth = BODY_LINE_WIDTH;
-    context.strokeStyle = BODY_STROKE;
+    context.strokeStyle = BODY_STROKE.css;
     if (icon !== null && icon.isBodyDashed) {
         context.setLineDash(BODY_DASH);
         context.strokeRect(body.left, body.top, bodyWidth, bodyHeight);
         context.setLineDash([]);
     } else {
-        context.fillStyle = BODY_FILL;
+        context.fillStyle = BODY_FILL.css;
         context.fillRect(body.left, body.top, bodyWidth, bodyHeight);
         context.strokeRect(body.left, body.top, bodyWidth, bodyHeight);
     }
     for (const pad of getPortPads(type)) {
         drawOpenPad(context, pad, getPortCode(modRegistry, type, pad.port));
     }
+    if (type.signalPin !== null) {
+        strokeSignalPin(context, type, BODY_INSET);
+    }
     const labelHeight = drawLabel(context, type.label, body, bodyWidth < TILE_SIZE);
     const iconSize = Math.min(bodyWidth - 12, bodyHeight - labelHeight - 2 * PAD_HALF_HEIGHT);
     if (icon !== null && iconSize >= MIN_ICON_SIZE) {
         context.save();
         context.translate((body.left + body.right) / 2, body.top + (bodyHeight - labelHeight) / 2 + 1);
-        context.strokeStyle = BODY_STROKE;
-        context.fillStyle = BODY_STROKE;
+        context.strokeStyle = BODY_STROKE.css;
+        context.fillStyle = BODY_STROKE.css;
         context.lineWidth = Math.max(2, iconSize / 22);
         icon.draw(context, iconSize);
         context.restore();
     }
+}
+
+/**
+ * The type's signal pin facing up: a trace-colored stub inward from the footprint edge it leaves
+ * by, under a dot on that edge.
+ * @param {CanvasRenderingContext2D} context
+ * @param {ObjectType} type
+ * @param {number} length - the stub's length in symbol pixels
+ * @returns {void}
+ */
+export function strokeSignalPin(context, type, length) {
+    const bounds = getFootprint(type);
+    const pin = type.signalPin;
+    const tiles = type.geometry.getTilesByDirection(Direction.UP);
+    const side = DIRECTIONS.find(direction => tiles.some(tile => tile.x === pin.x + Direction.dx(direction) && tile.y === pin.y + Direction.dy(direction)));
+    const dx = Direction.dx(side);
+    const dy = Direction.dy(side);
+    const edgeX = (pin.x - bounds.minX + 0.5 + dx / 2) * TILE_SIZE;
+    const edgeY = (pin.y - bounds.minY + 0.5 + dy / 2) * TILE_SIZE;
+    context.strokeStyle = SIGNAL.css;
+    context.lineWidth = SIGNAL_LINE_WIDTH;
+    context.beginPath();
+    context.moveTo(edgeX, edgeY);
+    context.lineTo(edgeX + dx * length, edgeY + dy * length);
+    context.stroke();
+    context.fillStyle = BODY_STROKE.css;
+    context.beginPath();
+    context.arc(edgeX + dx * SIGNAL_PIN_DOT_RADIUS, edgeY + dy * SIGNAL_PIN_DOT_RADIUS, SIGNAL_PIN_DOT_RADIUS, 0, 2 * Math.PI);
+    context.fill();
 }
 
 /**
@@ -258,7 +300,7 @@ function drawLabel(context, label, body, isSmall) {
     }
     const lineHeight = capHeight * LINE_SPACING;
     const centerX = (body.left + body.right) / 2;
-    context.strokeStyle = LABEL;
+    context.strokeStyle = LABEL.css;
     context.lineWidth = Math.max(1, capHeight / 6);
     let y = body.bottom - PAD_HALF_HEIGHT - 3 - (lines.length - 1) * lineHeight - capHeight / 2;
     for (const line of lines) {
@@ -347,7 +389,7 @@ function tracePad(context, pad) {
  * @param {CanvasRenderingContext2D} context
  * @param {PortPadEntry} pad
  * @param {string} code
- * @param {string} color
+ * @param {ThemedColor} color
  */
 function strokePadCode(context, pad, code, color) {
     if (code.length === 0) {
@@ -357,7 +399,7 @@ function strokePadCode(context, pad, code, color) {
     while (measureStrokeText(code, capHeight) > 2 * PAD_HALF_WIDTH - 5) {
         capHeight -= 0.25;
     }
-    context.strokeStyle = color;
+    context.strokeStyle = color.css;
     context.lineWidth = 1.1;
     strokeText(context, code, pad.centerX, pad.centerY, capHeight, TextAlign.CENTER);
 }
@@ -374,9 +416,9 @@ function drawOpenPad(context, pad, code) {
         color = BUS;
     }
     tracePad(context, pad);
-    context.fillStyle = WHITE;
+    context.fillStyle = WHITE.css;
     context.fill();
-    context.strokeStyle = color;
+    context.strokeStyle = color.css;
     context.lineWidth = PAD_LINE_WIDTH;
     context.stroke();
     strokePadCode(context, pad, code, color);
@@ -394,9 +436,9 @@ function drawConnectedPad(context, pad, code, isFluid) {
     if (isFluid) {
         color = BUS;
     }
-    context.strokeStyle = color;
+    context.strokeStyle = color.css;
     tracePad(context, pad);
-    context.fillStyle = color;
+    context.fillStyle = color.css;
     context.fill();
     context.lineWidth = PAD_LINE_WIDTH;
     context.stroke();

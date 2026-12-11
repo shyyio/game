@@ -18,7 +18,10 @@ class TankComponent extends AbstractComponent {
     }
 }
 
-const SYNCED_FIELDS = new SyncedFieldSet("Tank", [new SyncedField("fluidType", EMPTY, FIELD_ROLE_PRODUCT)]);
+const SYNCED_FIELDS = new SyncedFieldSet("Tank", [
+    new SyncedField("fluidType", EMPTY, FIELD_ROLE_PRODUCT),
+    new SyncedField("amount"),
+]);
 
 /**
  * Ticks every tank.
@@ -153,11 +156,9 @@ export class TankBehavior extends AbstractBehavior {
                 && tank.amount[row] < tank.capacity[row]
                 && (tank.amount[row] === 0 || resting === tank.fluidType[row])) {
                 engine.transfers.submitDrain(tank.inputPort[row]);
-                if (tank.fluidType[row] !== resting) {
-                    tank.fluidType[row] = resting;
-                    engine.sync.markDirty(tanks, tanks.eids[row]);
-                }
+                tank.fluidType[row] = resting;
                 tank.amount[row] += 1;
+                engine.sync.markDirty(tanks, tanks.eids[row]);
                 engine.ports.setFluidSource(tank.outputPort[row], resting);
             }
             if (tank.amount[row] > 0) {
@@ -181,10 +182,10 @@ export class TankBehavior extends AbstractBehavior {
                 continue;
             }
             tank.amount[row] -= 1;
+            engine.sync.markDirty(tanks, tanks.eids[row]);
             if (tank.amount[row] === 0) {
                 tank.fluidType[row] = EMPTY;
                 engine.ports.setFluidSource(tank.outputPort[row], EMPTY);
-                engine.sync.markDirty(tanks, tanks.eids[row]);
             }
         }
     }

@@ -4,7 +4,7 @@ import {chunkPosition} from "@/common/util.js";
 import {TILE_SIZE} from "@/client/constants.js";
 import {CHUNK_SIZE} from "@/common/constants.js";
 import {ChunkSubscribeEvent, ChunkUnsubscribeEvent} from "@/common/CoreEvents.js";
-import {GRID_DOT} from "@/client/schematic/schematicStyle.js";
+import {GRID_DOT} from "@/common/schematicPalette.js";
 
 const GRID_DOT_RADIUS = 1.6;
 
@@ -20,7 +20,13 @@ export class DotGridLayer extends AbstractDrawLayer {
          */
         this._chunks = new Map();
         // Every chunk's dots are the same geometry, shared by all chunk Graphics.
-        this._dotContext = DotGridLayer._buildDotContext();
+        this._dotContext = new GraphicsContext();
+        this._drawDots();
+    }
+
+    restyle() {
+        this._dotContext.clear();
+        this._drawDots();
     }
 
     get layerIndex() {
@@ -71,17 +77,17 @@ export class DotGridLayer extends AbstractDrawLayer {
     }
 
     /**
-     * A chunk's dots, origin-relative; each chunk draws its own top and left edges.
+     * Draws a chunk's dots into the shared context, origin-relative; each chunk draws its own top
+     * and left edges.
      * @private
-     * @returns {GraphicsContext}
+     * @returns {void}
      */
-    static _buildDotContext() {
-        const context = new GraphicsContext();
+    _drawDots() {
         for (let tileY = 0; tileY < CHUNK_SIZE; tileY += 1) {
             for (let tileX = 0; tileX < CHUNK_SIZE; tileX += 1) {
-                context.circle(tileX * TILE_SIZE, tileY * TILE_SIZE, GRID_DOT_RADIUS);
+                this._dotContext.circle(tileX * TILE_SIZE, tileY * TILE_SIZE, GRID_DOT_RADIUS);
             }
         }
-        return context.fill(GRID_DOT);
+        this._dotContext.fill(GRID_DOT.color);
     }
 }

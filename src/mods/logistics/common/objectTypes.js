@@ -8,6 +8,13 @@ import {
     HousingBehavior,
     CONVEYS_ITEM,
     LANE_LEVEL_SURFACE,
+    rotate,
+    SignalPinDefinition,
+    SIGNAL,
+    WIRE,
+    ELEVATED_WIRE,
+    VIA,
+    ROAD_EDGE,
 } from "@spup/sdk";
 import {
     BELT_NORMAL,
@@ -21,17 +28,15 @@ import {
     getBeltKindEntryByKind,
     getBuildLevelByBeltKind,
     HOUSING_WORKER_SUPPLY,
-    MAP_COLOR_ROAD,
-    MAP_COLOR_BELT,
-    MAP_COLOR_BELT_TUNNEL,
-    MAP_COLOR_BELT_ELEVATED_1,
     DRAW_LAYER_ROAD,
+    DRAW_LAYER_TRACE,
+    DRAW_LAYER_BELT,
 } from "./constants.js";
 import {inferBeltParent, inferElevatedBeltParent, getIncomingDirection} from "./geometry.js";
 import {SplitterBehavior} from "../sim/SplitterBehavior.js";
 import {BeltBehavior} from "../sim/BeltBehavior.js";
 import {GateBehavior} from "../sim/GateBehavior.js";
-import {PoleBehavior} from "../sim/PoleBehavior.js";
+import {TraceBehavior} from "../sim/TraceBehavior.js";
 import {LogicTerminalBehavior} from "../sim/LogicTerminalBehavior.js";
 
 // One ObjectType per belt kind (the objectTypeId carries the kind on the wire); `bespokeClient` opts
@@ -136,7 +141,7 @@ export const BeltType = new BeltObjectType({
     name: "Belt",
     beltKind: BELT_NORMAL,
     label: "Belt",
-    mapColor: MAP_COLOR_BELT,
+    mapColor: WIRE,
     initialPlacementLimit: 1000,
 });
 
@@ -144,14 +149,14 @@ export const BeltTunnelDownType = new BeltObjectType({
     name: "BeltTunnelDown",
     beltKind: BELT_TUNNEL_DOWN,
     label: "Tunnel entrance",
-    mapColor: MAP_COLOR_BELT_TUNNEL,
+    mapColor: VIA,
 });
 
 export const BeltTunnelUpType = new BeltObjectType({
     name: "BeltTunnelUp",
     beltKind: BELT_TUNNEL_UP,
     label: "Tunnel exit",
-    mapColor: MAP_COLOR_BELT_TUNNEL,
+    mapColor: VIA,
 });
 
 export const BeltUndergroundType = new BeltObjectType({
@@ -165,21 +170,21 @@ export const BeltRampUp1Type = new BeltObjectType({
     name: "BeltRampUp1",
     beltKind: BELT_RAMP_UP_1,
     label: "Ramp to level 1",
-    mapColor: MAP_COLOR_BELT_ELEVATED_1,
+    mapColor: ELEVATED_WIRE,
 });
 
 export const BeltElevated1Type = new BeltObjectType({
     name: "BeltElevated1",
     beltKind: BELT_ELEVATED_1,
     label: "Level 1 belt",
-    mapColor: MAP_COLOR_BELT_ELEVATED_1,
+    mapColor: ELEVATED_WIRE,
 });
 
 export const BeltRampDown1Type = new BeltObjectType({
     name: "BeltRampDown1",
     beltKind: BELT_RAMP_DOWN_1,
     label: "Ramp to ground",
-    mapColor: MAP_COLOR_BELT_ELEVATED_1,
+    mapColor: ELEVATED_WIRE,
 });
 
 const BELT_TYPES = [
@@ -192,9 +197,75 @@ const BELT_TYPES = [
     BeltRampDown1Type,
 ];
 
+// The splitter's hourglass facing up, in tiles from its origin tile's center: an arm from each port
+// to the node between the two lanes, in port order, inputs first.
+const SPLITTER_ARMS = [
+    [{x: 0, y: 0.5}, {x: 0.5, y: 0}],
+    [{x: 1, y: 0.5}, {x: 0.5, y: 0}],
+    [{x: 0.5, y: 0}, {x: 0, y: -0.5}],
+    [{x: 0.5, y: 0}, {x: 1, y: -0.5}],
+];
+
+// Draws as an hourglass, narrowed to a fork on a side with one port connected.
+class SplitterObjectType extends ObjectType {
+
+    getTextureNameAt(objects, tileX, tileY, direction, data) {
+        return `${this.textureName}/${this.getArmMaskAt(objects, tileX, tileY, direction)}`;
+    }
+
+    getLinePathsAt(objects, tileX, tileY, direction, data) {
+        return this.getArmPaths(this.getArmMaskAt(objects, tileX, tileY, direction), direction);
+    }
+
+    /**
+     * The arms drawn, one bit per port in port order, inputs first: on each side, with exactly one
+     * port connected, that port's arm alone; otherwise both.
+     * @param {ObjectsView} objects
+     * @param {number} tileX
+     * @param {number} tileY
+     * @param {Direction} direction
+     * @returns {number}
+     */
+    getArmMaskAt(objects, tileX, tileY, direction) {
+        const connections = objects.connectedPorts({tileX, tileY, data: {type: this, direction}});
+        const connectedNames = new Set(connections.map(connection => connection.key));
+        const inputMask = getArmMaskByPorts(this.inputPorts, connectedNames);
+        const outputMask = getArmMaskByPorts(this.outputPorts, connectedNames);
+        return inputMask | (outputMask << this.inputPorts.length);
+    }
+
+    /**
+     * The arms a mask names, turned to face `direction`.
+     * @param {number} mask
+     * @param {Direction} direction
+     * @returns {Point[][]}
+     */
+    getArmPaths(mask, direction) {
+        return SPLITTER_ARMS.filter((arm, index) => (mask & (1 << index)) !== 0).map(arm => arm.map(point => {
+            const turned = rotate({x: point.x, y: point.y, direction: Direction.UP}, direction);
+            return {x: turned.x, y: turned.y};
+        }));
+    }
+}
+
+/**
+ * One bit per port on one side of the splitter: the connected port alone when exactly one is, else
+ * every port.
+ * @param {PortDefinition[]} ports
+ * @param {Set<string>} connectedNames
+ * @returns {number}
+ */
+function getArmMaskByPorts(ports, connectedNames) {
+    const connectedPorts = ports.filter(port => connectedNames.has(port.name));
+    if (connectedPorts.length === 1) {
+        return 1 << ports.indexOf(connectedPorts[0]);
+    }
+    return (1 << ports.length) - 1;
+}
+
 // A 1x2 router; each item flows in_X -> int_X -> out_Y, resting a tick in int_X and a visible
 // tick in out_Y.
-export const SplitterType = new ObjectType({
+export const SplitterType = new SplitterObjectType({
     name: "Splitter",
     toolId: 4,
     inputPorts: [
@@ -211,8 +282,11 @@ export const SplitterType = new ObjectType({
     ],
     geometry: "1x2",
     label: "Splitter",
+    mapColor: WIRE,
     behavior: new SplitterBehavior(),
     conveys: CONVEYS_ITEM,
+    shouldRouteItemsThroughCenter: true,
+    drawLayerIndex: DRAW_LAYER_BELT,
 });
 
 // Draws an arm toward each road beside it: one bit per direction in its texture name.
@@ -235,7 +309,7 @@ export const RoadType = new RoadObjectType({
     name: "Road",
     toolId: 5,
     geometry: "1x1",
-    mapColor: MAP_COLOR_ROAD,
+    mapColor: ROAD_EDGE,
     drawLayerIndex: DRAW_LAYER_ROAD,
     directional: false,
     label: "Road",
@@ -285,19 +359,77 @@ export const GateType = new GateObjectType({
     label: "Gate",
     behavior: new GateBehavior(),
     tapAction: toggleGate,
-    wireAnchor: {x: 0.5, y: 0.2},
+    signalPin: new SignalPinDefinition(-1, 0),
 });
 
-// A logic-network pole; wires draw as catenaries above objects.
-export const PoleType = new ObjectType({
-    name: "Pole",
+/**
+ * A trace's sides that lead somewhere: to a trace beside it, or to a device whose pin it is.
+ * @param {ObjectsView} objects
+ * @param {ObjectType} traceType
+ * @param {number} tileX
+ * @param {number} tileY
+ * @returns {Direction[]}
+ */
+function getTraceSidesAt(objects, traceType, tileX, tileY) {
+    const sides = [];
+    for (const side of DIRECTIONS) {
+        const neighbors = objects.getObjectsAt(tileX + Direction.dx(side), tileY + Direction.dy(side), traceType.positionLayer);
+        if (neighbors.some(entry => entry.data.type === traceType || isPinAt(entry, tileX, tileY))) {
+            sides.push(side);
+        }
+    }
+    return sides;
+}
+
+/**
+ * Whether the placed object's signal pin is the tile (tileX, tileY).
+ * @param {CacheEntry} entry
+ * @param {number} tileX
+ * @param {number} tileY
+ * @returns {boolean}
+ */
+function isPinAt(entry, tileX, tileY) {
+    const pin = entry.data.type.getSignalPinAt(entry.tileX, entry.tileY, entry.data.direction);
+    return pin !== null && pin.x === tileX && pin.y === tileY;
+}
+
+// Textures by side mask: one bit per side a trace leads to.
+class TraceObjectType extends ObjectType {
+
+    getTextureNameAt(objects, tileX, tileY, direction, data) {
+        let mask = 0;
+        for (const side of getTraceSidesAt(objects, this, tileX, tileY)) {
+            mask |= 1 << side;
+        }
+        return `${this.textureName}/${mask}`;
+    }
+
+    getLineSidesAt(objects, tileX, tileY, direction, data) {
+        return getTraceSidesAt(objects, this, tileX, tileY);
+    }
+}
+
+// A signal trace tile; adjacent traces join, and a trace on a device's pin joins the device.
+export const TraceType = new TraceObjectType({
+    name: "Trace",
     toolId: 30,
     geometry: "1x1",
+    mapColor: SIGNAL,
+    drawLayerIndex: DRAW_LAYER_TRACE,
     directional: false,
-    label: "Pole",
-    behavior: new PoleBehavior(),
-    wireAnchor: {x: 0.5, y: 0.2},
+    label: "Trace",
+    behavior: new TraceBehavior(),
+    placement: new PlacementRule({shouldReplaceSameKind: true, shouldDragToPlace: true}),
 });
+
+/**
+ * Whether an ObjectType is the signal trace.
+ * @param {ObjectType} type
+ * @returns {boolean}
+ */
+export function isTraceType(type) {
+    return type.behavior instanceof TraceBehavior;
+}
 
 /**
  * Whether an ObjectType is the logic terminal.
@@ -310,7 +442,7 @@ export function isTerminalType(type) {
 
 const openTerminalConfig = (entry, session, client) => client.cache.writer("logistics").openTerminalConfig(entry.id);
 
-// The config surface of a logic network; portless, wired to a pole like any device.
+// The config surface of a logic network; portless, joined to it by a trace on its pin.
 export const LogicTerminalType = new ObjectType({
     name: "LogicTerminal",
     toolId: 29,
@@ -319,7 +451,7 @@ export const LogicTerminalType = new ObjectType({
     label: "Logic Terminal",
     behavior: new LogicTerminalBehavior(),
     tapAction: openTerminalConfig,
-    wireAnchor: {x: 0.5, y: 0.2},
+    signalPin: new SignalPinDefinition(-1, 0),
 });
 
 export const HousingType = new ObjectType({

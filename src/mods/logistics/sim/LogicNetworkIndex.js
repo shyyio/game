@@ -1,38 +1,43 @@
-import {AbstractSystem, chunkKeyAt} from "@spup/sdk";
-import {LOGIC_WIRE_TABLE} from "../common/constants.js";
-import {LogicWireSetEvent, LogicWireClearEvent} from "../common/events.js";
+import {AbstractSystem, DIRECTIONS, Direction, tileKeyAt} from "@spup/sdk";
+import {isTerminalType, isTraceType} from "../common/objectTypes.js";
 
 /**
- * The canonical key of a wire.
- * @param {number} aObjectRef
- * @param {number} bObjectRef
- * @returns {string}
- */
-function wireKey(aObjectRef, bObjectRef) {
-    return `${Math.min(aObjectRef, bObjectRef)}:${Math.max(aObjectRef, bObjectRef)}`;
-}
-
-/**
- * One connected component of the logic network.
+ * One connected component of the logic network: adjacent trace tiles and the devices whose pins
+ * they lie on.
  */
 export class LogicNetwork {
 
     /**
-     * @param {number} id - the smallest member objectRef
-     * @param {number[]} poleIds
-     * @param {number[]} deviceIds
+     * @param {number} id - the smallest member trace's objectRef
+     * @param {number[]} deviceIds - ascending
      */
-    constructor(id, poleIds, deviceIds) {
+    constructor(id, deviceIds) {
         this.id = id;
-        this.poleIds = poleIds;
         this.deviceIds = deviceIds;
     }
 }
 
 /**
- * The logic-network graph: every connection is an explicit wire between two wireable endpoints
- * (pole-pole, device-pole, or device-device). Components recompute lazily after any edit; edges
- * whose endpoint despawned are swept via the engine's despawn listener.
+ * One placed trace tile.
+ */
+class TraceTileEntry {
+
+    /**
+     * @param {number} tileX
+     * @param {number} tileY
+     * @param {number} objectRef
+     */
+    constructor(tileX, tileY, objectRef) {
+        this.tileX = tileX;
+        this.tileY = tileY;
+        this.objectRef = objectRef;
+    }
+}
+
+/**
+ * The logic-network topology: which trace tiles touch, and which device pins they cover. Networks
+ * rebuild lazily after any trace or device spawns or despawns; a placement that would put two
+ * terminals on one network is refused.
  */
 export class LogicNetworkIndex extends AbstractSystem {
 
@@ -44,317 +49,243 @@ export class LogicNetworkIndex extends AbstractSystem {
         this.engine = engine;
         this.placed = engine.placed;
         /**
-         * The objectRefs of every placed pole (a lone pole is still its own component).
-         * @type {Set<number>}
+         * @type {Map<number, TraceTileEntry>} trace tileKey -> its trace
          */
-        this._poles = new Set();
+        this._traces = new Map();
         /**
-         * Wire key -> its {a, b} endpoint objectRefs.
-         * @type {Map<string, {a: number, b: number}>}
+         * @type {Map<number, number>} trace objectRef -> its tileKey
          */
-        this._wires = new Map();
+        this._traceTileByObjectRef = new Map();
         /**
-         * Endpoint objectRef -> the wire keys touching it, so a despawn never walks every wire.
-         * @type {Map<number, Set<string>>}
+         * @type {Map<number, number>} device objectRef -> its pin's tileKey
          */
-        this._wiresByEndpoint = new Map();
-        this._networks = Object.freeze([]);
-        this._dirty = false;
+        this._pinByDevice = new Map();
+        /**
+         * @type {Map<number, LogicNetwork>} device objectRef -> its network
+         */
+        this._networkByDevice = new Map();
+        /**
+         * @type {Map<number, LogicNetwork>} trace tileKey -> its network
+         */
+        this._networkByTrace = new Map();
+        this._isDirty = false;
     }
 
     /**
-     * @param {number} eid
-     * @returns {void}
-     */
-    addPole(eid) {
-        this._poles.add(this.placed.getObjectRefByEid(eid));
-        this._dirty = true;
-    }
-
-    /**
-     * Drops a despawned endpoint and every wire hanging off it.
-     * @param {number} objectRef
-     * @returns {void}
-     */
-    removeObject(objectRef) {
-        const wasPole = this._poles.delete(objectRef);
-        const keys = this._wiresByEndpoint.get(objectRef);
-        if (keys !== undefined) {
-            for (const key of Array.from(keys)) {
-                const wire = this._wires.get(key);
-                this.unwire(wire.a, wire.b);
-            }
-        }
-        // Most despawns are unrelated objects and leave the graph alone.
-        if (wasPole) {
-            this._dirty = true;
-        }
-    }
-
-    /**
-     * Adds a wire between two endpoints; an existing wire is a no-op.
-     * @param {number} aObjectRef
-     * @param {number} bObjectRef
-     * @returns {void}
-     */
-    wire(aObjectRef, bObjectRef) {
-        const key = wireKey(aObjectRef, bObjectRef);
-        if (this._wires.has(key)) {
-            return;
-        }
-        this._addWire(key, {a: aObjectRef, b: bObjectRef});
-        this._dirty = true;
-        this._emitAtEndpoints(LogicWireSetEvent, aObjectRef, bObjectRef);
-    }
-
-    /**
-     * Records a wire in both the wire map and the endpoint index.
-     * @private
-     * @param {string} key
-     * @param {{a: number, b: number}} wire
-     * @returns {void}
-     */
-    _addWire(key, wire) {
-        this._wires.set(key, wire);
-        for (const objectRef of [wire.a, wire.b]) {
-            const held = this._wiresByEndpoint.get(objectRef);
-            if (held === undefined) {
-                this._wiresByEndpoint.set(objectRef, new Set([key]));
-            } else {
-                held.add(key);
-            }
-        }
-    }
-
-    /**
-     * Drops a wire from both the wire map and the endpoint index.
-     * @private
-     * @param {string} key
-     * @returns {boolean} whether the wire was held
-     */
-    _removeWire(key) {
-        const wire = this._wires.get(key);
-        if (wire === undefined) {
-            return false;
-        }
-        this._wires.delete(key);
-        for (const objectRef of [wire.a, wire.b]) {
-            const held = this._wiresByEndpoint.get(objectRef);
-            held.delete(key);
-            if (held.size === 0) {
-                this._wiresByEndpoint.delete(objectRef);
-            }
-        }
-        return true;
-    }
-
-    /**
-     * Removes a wire; a missing wire is a no-op.
-     * @param {number} aObjectRef
-     * @param {number} bObjectRef
-     * @returns {void}
-     */
-    unwire(aObjectRef, bObjectRef) {
-        if (!this._removeWire(wireKey(aObjectRef, bObjectRef))) {
-            return;
-        }
-        this._dirty = true;
-        this._emitAtEndpoints(LogicWireClearEvent, aObjectRef, bObjectRef);
-    }
-
-    /**
-     * @param {number} aObjectRef
-     * @param {number} bObjectRef
-     * @returns {boolean}
-     */
-    hasWire(aObjectRef, bObjectRef) {
-        return this._wires.has(wireKey(aObjectRef, bObjectRef));
-    }
-
-    /**
-     * @returns {IterableIterator<{a: number, b: number}>}
-     */
-    get wires() {
-        return this._wires.values();
-    }
-
-    /**
-     * @returns {LogicNetwork[]}
-     */
-    get networks() {
-        if (this._dirty) {
-            this._recompute();
-        }
-        return this._networks;
-    }
-
-    /**
-     * The network containing the pole or device with `objectRef`, or null.
+     * The network the device with `objectRef` is on, or null when no trace covers its pin.
      * @param {number} objectRef
      * @returns {LogicNetwork|null}
      */
     getNetworkByObjectRefOrNull(objectRef) {
-        for (const network of this.networks) {
-            if (network.poleIds.includes(objectRef) || network.deviceIds.includes(objectRef)) {
-                return network;
-            }
+        this._rebuildIfDirty();
+        const network = this._networkByDevice.get(objectRef);
+        if (network === undefined) {
+            return null;
         }
-        return null;
+        return network;
     }
 
-    /**
-     * Re-registers every placed pole after a load; the wires arrive through deserializeTables.
-     * @returns {void}
-     */
-    reset() {
-        this._poles.clear();
-        this._wires.clear();
-        this._wiresByEndpoint.clear();
-        this._networks = Object.freeze([]);
-        this._dirty = true;
-    }
-
-    /**
-     * @returns {object[]}
-     */
-    serializeTables() {
-        const rows = Array.from(this._wires.values()).map(wire => ({aObjectRef: wire.a, bObjectRef: wire.b}));
-        return [{
-            name: LOGIC_WIRE_TABLE,
-            fields: [
-                {name: "aObjectRef", kind: "integer"},
-                {name: "bObjectRef", kind: "integer"},
-            ],
-            rows,
-        }];
-    }
-
-    /**
-     * @param {object|undefined} table
-     * @returns {void}
-     */
-    deserializeTables(table) {
-        if (table === undefined) {
-            return;
-        }
-        for (const row of table.rows) {
-            this._addWire(wireKey(row.aObjectRef, row.bObjectRef), {a: row.aObjectRef, b: row.bObjectRef});
-        }
-        this._dirty = true;
-    }
-
-    /**
-     * Emits one wire event per distinct endpoint chunk, so both sides' viewers hear it.
-     * @private
-     * @param {Function} eventClass
-     * @param {number} aObjectRef
-     * @param {number} bObjectRef
-     * @returns {void}
-     */
-    _emitAtEndpoints(eventClass, aObjectRef, bObjectRef) {
-        const engine = this.engine;
-        const position = engine.Position;
-        const emitted = new Set();
-        for (const objectRef of [aObjectRef, bObjectRef]) {
-            const eid = this.placed.getEidByObjectRefOrNull(objectRef);
-            if (eid === null) {
-                continue;
-            }
-            const event = new eventClass(position.x[eid], position.y[eid], aObjectRef, bObjectRef);
-            if (emitted.has(event.chunkKey)) {
-                continue;
-            }
-            emitted.add(event.chunkKey);
-            engine.emitEvent(event);
-        }
-    }
-
-    /**
-     * Full flood-fill over the wires. Nodes are the wire endpoints plus every pole; an edge with
-     * a dead endpoint is dropped here.
-     * @private
-     * @returns {void}
-     */
-    _recompute() {
-        this._dirty = false;
-        const neighbors = new Map();
-        for (const [key, wire] of Array.from(this._wires)) {
-            if (this.placed.getEidByObjectRefOrNull(wire.a) === null
-                || this.placed.getEidByObjectRefOrNull(wire.b) === null) {
-                this._removeWire(key);
-                continue;
-            }
-            const heldA = neighbors.get(wire.a);
-            if (heldA === undefined) {
-                neighbors.set(wire.a, [wire.b]);
-            } else {
-                heldA.push(wire.b);
-            }
-            const heldB = neighbors.get(wire.b);
-            if (heldB === undefined) {
-                neighbors.set(wire.b, [wire.a]);
-            } else {
-                heldB.push(wire.a);
-            }
-        }
-        const nodes = new Set(this._poles);
-        for (const objectRef of neighbors.keys()) {
-            nodes.add(objectRef);
-        }
-
-        const componentByNode = new Map();
-        const components = [];
-        for (const seedObjectRef of nodes) {
-            if (componentByNode.has(seedObjectRef)) {
-                continue;
-            }
-            const members = [seedObjectRef];
-            componentByNode.set(seedObjectRef, members);
-            for (let at = 0; at < members.length; at += 1) {
-                const held = neighbors.get(members[at]);
-                if (held === undefined) {
-                    continue;
-                }
-                for (const objectRef of held) {
-                    if (!componentByNode.has(objectRef)) {
-                        componentByNode.set(objectRef, members);
-                        members.push(objectRef);
-                    }
-                }
-            }
-            components.push(members);
-        }
-
-        this._networks = Object.freeze(components.map(members => {
-            const sorted = Array.from(members).sort((a, b) => a - b);
-            const poleIds = sorted.filter(objectRef => this._poles.has(objectRef));
-            const deviceIds = sorted.filter(objectRef => !this._poles.has(objectRef));
-            return new LogicNetwork(sorted[0], poleIds, deviceIds);
-        }));
+    onSpawn(eid, objectRef) {
+        const position = this.engine.Position;
+        this._addObject(eid, objectRef, position.x[eid], position.y[eid], position.direction[eid]);
     }
 
     onDespawn(eid, objectRef) {
-        this.removeObject(objectRef);
+        this._removeObject(objectRef);
+    }
+
+    rebuild() {
+        this._traces.clear();
+        this._traceTileByObjectRef.clear();
+        this._pinByDevice.clear();
+        this._isDirty = true;
+        const objects = this.placed.objects;
+        const position = this.engine.Position;
+        for (let row = 0; row < objects.count; row += 1) {
+            const eid = objects.eids[row];
+            this._addObject(eid, objects.store.objectRef[row], position.x[eid], position.y[eid], position.direction[eid]);
+        }
+    }
+
+    isPlacementAllowed(type, x, y, direction) {
+        if (isTraceType(type)) {
+            return this._countTerminalsJoinedAt(x, y) <= 1;
+        }
+        if (!isTerminalType(type)) {
+            return true;
+        }
+        const pin = type.getSignalPinAt(x, y, direction);
+        this._rebuildIfDirty();
+        const network = this._networkByTrace.get(tileKeyAt(pin.x, pin.y));
+        return network === undefined || !network.deviceIds.some(deviceId => this._isTerminal(deviceId));
     }
 
     /**
-     * Every wire with an endpoint in the chunk, once.
-     * @param {number} chunkKey
-     * @returns {LogicWireSetEvent[]}
+     * Records a placed trace or device pin.
+     * @private
+     * @param {number} eid
+     * @param {number} objectRef
+     * @param {number} tileX
+     * @param {number} tileY
+     * @param {Direction} direction
+     * @returns {void}
      */
-    chunkSync(chunkKey) {
-        const position = this.engine.Position;
-        const events = [];
-        for (const wire of this.wires) {
-            for (const objectRef of [wire.a, wire.b]) {
-                const eid = this.placed.getEidByObjectRefOrNull(objectRef);
-                if (eid === null || chunkKeyAt(position.x[eid], position.y[eid]) !== chunkKey) {
-                    continue;
-                }
-                events.push(new LogicWireSetEvent(position.x[eid], position.y[eid], wire.a, wire.b));
-                break;
+    _addObject(eid, objectRef, tileX, tileY, direction) {
+        const type = this.placed.getObjectTypeByTypeId(this.placed.getObjectTypeIdByEid(eid));
+        if (isTraceType(type)) {
+            const tileKey = tileKeyAt(tileX, tileY);
+            this._traces.set(tileKey, new TraceTileEntry(tileX, tileY, objectRef));
+            this._traceTileByObjectRef.set(objectRef, tileKey);
+            this._isDirty = true;
+            return;
+        }
+        const pin = type.getSignalPinAt(tileX, tileY, direction);
+        if (pin === null) {
+            return;
+        }
+        this._pinByDevice.set(objectRef, tileKeyAt(pin.x, pin.y));
+        this._isDirty = true;
+    }
+
+    /**
+     * Drops a despawned trace or device pin.
+     * @private
+     * @param {number} objectRef
+     * @returns {void}
+     */
+    _removeObject(objectRef) {
+        if (this._pinByDevice.delete(objectRef)) {
+            this._isDirty = true;
+            return;
+        }
+        const tileKey = this._traceTileByObjectRef.get(objectRef);
+        if (tileKey === undefined) {
+            return;
+        }
+        this._traceTileByObjectRef.delete(objectRef);
+        this._traces.delete(tileKey);
+        this._isDirty = true;
+    }
+
+    /**
+     * How many terminals one network would hold if a trace stood at (tileX, tileY): those on the
+     * networks of the traces beside it, plus those whose pins it covers.
+     * @private
+     * @param {number} tileX
+     * @param {number} tileY
+     * @returns {number}
+     */
+    _countTerminalsJoinedAt(tileX, tileY) {
+        this._rebuildIfDirty();
+        const deviceIds = new Set();
+        const tileKey = tileKeyAt(tileX, tileY);
+        for (const [deviceId, pinTileKey] of this._pinByDevice) {
+            if (pinTileKey === tileKey) {
+                deviceIds.add(deviceId);
             }
         }
-        return events;
+        for (const side of DIRECTIONS) {
+            const network = this._networkByTrace.get(tileKeyAt(tileX + Direction.dx(side), tileY + Direction.dy(side)));
+            if (network === undefined) {
+                continue;
+            }
+            for (const deviceId of network.deviceIds) {
+                deviceIds.add(deviceId);
+            }
+        }
+        let count = 0;
+        for (const deviceId of deviceIds) {
+            if (this._isTerminal(deviceId)) {
+                count += 1;
+            }
+        }
+        return count;
+    }
+
+    /**
+     * @private
+     * @param {number} objectRef
+     * @returns {boolean}
+     */
+    _isTerminal(objectRef) {
+        const eid = this.placed.getEidByObjectRefOrNull(objectRef);
+        return isTerminalType(this.placed.getObjectTypeByTypeId(this.placed.getObjectTypeIdByEid(eid)));
+    }
+
+    /**
+     * @private
+     * @returns {void}
+     */
+    _rebuildIfDirty() {
+        if (!this._isDirty) {
+            return;
+        }
+        this._isDirty = false;
+        this._rebuildNetworks();
+    }
+
+    /**
+     * Floods every trace component and hands each device the network covering its pin.
+     * @private
+     * @returns {void}
+     */
+    _rebuildNetworks() {
+        this._networkByTrace.clear();
+        this._networkByDevice.clear();
+        const devicesByPin = new Map();
+        for (const [deviceId, pinTileKey] of this._pinByDevice) {
+            const held = devicesByPin.get(pinTileKey);
+            if (held === undefined) {
+                devicesByPin.set(pinTileKey, [deviceId]);
+            } else {
+                held.push(deviceId);
+            }
+        }
+        for (const seedTileKey of this._traces.keys()) {
+            if (this._networkByTrace.has(seedTileKey)) {
+                continue;
+            }
+            const tileKeys = this._collectTraceTileKeys(seedTileKey);
+            const deviceIds = [];
+            let id = Infinity;
+            for (const tileKey of tileKeys) {
+                id = Math.min(id, this._traces.get(tileKey).objectRef);
+                const held = devicesByPin.get(tileKey);
+                if (held !== undefined) {
+                    for (const deviceId of held) {
+                        deviceIds.push(deviceId);
+                    }
+                }
+            }
+            const network = new LogicNetwork(id, deviceIds.sort((a, b) => a - b));
+            for (const tileKey of tileKeys) {
+                this._networkByTrace.set(tileKey, network);
+            }
+            for (const deviceId of deviceIds) {
+                this._networkByDevice.set(deviceId, network);
+            }
+        }
+    }
+
+    /**
+     * Every trace tile connected to the seed by side-adjacent traces.
+     * @private
+     * @param {number} seedTileKey
+     * @returns {number[]}
+     */
+    _collectTraceTileKeys(seedTileKey) {
+        const tileKeys = [seedTileKey];
+        const seen = new Set(tileKeys);
+        for (let at = 0; at < tileKeys.length; at += 1) {
+            const trace = this._traces.get(tileKeys[at]);
+            for (const side of DIRECTIONS) {
+                const neighborTileKey = tileKeyAt(trace.tileX + Direction.dx(side), trace.tileY + Direction.dy(side));
+                if (this._traces.has(neighborTileKey) && !seen.has(neighborTileKey)) {
+                    seen.add(neighborTileKey);
+                    tileKeys.push(neighborTileKey);
+                }
+            }
+        }
+        return tileKeys;
     }
 }

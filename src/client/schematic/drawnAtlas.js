@@ -8,7 +8,7 @@ const ATLAS_SLACK = 1.1;
 /**
  * Where one drawn texture lands in its atlas, in world pixels.
  */
-class PackedFrameEntry {
+export class PackedFrameEntry {
 
     /**
      * @param {DrawnTextureEntry} drawn
@@ -23,37 +23,91 @@ class PackedFrameEntry {
 }
 
 /**
+ * The drawn textures' atlas: its canvas, the source its textures sample, and where each frame lies.
+ */
+export class DrawnAtlasEntry {
+
+    /**
+     * @param {HTMLCanvasElement} canvas
+     * @param {CanvasSource} source
+     * @param {PackedFrameEntry[]} frames
+     * @param {number} resolution canvas pixels per world pixel
+     */
+    constructor(canvas, source, frames, resolution) {
+        this.canvas = canvas;
+        this.source = source;
+        this.frames = frames;
+        this.resolution = resolution;
+    }
+}
+
+/**
  * Paints the drawn textures into one atlas and adds them to the cache, sharp at the closest zoom on
- * this screen.
+ * this screen as far as the GPU's texture size allows.
  * @param {TextureCache} textureCache
  * @param {DrawnTextureEntry[]} entries
- * @returns {void}
+ * @returns {DrawnAtlasEntry}
  */
 export function installDrawnTextures(textureCache, entries) {
-    const resolution = MAX_VIEWPORT_SCALE * window.devicePixelRatio;
-    textureCache.addTextures(drawAtlas(entries, resolution, getMaxTextureSize()));
+    const atlas = buildAtlas(entries, MAX_VIEWPORT_SCALE * window.devicePixelRatio, getMaxTextureSize());
+    paintAtlas(atlas);
+    const texturesByName = new Map();
+    for (const frame of atlas.frames) {
+        texturesByName.set(frame.drawn.name, new Texture({
+            source: atlas.source,
+            frame: new Rectangle(frame.x, frame.y, frame.drawn.width, frame.drawn.height),
+        }));
+    }
+    textureCache.addTextures(texturesByName);
+    return atlas;
+}
+
+/**
+ * Paints the atlas over again in place, so every texture on it shows the colors now in force.
+ * @param {DrawnAtlasEntry} atlas
+ * @returns {void}
+ */
+export function repaintDrawnTextures(atlas) {
+    paintAtlas(atlas);
+    atlas.source.update();
 }
 
 /**
  * @param {DrawnTextureEntry[]} entries
- * @param {number} resolution canvas pixels per world pixel
+ * @param {number} sharpResolution canvas pixels per world pixel that stay sharp at the closest zoom
  * @param {number} maxTextureSize
- * @returns {Map<string, Texture>}
+ * @returns {DrawnAtlasEntry}
  */
-function drawAtlas(entries, resolution, maxTextureSize) {
+function buildAtlas(entries, sharpResolution, maxTextureSize) {
     const width = getAtlasWidth(entries);
     const frames = packFrames(entries, width);
     const height = frames.reduce((bottom, frame) => Math.max(bottom, frame.y + frame.drawn.height), 0) + FRAME_PADDING;
+    // One pixel short of the limit, so rounding the canvas up still fits.
+    const resolution = Math.min(sharpResolution, (maxTextureSize - 1) / Math.max(width, height));
     const canvas = document.createElement("canvas");
     canvas.width = Math.ceil(width * resolution);
     canvas.height = Math.ceil(height * resolution);
-    if (Math.max(canvas.width, canvas.height) > maxTextureSize) {
-        throw new Error(`Drawn atlas ${canvas.width}x${canvas.height} exceeds the GPU's ${maxTextureSize}px limit`);
-    }
-    const context = canvas.getContext("2d");
+    const source = new CanvasSource({
+        resource: canvas,
+        resolution,
+        scaleMode: "linear",
+        autoGenerateMipmaps: true,
+    });
+    return new DrawnAtlasEntry(canvas, source, frames, resolution);
+}
+
+/**
+ * Draws every frame onto the atlas canvas, cleared first.
+ * @param {DrawnAtlasEntry} atlas
+ * @returns {void}
+ */
+function paintAtlas(atlas) {
+    const resolution = atlas.resolution;
+    const context = atlas.canvas.getContext("2d");
+    context.clearRect(0, 0, atlas.canvas.width, atlas.canvas.height);
     context.lineCap = "round";
     context.lineJoin = "round";
-    for (const frame of frames) {
+    for (const frame of atlas.frames) {
         const drawn = frame.drawn;
         context.save();
         context.scale(resolution, resolution);
@@ -69,20 +123,6 @@ function drawAtlas(entries, resolution, maxTextureSize) {
         drawn.draw(context, drawn.width, drawn.height);
         context.restore();
     }
-    const source = new CanvasSource({
-        resource: canvas,
-        resolution,
-        scaleMode: "linear",
-        autoGenerateMipmaps: true,
-    });
-    const texturesByName = new Map();
-    for (const frame of frames) {
-        texturesByName.set(frame.drawn.name, new Texture({
-            source,
-            frame: new Rectangle(frame.x, frame.y, frame.drawn.width, frame.drawn.height),
-        }));
-    }
-    return texturesByName;
 }
 
 /**

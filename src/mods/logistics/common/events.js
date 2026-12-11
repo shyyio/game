@@ -1,54 +1,8 @@
-import {AbstractChunkRoutedEvent, AbstractEvent} from "@spup/sdk";
+import {AbstractEvent} from "@spup/sdk";
 
 /**
- * A pole-pole wire was added; also the chunk-sync payload, emitted at both endpoints' chunks.
- */
-export class LogicWireSetEvent extends AbstractChunkRoutedEvent {
-
-    static wireFields = {
-        aObjectRef: "int64",
-        bObjectRef: "int64",
-    };
-
-    /**
-     * @param {number} x - one endpoint's tile
-     * @param {number} y
-     * @param {number} aObjectRef
-     * @param {number} bObjectRef
-     */
-    constructor(x, y, aObjectRef, bObjectRef) {
-        super(x, y);
-        this.aObjectRef = aObjectRef;
-        this.bObjectRef = bObjectRef;
-    }
-}
-
-/**
- * A pole-pole wire was removed.
- */
-export class LogicWireClearEvent extends AbstractChunkRoutedEvent {
-
-    static wireFields = {
-        aObjectRef: "int64",
-        bObjectRef: "int64",
-    };
-
-    /**
-     * @param {number} x - one endpoint's tile
-     * @param {number} y
-     * @param {number} aObjectRef
-     * @param {number} bObjectRef
-     */
-    constructor(x, y, aObjectRef, bObjectRef) {
-        super(x, y);
-        this.aObjectRef = aObjectRef;
-        this.bObjectRef = bObjectRef;
-    }
-}
-
-/**
- * A terminal's network snapshot, answered directly to the requesting session: the devices wired
- * to the terminal's network (the terminal itself excluded) and the terminal's rules, both
+ * A terminal's network snapshot, answered directly to the requesting session: the devices on
+ * the terminal's network (the terminal itself excluded) and the terminal's rules, both
  * parallel-array style.
  */
 export class LogicSnapshotEvent extends AbstractEvent {
@@ -76,7 +30,7 @@ export class LogicSnapshotEvent extends AbstractEvent {
 
     /**
      * @param {number} objectRef - the requested terminal
-     * @param {number} linked - 1 when the terminal is wired to a pole
+     * @param {number} linked - 1 when a trace covers the terminal's pin
      * @param {number} tier
      * @param {number[]} deviceObjectRefs
      * @param {number[]} deviceTypeIds

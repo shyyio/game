@@ -12,7 +12,8 @@ import DeviceSettings, {
     DEVICE_SETTING_UI_SCALE, DEVICE_SETTING_DETAIL_OVERLAY,
 } from "@/client/state/DeviceSettings.js";
 import {applyUiScale, UI_SCALE_NORMAL, UI_SCALE_MIN, UI_SCALE_MAX, UI_SCALE_STEP} from "@/client/hud/UiScale.js";
-import {applyTheme, THEME_NAMES, THEME_DEFAULT} from "@/client/Theme.js";
+import {applyTheme} from "@/client/Theme.js";
+import {THEME_NAMES, THEME_DEFAULT} from "@/common/ThemedColor.js";
 import Fullscreen from "@/client/Fullscreen.js";
 import ReducedMotion from "@/client/ReducedMotion.js";
 import Mobile from "@/client/Mobile.js";

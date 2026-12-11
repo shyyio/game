@@ -6,23 +6,29 @@ import {
     TILE_SIZE,
     BUS,
     BUS_LINE_WIDTH,
+    getBoldTextureName,
     strokePolyline,
 } from "@spup/sdk/client";
 import {PipeType, TankType} from "../common/objectTypes.js";
 
+// How much wider a hovered pipe strokes its bus.
+const BOLD_WEIGHT = 1.6;
+const PLAIN_WEIGHT = 1;
 // A pipe joined up and down: the still its tool shows.
 const PIPE_MASK_STRAIGHT = (1 << Direction.UP) | (1 << Direction.DOWN);
 
 /**
- * The pipe's join masks, and its still.
+ * The pipe's join masks, each also bold, and its still.
  * @returns {DrawnTextureEntry[]}
  */
 export function collectPipeTextures() {
     const entries = [];
     for (let mask = 0; mask < 1 << DIRECTIONS.length; mask += 1) {
-        entries.push(new DrawnTextureEntry(`${PipeType.textureName}/${mask}`, TILE_SIZE, TILE_SIZE, context => drawPipe(context, mask)));
+        const name = `${PipeType.textureName}/${mask}`;
+        entries.push(new DrawnTextureEntry(name, TILE_SIZE, TILE_SIZE, context => drawPipe(context, mask, PLAIN_WEIGHT)));
+        entries.push(new DrawnTextureEntry(getBoldTextureName(name), TILE_SIZE, TILE_SIZE, context => drawPipe(context, mask, BOLD_WEIGHT)));
     }
-    entries.push(new DrawnTextureEntry(PipeType.textureName, TILE_SIZE, TILE_SIZE, context => drawPipe(context, PIPE_MASK_STRAIGHT)));
+    entries.push(new DrawnTextureEntry(PipeType.textureName, TILE_SIZE, TILE_SIZE, context => drawPipe(context, PIPE_MASK_STRAIGHT, PLAIN_WEIGHT)));
     return entries;
 }
 
@@ -46,11 +52,12 @@ export function collectSymbolIcons() {
  * A bus segment from the center to each joined edge, round at the center.
  * @param {CanvasRenderingContext2D} context
  * @param {number} mask one bit per joined direction
+ * @param {number} weight - the multiple of the plain bus width to stroke at
  */
-function drawPipe(context, mask) {
+function drawPipe(context, mask, weight) {
     const center = TILE_SIZE / 2;
-    context.strokeStyle = BUS;
-    context.lineWidth = BUS_LINE_WIDTH;
+    context.strokeStyle = BUS.css;
+    context.lineWidth = BUS_LINE_WIDTH * weight;
     context.beginPath();
     context.moveTo(center, center);
     context.lineTo(center + 0.01, center);

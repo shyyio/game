@@ -1,18 +1,90 @@
 import {AbstractChunkedDrawLayer} from "@/client/layers/AbstractChunkedDrawLayer.js";
 import {TILE_SIZE} from "@/client/constants.js";
 import {chunkKeyAt} from "@/common/util.js";
+import {portAt} from "@/common/portGeometry.js";
 import {Direction} from "@/common/constants.js";
-import {MAP_TILE_COLOR} from "@/client/Theme.js";
+import {BODY_STROKE} from "@/common/schematicPalette.js";
 import {ObjectClientEntry} from "@/client/state/ObjectsState.js";
 import {ObjectSprite} from "@/client/layers/ObjectSprite.js";
-import {Sprite} from "pixi.js";
-import {collectConnectedPads, getPadTextureName} from "@/client/schematic/objectSymbols.js";
+import {Sprite, Graphics} from "pixi.js";
+import {collectConnectedPads, getPadTextureName, getBodyRect} from "@/client/schematic/objectSymbols.js";
 
 // A tile and the four beside it.
 const NEIGHBORHOOD_OFFSETS = [[0, 0], [0, -1], [1, 0], [0, 1], [-1, 0]];
 
 // How wide a conveyor's line draws in map mode, in world pixels.
 export const MAP_LINE_WIDTH = TILE_SIZE / 4;
+// How far off a line-drawn object's line, in world pixels, the pointer still counts as on it.
+export const LINE_HOVER_REACH = 10;
+const BOLD_SUFFIX = "-bold";
+// How much of a fluid's color its wash keeps.
+const WASH_STRENGTH = 0.4;
+const WHITE_CHANNEL = 0xff;
+
+/**
+ * A color washed out toward white, for a fill that tints what lies under it.
+ * @param {number} color
+ * @returns {number}
+ */
+export function getWashedColor(color) {
+    let washed = 0;
+    for (const shift of [16, 8, 0]) {
+        const channel = (color >> shift) & WHITE_CHANNEL;
+        washed |= Math.round(WHITE_CHANNEL + (channel - WHITE_CHANNEL) * WASH_STRENGTH) << shift;
+    }
+    return washed;
+}
+
+/**
+ * The hovered look of a line-drawn texture: its lines stroked bold.
+ * @param {string} textureName
+ * @returns {string}
+ */
+export function getBoldTextureName(textureName) {
+    return `${textureName}${BOLD_SUFFIX}`;
+}
+
+/**
+ * @param {Point} point
+ * @param {Point} from
+ * @param {Point} to
+ * @returns {number}
+ */
+export function getDistanceToSegment(point, from, to) {
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const lengthSquared = dx * dx + dy * dy;
+    let t = 0;
+    if (lengthSquared > 0) {
+        t = Math.min(Math.max(((point.x - from.x) * dx + (point.y - from.y) * dy) / lengthSquared, 0), 1);
+    }
+    return Math.hypot(point.x - from.x - t * dx, point.y - from.y - t * dy);
+}
+
+/**
+ * Whether a world point lies within hover reach of an object's line paths; a one-point path is a
+ * dot.
+ * @param {Point} point
+ * @param {number} tileX - the origin tile the paths are measured from
+ * @param {number} tileY
+ * @param {Point[][]} paths - in tiles from the origin tile's center
+ * @returns {boolean}
+ */
+export function isPointOnLine(point, tileX, tileY, paths) {
+    const toWorld = vertex => ({x: (tileX + 0.5 + vertex.x) * TILE_SIZE, y: (tileY + 0.5 + vertex.y) * TILE_SIZE});
+    for (const path of paths) {
+        const vertices = path.map(toWorld);
+        if (vertices.length === 1 && getDistanceToSegment(point, vertices[0], vertices[0]) <= LINE_HOVER_REACH) {
+            return true;
+        }
+        for (let i = 1; i < vertices.length; i += 1) {
+            if (getDistanceToSegment(point, vertices[i - 1], vertices[i]) <= LINE_HOVER_REACH) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
 
 /**
  * Traces a tile's map-mode line, from its center to each side's edge; a tile joined on no side
@@ -67,6 +139,14 @@ export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
          * @type {Map<number, Sprite[]>}
          */
         this._padSprites = new Map();
+        /**
+         * @type {Set<number>}
+         */
+        this._boldIds = new Set();
+        /**
+         * @type {Map<number, Graphics>}
+         */
+        this._bodyFills = new Map();
     }
 
     get layerIndex() {
@@ -109,6 +189,26 @@ export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
     }
 
     /**
+     * Draws these objects of this layer bold and the rest plain.
+     * @param {number[]} ids
+     * @returns {void}
+     */
+    showBold(ids) {
+        const previousIds = this._boldIds;
+        this._boldIds = new Set(ids);
+        for (const id of previousIds) {
+            if (!this._boldIds.has(id) && this._objects.has(id)) {
+                this._rebuild(this.cache.get(id));
+            }
+        }
+        for (const id of this._boldIds) {
+            if (!previousIds.has(id)) {
+                this._rebuild(this.cache.get(id));
+            }
+        }
+    }
+
+    /**
      * Re-resolves a patched entry's state-dependent texture.
      * @param {CacheEntry} entry
      * @returns {void}
@@ -118,6 +218,22 @@ export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
             return;
         }
         this._rebuild(entry);
+    }
+
+    /**
+     * Re-resolves this layer's objects whose input ports a tool's preview object reaches.
+     * @param {ObjectPreviewEntry} preview
+     * @returns {void}
+     */
+    onCachePreviewChange(preview) {
+        for (const port of preview.data.type.getSurfacePortsByKind("outputPorts")) {
+            const placed = portAt(port, preview.tileX, preview.tileY, preview.data.direction);
+            for (const entry of this.cache.getObjectsAt(placed.x, placed.y, this._type.positionLayer)) {
+                if (entry.data.type === this._type) {
+                    this._rebuild(entry);
+                }
+            }
+        }
     }
 
     /**
@@ -153,6 +269,7 @@ export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
         sprite.texture = this.textureCache.get(this._getTextureName(entry));
         // The map line may follow the neighbors too.
         this._dirtyChunks.add(chunkKeyAt(sprite.tileX, sprite.tileY));
+        this._rebuildBodyFill(entry, sprite);
         if (!this._hasPads()) {
             return;
         }
@@ -174,6 +291,35 @@ export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
     }
 
     /**
+     * Redraws one object's body fill: its color washed out and multiplied over the body, so the
+     * symbol's strokes stay on top.
+     * @param {CacheEntry} entry
+     * @param {ObjectSprite} sprite
+     * @private
+     */
+    _rebuildBodyFill(entry, sprite) {
+        const fill = this._type.getBodyFillOrNull(entry.data);
+        let graphics = this._bodyFills.get(entry.id);
+        if (fill === null) {
+            if (graphics !== undefined) {
+                graphics.clear();
+            }
+            return;
+        }
+        if (graphics === undefined) {
+            graphics = new Graphics();
+            graphics.blendMode = "multiply";
+            sprite.addChild(graphics);
+            this._bodyFills.set(entry.id, graphics);
+        }
+        const body = getBodyRect(this._type);
+        const height = (body.bottom - body.top) * Math.min(fill.fraction, 1);
+        graphics.clear();
+        graphics.rect(body.left - sprite.texture.width / 2, body.bottom - height - sprite.texture.height / 2, body.right - body.left, height);
+        graphics.fill(getWashedColor(fill.color));
+    }
+
+    /**
      * Whether this type draws as a symbol whose ports carry pads.
      * @returns {boolean}
      * @private
@@ -189,7 +335,11 @@ export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
      * @private
      */
     _getTextureName(entry) {
-        return this._type.getTextureNameAt(this.cache, entry.tileX, entry.tileY, entry.data.direction, entry.data);
+        const textureName = this._type.getTextureNameAt(this.cache, entry.tileX, entry.tileY, entry.data.direction, entry.data);
+        if (this._boldIds.has(entry.id)) {
+            return getBoldTextureName(textureName);
+        }
+        return textureName;
     }
 
     /**
@@ -217,6 +367,8 @@ export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
         sprite.destroy({children: true});
         this._objects.delete(id);
         this._padSprites.delete(id);
+        this._bodyFills.delete(id);
+        this._boldIds.delete(id);
 
         const node = this._chunks.get(chunkKey);
         this._memberRemoved(chunkKey, node === undefined || node.isEmpty);
@@ -230,22 +382,20 @@ export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
      * @returns {void}
      */
     _drawChunkGeometry(chunkKey, graphics) {
-        let color;
+        let color = BODY_STROKE.color;
         if (this._type.mapColor !== null) {
-            color = this._type.mapColor;
-        } else {
-            color = MAP_TILE_COLOR;
+            color = this._type.mapColor.color;
         }
         const sprites = this._chunks.get(chunkKey).spriteList;
         for (const sprite of sprites) {
-            const sides = this._getMapSidesBySprite(sprite);
+            const sides = this._getLineSidesBySprite(sprite);
             if (sides !== null) {
                 traceMapLine(graphics, sprite.tileX, sprite.tileY, sides);
             }
         }
         strokeMapLines(graphics, color);
         for (const sprite of sprites) {
-            if (this._getMapSidesBySprite(sprite) === null) {
+            if (this._getLineSidesBySprite(sprite) === null) {
                 for (const cell of this._type.geometry.getTilesByDirection(sprite.direction)) {
                     graphics.rect(
                         (sprite.tileX + cell.x) * TILE_SIZE,
@@ -264,7 +414,7 @@ export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
      * @returns {Direction[]|null}
      * @private
      */
-    _getMapSidesBySprite(sprite) {
-        return this._type.getMapSidesAt(this.cache, sprite.tileX, sprite.tileY, sprite.direction, this.cache.get(sprite.id).data);
+    _getLineSidesBySprite(sprite) {
+        return this._type.getLineSidesAt(this.cache, sprite.tileX, sprite.tileY, sprite.direction, this.cache.get(sprite.id).data);
     }
 }

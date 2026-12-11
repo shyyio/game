@@ -216,11 +216,12 @@ export async function createClient(app, viewport, props) {
     client.cache.subscribe("placementLimits.bonusTypeIds", resyncLimitTexts);
 
     /**
-     * Reverses everything above that outlives a Client/viewport teardown: the reconnect loop,
-     * its window listeners, and the local sim's tick interval.
+     * Reverses everything above that outlives a Client/viewport teardown: the client's theme
+     * listeners, the reconnect loop, its window listeners, and the local sim's tick interval.
      * @returns {void}
      */
     function destroy() {
+        client.shutdown();
         delete window.dumpGameState;
         session.disconnect();
         if (unsubWindowFocus !== null) {

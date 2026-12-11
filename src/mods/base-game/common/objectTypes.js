@@ -9,6 +9,7 @@ import {
     MachineBehavior,
     GeneratorBehavior,
     Direction,
+    SignalPinDefinition,
 } from "@spup/sdk";
 import {
     RESOURCE_WATER,
@@ -130,7 +131,7 @@ function machine(name, label, {toolId, inputPorts, outputPorts, recipes, process
         inspectable: true,
         placement: new PlacementRule({shouldReplaceSameKind: true}),
         behavior: new MachineBehavior({processingTicks, recipes, fallback: ITEM_TYPE_WASTE, workerCost}),
-        wireAnchor: {x: 0.5, y: 0.2},
+        signalPin: new SignalPinDefinition(-1, 0),
     });
 }
 

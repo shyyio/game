@@ -4,23 +4,22 @@ import {
     Sprite,
     TILE_SIZE,
     chunkKeyAt,
+    getBoldTextureName,
     getOrAdd,
     removeFromGroup,
     traceMapLine,
     strokeMapLines,
+    WIRE,
+    VIA,
+    ELEVATED_WIRE,
 } from "@spup/sdk/client";
-import {
-    MAP_COLOR_BELT,
-    MAP_COLOR_BELT_TUNNEL,
-    MAP_COLOR_BELT_ELEVATED_1,
-    getBeltTextureName,
-} from "../common/constants.js";
+import {getBeltTextureName} from "../common/constants.js";
 
 // Map-mode fills a chunk's belts draw, one pass per color.
 const BELT_MAP_COLORS = [
-    MAP_COLOR_BELT,
-    MAP_COLOR_BELT_TUNNEL,
-    MAP_COLOR_BELT_ELEVATED_1,
+    WIRE,
+    VIA,
+    ELEVATED_WIRE,
 ];
 
 /**
@@ -41,6 +40,10 @@ export class BeltDrawLayer extends AbstractChunkedDrawLayer {
          * @type {Map<number, Set<BeltEntry>>}
          */
         this._chunkBelts = new Map();
+        /**
+         * @type {Map<number, BeltEntry>}
+         */
+        this._boldBelts = new Map();
     }
 
     get layerIndex() {
@@ -63,6 +66,7 @@ export class BeltDrawLayer extends AbstractChunkedDrawLayer {
      */
     removeBelt(belt) {
         const chunkKey = chunkKeyAt(belt.x, belt.y);
+        this._boldBelts.delete(belt.id);
         removeFromGroup(this._chunkBelts, chunkKey, belt);
         this._memberRemoved(chunkKey, !this._chunkBelts.has(chunkKey));
     }
@@ -74,6 +78,27 @@ export class BeltDrawLayer extends AbstractChunkedDrawLayer {
      */
     markBeltStale(belt) {
         this._dirtyChunks.add(chunkKeyAt(belt.x, belt.y));
+    }
+
+    /**
+     * Draws these belts of this level bold and the rest plain.
+     * @param {BeltEntry[]} belts
+     * @returns {void}
+     */
+    showBold(belts) {
+        const boldIds = new Set(belts.map(belt => belt.id));
+        for (const belt of this._boldBelts.values()) {
+            if (!boldIds.has(belt.id)) {
+                this._boldBelts.delete(belt.id);
+                this.markBeltStale(belt);
+            }
+        }
+        for (const belt of belts) {
+            if (!this._boldBelts.has(belt.id)) {
+                this._boldBelts.set(belt.id, belt);
+                this.markBeltStale(belt);
+            }
+        }
     }
 
     /**
@@ -97,7 +122,10 @@ export class BeltDrawLayer extends AbstractChunkedDrawLayer {
             child.destroy();
         }
         for (const belt of this._getBeltsByChunkKey(chunkKey)) {
-            const textureName = getBeltTextureName(belt.incoming, belt.direction, belt.type, this._belts.hasChevron(belt.id));
+            let textureName = getBeltTextureName(belt.incoming, belt.direction, belt.type, this._belts.hasChevron(belt.id));
+            if (this._boldBelts.has(belt.id)) {
+                textureName = getBoldTextureName(textureName);
+            }
             const sprite = new Sprite(this.textureCache.get(textureName));
             sprite.position.set(belt.x * TILE_SIZE, belt.y * TILE_SIZE);
             sprites.addChild(sprite);
@@ -126,7 +154,7 @@ export class BeltDrawLayer extends AbstractChunkedDrawLayer {
                     traceMapLine(graphics, belt.x, belt.y, [Direction.invert(belt.incoming), belt.direction]);
                 }
             }
-            strokeMapLines(graphics, color);
+            strokeMapLines(graphics, color.color);
         }
     }
 

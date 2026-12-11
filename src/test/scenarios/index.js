@@ -1,6 +1,4 @@
 import {BlankScenario} from "@/test/scenarios/BlankScenario.js";
-import {ElevatedScenario} from "@/test/scenarios/ElevatedScenario.js";
-import {LogicScenario} from "@/test/scenarios/LogicScenario.js";
 import {ProductionLineScenario} from "@/test/scenarios/ProductionLineScenario.js";
 import {ProductionLogScenario} from "@/test/scenarios/ProductionLogScenario.js";
 import {SteelCoolingScenario} from "@/test/scenarios/SteelCoolingScenario.js";
@@ -12,8 +10,6 @@ export {SCENARIO_PARAM};
 
 const SCENARIOS = [
     new BlankScenario(),
-    new ElevatedScenario(),
-    new LogicScenario(),
     new ProductionLineScenario(),
     new ProductionLogScenario(),
     new SteelCoolingScenario(),

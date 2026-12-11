@@ -41,8 +41,8 @@ class LogicRulesSystem extends AbstractSystem {
 }
 
 /**
- * A logic terminal: the config surface of its network. One per network, enforced at wire time
- * (LogisticsSimMod); its rules run every tick, top-down, first writer per device winning.
+ * A logic terminal: the config surface of its network. One per network, enforced at placement
+ * (LogicNetworkIndex); its rules run every tick, top-down, first writer per device winning.
  */
 export class LogicTerminalBehavior extends AbstractBehavior {
 
@@ -92,7 +92,7 @@ export class LogicTerminalBehavior extends AbstractBehavior {
     /**
      * @private
      * @param {GameEngine} engine
-     * @param {LogicNetwork|null} network - null when the terminal is unwired
+     * @param {LogicNetwork|null} network - null when no trace covers its pin
      * @param {LogicRule} rule
      * @param {Set<number>} claimed - device objectRefs already written this evaluation
      * @returns {void}
@@ -134,7 +134,7 @@ export class LogicTerminalBehavior extends AbstractBehavior {
     /**
      * A condition's live value: the device key's read, or the stored total for the item type —
      * network-wide, or one container's when the condition names a device; null suspends the rule
-     * (dead/unwired device or unexposed key).
+     * (dead/off-network device or unexposed key).
      * @private
      * @param {GameEngine} engine
      * @param {LogicNetwork} network

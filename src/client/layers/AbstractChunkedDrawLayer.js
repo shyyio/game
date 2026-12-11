@@ -38,6 +38,14 @@ export class AbstractChunkedDrawLayer extends AbstractDrawLayer {
     }
 
     /**
+     * Redraws the map-mode geometry in the theme's colors; sprites show the repainted textures.
+     * @returns {void}
+     */
+    restyle() {
+        this._applyMapMode();
+    }
+
+    /**
      * Optional hook: applies a map-mode change; by default re-applies every mounted chunk's mode.
      * @returns {void}
      */

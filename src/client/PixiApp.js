@@ -7,7 +7,7 @@ import Mobile from "@/client/Mobile.js";
 import {MobileTouchInput} from "@/client/input/MobileTouchInput.js";
 import {GAME_FONT, MAX_VIEWPORT_SCALE, MIN_VIEWPORT_SCALE, FPS_CAP_VALUES, FPS_CAP_DEFAULT} from "@/client/constants.js";
 import DeviceSettings, {DEVICE_SETTING_FPS_CAP} from "@/client/state/DeviceSettings.js";
-import {PAPER} from "@/client/schematic/schematicStyle.js";
+import {PAPER} from "@/common/schematicPalette.js";
 
 const gameWidth = () => window.innerWidth;
 const gameHeight = () => window.innerHeight + 64;
@@ -93,7 +93,7 @@ export async function createPixiApp() {
     const app = new Application();
 
     await app.init({
-        background: PAPER,
+        background: PAPER.color,
         resolution: window.devicePixelRatio,
         resizeTo: window,
         autoDensity: true,

@@ -1,16 +1,12 @@
 import {AbstractSimMod, chunkKeyAt} from "@spup/sdk";
 import {
     SetGateOpenMessage,
-    WireLinkMessage,
-    WireUnlinkMessage,
     LogicSnapshotRequestMessage,
     ConfigureLogicRulesMessage,
 } from "./common/messages.js";
 import {LogicSnapshotEvent} from "./common/events.js";
 import {isGateType, isTerminalType} from "./common/objectTypes.js";
 import {
-    isWithinWireRange,
-    LOGIC_WIRE_TABLE,
     LOGIC_RULE_TABLE,
     LOGIC_CONDITION_TABLE,
     LOGIC_RULE_CAP,
@@ -22,12 +18,6 @@ import {
 } from "./common/constants.js";
 import {LogicNetworkIndex} from "./sim/LogicNetworkIndex.js";
 import {LogicRule, LogicRuleCache, LogicCondition} from "./sim/LogicRuleCache.js";
-
-/**
- * @typedef {Object} WireEndpoints
- * @property {number} aEid
- * @property {number} bEid
- */
 
 /**
  * Handles the Logistics mod's session messages; all tick logic lives in the behaviors.
@@ -47,10 +37,7 @@ export class LogisticsSimMod extends AbstractSimMod {
      * @returns {object[]}
      */
     serializeTables() {
-        return [
-            ...this._engine.resolve(LogicNetworkIndex).serializeTables(),
-            ...this._engine.resolve(LogicRuleCache).serializeTables(),
-        ];
+        return this._engine.resolve(LogicRuleCache).serializeTables();
     }
 
     /**
@@ -58,7 +45,6 @@ export class LogisticsSimMod extends AbstractSimMod {
      * @returns {void}
      */
     deserializeTables(tablesByName) {
-        this._engine.resolve(LogicNetworkIndex).deserializeTables(tablesByName.get(LOGIC_WIRE_TABLE));
         this._engine.resolve(LogicRuleCache).deserializeTables(
             tablesByName.get(LOGIC_RULE_TABLE),
             tablesByName.get(LOGIC_CONDITION_TABLE),
@@ -74,14 +60,6 @@ export class LogisticsSimMod extends AbstractSimMod {
     onSessionMessage(message, session, game) {
         if (message instanceof SetGateOpenMessage) {
             this._dispatchSetGateOpen(message, session, game);
-            return true;
-        }
-        if (message instanceof WireLinkMessage) {
-            this._dispatchWireLink(message, session, game);
-            return true;
-        }
-        if (message instanceof WireUnlinkMessage) {
-            this._dispatchWireUnlink(message, session, game);
             return true;
         }
         if (message instanceof LogicSnapshotRequestMessage) {
@@ -122,148 +100,6 @@ export class LogisticsSimMod extends AbstractSimMod {
             return;
         }
         engine.placed.getBehaviorByTypeId(objectTypeId).requestOpen(engine, eid, message.isOpen);
-    }
-
-    /**
-     * Resolves a wire message's endpoints into eids; null when either endpoint is missing or not
-     * wireable, the wire is out of range, or the sender lacks build rights.
-     * @param {WireLinkMessage|WireUnlinkMessage} message
-     * @param {AbstractSession} session
-     * @param {Game} game
-     * @returns {WireEndpoints|null}
-     * @private
-     */
-    _resolveWireEndpoints(message, session, game) {
-        const engine = game.simEngine;
-        const aEid = engine.placed.getEidByObjectRefOrNull(message.aObjectRef);
-        const bEid = engine.placed.getEidByObjectRefOrNull(message.bObjectRef);
-        if (aEid === null || bEid === null || aEid === bEid) {
-            return null;
-        }
-        const wireable = eid => {
-            const type = engine.placed.getObjectTypeByTypeId(engine.placed.getObjectTypeIdByEid(eid));
-            return type !== undefined && type.wireAnchor !== null;
-        };
-        if (!wireable(aEid) || !wireable(bEid)) {
-            return null;
-        }
-        const position = engine.Position;
-        if (!isWithinWireRange(position.x[aEid], position.y[aEid], position.x[bEid], position.y[bEid])) {
-            return null;
-        }
-        // Mod messages bypass the core placement gate, so wires check build rights themselves.
-        if (!engine.canBuildIn(session.playerRef, chunkKeyAt(position.x[aEid], position.y[aEid]))
-            || !engine.canBuildIn(session.playerRef, chunkKeyAt(position.x[bEid], position.y[bEid]))) {
-            return null;
-        }
-        return {aEid, bEid};
-    }
-
-    /**
-     * Adds a wire between two wireable endpoints.
-     * @param {WireLinkMessage} message
-     * @param {AbstractSession} session
-     * @param {Game} game
-     * @private
-     */
-    _dispatchWireLink(message, session, game) {
-        const endpoints = this._resolveWireEndpoints(message, session, game);
-        if (endpoints === null) {
-            return;
-        }
-        const engine = game.simEngine;
-        const networks = engine.resolve(LogicNetworkIndex);
-        if (this._isWireBreakingTerminalRule(engine, networks, endpoints)) {
-            return;
-        }
-        networks.wire(engine.placed.getObjectRefByEid(endpoints.aEid), engine.placed.getObjectRefByEid(endpoints.bEid));
-    }
-
-    /**
-     * Whether the wire would leave a network with more than one terminal: it merges two sides
-     * (components, or still-unwired single endpoints) that each hold one.
-     * @param {GameEngine} engine
-     * @param {LogicNetworkIndex} networks
-     * @param {{aEid: number, bEid: number}} endpoints
-     * @returns {boolean}
-     * @private
-     */
-    _isWireBreakingTerminalRule(engine, networks, endpoints) {
-        const aObjectRef = engine.placed.getObjectRefByEid(endpoints.aEid);
-        const bObjectRef = engine.placed.getObjectRefByEid(endpoints.bEid);
-        const aNetwork = networks.getNetworkByObjectRefOrNull(aObjectRef);
-        const bNetwork = networks.getNetworkByObjectRefOrNull(bObjectRef);
-        if (aNetwork !== null && bNetwork !== null && aNetwork.id === bNetwork.id) {
-            return false;
-        }
-        return this._hasTerminalOnSide(engine, aNetwork, aObjectRef)
-            && this._hasTerminalOnSide(engine, bNetwork, bObjectRef);
-    }
-
-    /**
-     * Whether a wire endpoint's side holds a terminal: its network when it has one, else the
-     * endpoint itself.
-     * @param {GameEngine} engine
-     * @param {LogicNetwork|null} network
-     * @param {number} objectRef
-     * @returns {boolean}
-     * @private
-     */
-    _hasTerminalOnSide(engine, network, objectRef) {
-        if (network === null) {
-            return this._isTerminalObject(engine, objectRef);
-        }
-        return this._hasTerminal(engine, network);
-    }
-
-    /**
-     * @param {GameEngine} engine
-     * @param {number} objectRef
-     * @returns {boolean}
-     * @private
-     */
-    _isTerminalObject(engine, objectRef) {
-        const eid = engine.placed.getEidByObjectRefOrNull(objectRef);
-        if (eid === null) {
-            return false;
-        }
-        const type = engine.placed.getObjectTypeByTypeId(engine.placed.getObjectTypeIdByEid(eid));
-        return type !== undefined && isTerminalType(type);
-    }
-
-    /**
-     * Whether the network holds a live terminal.
-     * @param {GameEngine} engine
-     * @param {LogicNetwork} network
-     * @returns {boolean}
-     * @private
-     */
-    _hasTerminal(engine, network) {
-        for (const deviceId of network.deviceIds) {
-            if (this._isTerminalObject(engine, deviceId)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * Removes the wire between the endpoints.
-     * @param {WireUnlinkMessage} message
-     * @param {AbstractSession} session
-     * @param {Game} game
-     * @private
-     */
-    _dispatchWireUnlink(message, session, game) {
-        const endpoints = this._resolveWireEndpoints(message, session, game);
-        if (endpoints === null) {
-            return;
-        }
-        const engine = game.simEngine;
-        engine.resolve(LogicNetworkIndex).unwire(
-            engine.placed.getObjectRefByEid(endpoints.aEid),
-            engine.placed.getObjectRefByEid(endpoints.bEid),
-        );
     }
 
     /**
