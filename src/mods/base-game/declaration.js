@@ -1,4 +1,4 @@
-import {AbstractModDeclaration, MarketListingEntry, ItemType, ItemAgeFrameEntry, ItemCategory} from "@spup/sdk";
+import {AbstractModDeclaration, MarketListingEntry, ItemType, ItemCategory} from "@spup/sdk";
 import {ExtractorType, MACHINE_TYPES} from "./common/objectTypes.js";
 import {RESOURCE_TYPES} from "./common/resourceTypes.js";
 import {
@@ -28,14 +28,6 @@ import {
     NPC_PRICE_MUSHROOM_SPORE,
 } from "./common/constants.js";
 import {NOISE_CHANNELS, BIOMES} from "./common/terrain.js";
-
-// Raw steel leaves the furnace glowing and cools over seven ticks to the plain glyph color.
-const RAW_STEEL_COOLING = [
-    new ItemAgeFrameEntry(0xE02010, 0),
-    new ItemAgeFrameEntry(0xF07818, 3),
-    new ItemAgeFrameEntry(0xB89020, 5),
-    new ItemAgeFrameEntry(0x840084, 7),
-];
 
 /**
  * The real game content: the whole production chain, from primary extraction through the
@@ -78,7 +70,7 @@ export class BaseGameDeclaration extends AbstractModDeclaration {
                 [ITEM_TYPE_IRON_ORE]: new ItemType("Iron Ore", "FE"),
                 [ITEM_TYPE_COAL]: new ItemType("Coal", "C"),
                 [ITEM_TYPE_COKE]: new ItemType("Coke", "CK"),
-                [ITEM_TYPE_RAW_STEEL]: new ItemType("Raw Steel", "ST", RAW_STEEL_COOLING),
+                [ITEM_TYPE_RAW_STEEL]: new ItemType("Raw Steel", "ST"),
                 [ITEM_TYPE_STEEL_PARTS]: new ItemType("Steel Parts", "SP"),
             }),
             new ItemCategory("Power Up", {
