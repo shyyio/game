@@ -28,6 +28,9 @@ const PAD_CODE_MAX_CAP = 6;
 const PAD_CODE_MAX_ITEMS = 2;
 const PAD_CODE_WILDCARD = "*";
 const MIN_ICON_SIZE = 10;
+// A tool icon's side, and the icon's own clearance inside it for its stroke.
+const TOOL_ICON_SIZE = TILE_SIZE;
+const TOOL_ICON_MARGIN = 4;
 export const SIGNAL_PIN_DOT_RADIUS = 6;
 const LINE_SPACING = 1.6;
 // The label never takes more of the body's height than this.
@@ -101,7 +104,8 @@ export class ConnectedPadEntry {
 }
 
 /**
- * A type's symbol and the connected overlay of each of its ports, item- and fluid-fed.
+ * A type's symbol, its tool icon when it has a symbol icon, and the connected overlay of each of its
+ * ports, item- and fluid-fed.
  * @param {ModRegistry} modRegistry
  * @param {ObjectType} type
  * @param {SymbolIconEntry|null} icon
@@ -115,6 +119,14 @@ export function collectSymbolTextures(modRegistry, type, icon) {
         bounds.height * TILE_SIZE,
         context => drawSymbol(context, modRegistry, type, icon),
     )];
+    if (icon !== null) {
+        entries.push(new DrawnTextureEntry(
+            getToolIconTextureName(type),
+            TOOL_ICON_SIZE,
+            TOOL_ICON_SIZE,
+            context => drawIcon(context, icon, TOOL_ICON_SIZE / 2, TOOL_ICON_SIZE / 2, TOOL_ICON_SIZE - 2 * TOOL_ICON_MARGIN),
+        ));
+    }
     for (const pad of getPortPads(type)) {
         const code = getPortCode(modRegistry, type, pad.port);
         for (const isFluid of [false, true]) {
@@ -156,6 +168,15 @@ export function collectConnectedPads(cache, entry) {
         }
     }
     return connected;
+}
+
+/**
+ * The type's symbol icon alone, drawn only for a type with one.
+ * @param {ObjectType} type
+ * @returns {string}
+ */
+export function getToolIconTextureName(type) {
+    return `tool/${type.name}`;
 }
 
 /**
