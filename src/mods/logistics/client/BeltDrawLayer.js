@@ -141,8 +141,7 @@ export class BeltDrawLayer extends AbstractChunkedDrawLayer {
     }
 
     /**
-     * Draws each belt's line into the chunk's pooled Graphics, one stroke per color; a buried belt
-     * has no map color and draws nothing.
+     * Draws each belt's line into the chunk's pooled Graphics, one stroke per color.
      * @param {number} chunkKey
      * @param {Graphics} graphics
      * @returns {void}

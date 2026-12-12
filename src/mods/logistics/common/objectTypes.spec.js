@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {Direction, LAYER_SURFACE, ObjectsView} from "@spup/sdk/client";
-import {RoadType, GateType, SplitterType, BeltType} from "./objectTypes.js";
+import {RoadType, GateType, SplitterType, BeltType, BeltUndergroundType, BeltTunnelDownType} from "./objectTypes.js";
 import {DRAW_LAYER_BELT} from "./constants.js";
 import {THEME_DEFAULT, THEME_HIGH_CONTRAST} from "@spup/sdk";
 
@@ -70,4 +70,8 @@ test("a belt's map color follows the theme", () => {
 
 test("a splitter maps in its belts' color", () => {
     assert.equal(SplitterType.mapColor, BeltType.mapColor);
+});
+
+test("an underground belt maps in its tunnel's color", () => {
+    assert.equal(BeltUndergroundType.mapColor, BeltTunnelDownType.mapColor);
 });

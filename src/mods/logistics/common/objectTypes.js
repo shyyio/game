@@ -163,6 +163,7 @@ export const BeltUndergroundType = new BeltObjectType({
     name: "BeltUnderground",
     beltKind: BELT_UNDERGROUND,
     label: "Underground belt",
+    mapColor: VIA,
     overworldVisible: false,
 });
 

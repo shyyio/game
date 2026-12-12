@@ -10,8 +10,8 @@ export const BODY_FILL = new ThemedColor([0xFBF1CC, 0xFFFFFF]);
 export const LABEL = new ThemedColor([0x1D5E6B, 0x003838]);
 export const WIRE = new ThemedColor([0x2F7D3A, 0x005000]);
 export const ELEVATED_WIRE = new ThemedColor([0xC2741C, 0x7A4600]);
-// The slate of a tunnel mouth's via.
-export const VIA = new ThemedColor([0x4A6488, 0x1E3A5A]);
+// The plum of a tunnel mouth's via.
+export const VIA = new ThemedColor([0x8A3A78, 0x4A0040]);
 export const BUS = new ThemedColor([0x2F4FB5, 0x000080]);
 // Signal pins and the traces that join them.
 export const SIGNAL = new ThemedColor([0x23808A, 0x004C4C]);
