@@ -15,6 +15,8 @@ export const VIA = new ThemedColor([0x4A6488, 0x1E3A5A]);
 export const BUS = new ThemedColor([0x2F4FB5, 0x000080]);
 // Signal pins and the traces that join them.
 export const SIGNAL = new ThemedColor([0x23808A, 0x004C4C]);
+// Resource patch outlines and their icons.
+export const RESOURCE_PATCH = new ThemedColor([0xA0782A, 0x5A3A00]);
 export const ROAD_EDGE = new ThemedColor([0x8A8170, 0x505050]);
 export const ITEM_STROKE = new ThemedColor([0x7E3A86, 0x500050]);
 export const ITEM_TEXT = new ThemedColor([0x29261F, 0x000000]);

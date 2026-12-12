@@ -1,6 +1,6 @@
 import {Direction} from "@/common/constants.js";
-import {chunkKeyAt, rotate} from "@/common/util.js";
-import {BLOCKED_REASON_CROSSES_CHUNK, BLOCKED_REASON_OCCUPIED} from "@/client/input/placementBlockedReasons.js";
+import {chunkKeyAt} from "@/common/util.js";
+import {BLOCKED_REASON_CROSSES_CHUNK, BLOCKED_REASON_OCCUPIED, BLOCKED_REASON_OFF_RESOURCE_PATCH} from "@/client/input/placementBlockedReasons.js";
 
 /**
  * @typedef {Object} PlacementCells
@@ -13,29 +13,8 @@ import {BLOCKED_REASON_CROSSES_CHUNK, BLOCKED_REASON_OCCUPIED} from "@/client/in
  */
 
 /**
- * The world tiles a `placeOn` type may be placed on: every extraction tile of every cached target
- * object, rotated by its facing.
- * @param {Client} client
- * @param {ObjectType} type
- * @returns {Point[]}
- */
-export function getPlaceOnTargetTiles(client, type) {
-    const tiles = [];
-    for (const entry of client.objects.values()) {
-        if (!type.placement.placeOn.includes(entry.data.type)) {
-            continue;
-        }
-        for (const tile of entry.data.type.extractionTiles) {
-            const cell = rotate({x: tile.x, y: tile.y, direction: Direction.UP}, entry.data.direction);
-            tiles.push({x: entry.tileX + cell.x, y: entry.tileY + cell.y});
-        }
-    }
-    return tiles;
-}
-
-/**
  * Classifies each geometry cell of `type` placed at (tileX, tileY) facing `direction`: crossing the
- * base chunk, off every placeOn target, or holding a non-overwritable occupant is blocked; holding
+ * base chunk, off every resource patch when the type needs one, or holding a non-overwritable occupant is blocked; holding
  * an overwritable occupant is overwrite (collected for deletion); otherwise clear. The whole
  * placement's veto (chunk, limit, mod) outranks any cell's reason.
  * @param {Client} client
@@ -51,10 +30,6 @@ export function evaluatePlacement(client, type, tileX, tileY, direction) {
         return {blockedCells: [], overwriteCells, clearCells: [], overwriteIds: [], blockedReason: null, isAlreadyPlaced: true};
     }
     const base = chunkKeyAt(tileX, tileY);
-    let targetKeys = null;
-    if (type.placement.placeOn.length > 0) {
-        targetKeys = new Set(getPlaceOnTargetTiles(client, type).map(tile => `${tile.x},${tile.y}`));
-    }
 
     // The first blocked cell's reason is the placement's.
     const bodyByKey = new Map();
@@ -70,14 +45,14 @@ export function evaluatePlacement(client, type, tileX, tileY, direction) {
             }
             continue;
         }
-        if (targetKeys !== null && !targetKeys.has(key)) {
+        if (type.placement.isOnResourcePatch && client.resourcePatches.getPatchAtOrNull(world.x, world.y) === null) {
             bodyByKey.set(key, {cell: world, state: "blocked"});
             if (blockedReason === null) {
-                blockedReason = `Needs ${type.placement.placeOn.map(target => target.label).join(" or ")}`;
+                blockedReason = BLOCKED_REASON_OFF_RESOURCE_PATCH;
             }
             continue;
         }
-        const occupant = getSolidOccupantAtOrNull(client, world.x, world.y, type.positionLayer);
+        const occupant = client.objects.getObjectAtOrNull(world.x, world.y, type.positionLayer);
         if (occupant === null) {
             bodyByKey.set(key, {cell: world, state: "clear"});
         } else if (isOccupantOverwritable(type, occupant, direction)) {
@@ -91,7 +66,7 @@ export function evaluatePlacement(client, type, tileX, tileY, direction) {
         }
     }
 
-    // Mirror the sim's per-layer positions: any footprint cell on a same-layer solid occupant is
+    // Mirror the sim's per-layer positions: any footprint cell on a same-layer occupant is
     // blocked (overwritten occupants excluded).
     const blockedCells = [];
     for (const {layer, cells} of type.getPositionLayerTilesByDirection(direction)) {
@@ -158,26 +133,7 @@ function isAlreadyPlacedAt(client, type, tileX, tileY, direction) {
 }
 
 /**
- * The topmost solid object covering the tile on `layer`, or null; a non-solid object (a water body)
- * occupies nothing.
- * @param {Client} client
- * @param {number} tileX
- * @param {number} tileY
- * @param {string} layer
- * @returns {CacheEntry|null}
- */
-function getSolidOccupantAtOrNull(client, tileX, tileY, layer) {
-    const stacked = client.objects.getObjectsAt(tileX, tileY, layer);
-    for (let i = stacked.length - 1; i >= 0; i -= 1) {
-        if (stacked[i].data.type.placement.isSolid) {
-            return stacked[i];
-        }
-    }
-    return null;
-}
-
-/**
- * Whether a solid object other than the overwritten ones covers the tile on `layer`.
+ * Whether an object other than the overwritten ones covers the tile on `layer`.
  * @param {Client} client
  * @param {number} tileX
  * @param {number} tileY
@@ -187,7 +143,7 @@ function getSolidOccupantAtOrNull(client, tileX, tileY, layer) {
  */
 function isOccupiedAt(client, tileX, tileY, layer, excludeIds) {
     return client.objects.getObjectsAt(tileX, tileY, layer)
-        .some(entry => entry.data.type.placement.isSolid && !excludeIds.has(entry.id));
+        .some(entry => !excludeIds.has(entry.id));
 }
 
 /**

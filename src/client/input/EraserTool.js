@@ -114,8 +114,7 @@ export class EraserTool extends AbstractTool {
     }
 
     /**
-     * Deletes the objects stacked on the tile's highest occupied layer, if any (an extractor and
-     * the non-solid resource beneath it go together).
+     * Deletes the objects on the tile's highest occupied layer, if any.
      * @private
      */
     _erase(tileX, tileY) {

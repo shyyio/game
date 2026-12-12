@@ -33,11 +33,14 @@ import {METRICS_SCHEMA, MetricsWriter, MetricsView} from "@/client/state/Metrics
 import {CLOCK_SCHEMA, ClockWriter, ClockView} from "@/client/state/ClockState.js";
 import {OBJECTS_SCHEMA, ObjectsWriter} from "@/client/state/ObjectsState.js";
 import {INSPECT_SCHEMA, InspectWriter, InspectView} from "@/client/state/InspectState.js";
-import {Direction} from "@/common/constants.js";
+import {Direction, GameSettingsKey} from "@/common/constants.js";
 import {chunkKeyAt} from "@/common/util.js";
 import {OVERWORLD_SCHEMA, OverworldWriter, OverworldView} from "@/client/state/OverworldState.js";
 import {OverworldDrawLayer} from "@/client/layers/OverworldDrawLayer.js";
 import {GridDrawLayer} from "@/client/layers/GridDrawLayer.js";
+import {ResourcePatchDrawLayer} from "@/client/layers/ResourcePatchDrawLayer.js";
+import {ResourcePatchIndex} from "@/common/ResourcePatchIndex.js";
+import {WorldNoise} from "@/common/WorldNoise.js";
 import {DotGridLayer} from "@/client/layers/DotGridLayer.js";
 import {PlacementFeedbackLayer} from "@/client/layers/PlacementFeedbackLayer.js";
 import {MarqueeLayer} from "@/client/layers/MarqueeLayer.js";
@@ -207,6 +210,7 @@ export class Client {
         this._buildStateCache();
         this.keybindings = new KeybindingCache(this);
         this._buildSharedWorldLayers();
+        this._buildResourcePatches();
         this._buildTools();
         this.hud = new Hud(this);
         this.subscription = new ChunkSubscription(this.viewport, this.cache, this.session, this.hud.statusLayer);
@@ -248,6 +252,26 @@ export class Client {
         this.cache.register("placementLimits", PLACEMENT_LIMITS_SCHEMA, new PlacementLimitsWriter(this.modRegistry, this.cache), new PlacementLimitsView(this.modRegistry));
         // The open-menu set rides to the sim as the inspect subscription, whoever changes it.
         this.cache.subscribe("inspect.openObjects", () => this._sendSetInspectedObjects());
+    }
+
+    /**
+     * Builds the resource patches over no seed, and rebuilds them on the one the game sends.
+     * @private
+     * @returns {void}
+     */
+    _buildResourcePatches() {
+        /**
+         * The resource patches under the world; patchless until the seed arrives.
+         * @type {ResourcePatchIndex}
+         */
+        this.resourcePatches = new ResourcePatchIndex(new WorldNoise(0, []), []);
+        this.resourcePatchLayer = new ResourcePatchDrawLayer(this.resourcePatches);
+        this.cache.subscribe("gameSettings.values", (key, value) => {
+            if (key === GameSettingsKey.SEED) {
+                this.resourcePatches = new ResourcePatchIndex(new WorldNoise(value, this.modRegistry.noiseChannels), this.modRegistry.resourceTypes);
+                this.resourcePatchLayer.setResourcePatches(this.resourcePatches);
+            }
+        });
     }
 
     /**
@@ -362,6 +386,7 @@ export class Client {
         this.drawLayerRegistry.add(this.overworldLayer);
         this.drawLayerRegistry.add(new DotGridLayer());
         this.drawLayerRegistry.add(this.gridDrawLayer);
+        this.drawLayerRegistry.add(this.resourcePatchLayer);
         this.drawLayerRegistry.add(this.placementFeedbackLayer);
         this.drawLayerRegistry.add(this.marqueeLayer);
         this.drawLayerRegistry.add(this.blueprintGhostLayer);

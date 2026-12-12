@@ -71,16 +71,16 @@ export class ClaimService {
             this.game.bus.publishTo(session.sessionRef, new ClaimResultEvent(chunkKey, check));
             return;
         }
-        const solidIds = this._getSolidObjectRefsByChunkKey(chunkKey);
+        const objectRefs = this._getObjectRefsByChunkKey(chunkKey);
         // An unclaim must empty the chunk; without the clear confirmation it is rejected.
-        if (solidIds.length > 0 && !clear) {
+        if (objectRefs.length > 0 && !clear) {
             this.game.bus.publishTo(session.sessionRef, new ClaimResultEvent(chunkKey, ClaimResult.CLAIM_RESULT_NOT_EMPTY));
             return;
         }
         const result = this.game.claims.unclaim(session.playerRef, chunkKey);
         if (result === ClaimResult.CLAIM_RESULT_OK) {
             // Engine-originated deletes bypass the placement gate the now-unclaimed chunk holds.
-            for (const objectRef of solidIds) {
+            for (const objectRef of objectRefs) {
                 this.game.simEngine.applyMessage(new DeleteObjectMessage(objectRef), PLAYER_REF_NONE);
             }
             this._publishChunkClaimUpdate(session, chunkKey, PLAYER_REF_NONE, ChunkPermission.PERMISSION_FRIENDS);
@@ -114,13 +114,12 @@ export class ClaimService {
     }
 
     /**
-     * The object refs of every solid object in a chunk; non-solid ground cover
-     * (resources, water) stays out.
+     * The object refs of every object in a chunk.
      * @private
      * @param {number} chunkKey
      * @returns {number[]}
      */
-    _getSolidObjectRefsByChunkKey(chunkKey) {
+    _getObjectRefsByChunkKey(chunkKey) {
         const ids = [];
         for (const event of this.game.simEngine.chunkSync(chunkKey)) {
             let inner = [event];
@@ -128,11 +127,7 @@ export class ClaimService {
                 inner = event.explode();
             }
             for (const single of inner) {
-                if (!(single instanceof ObjectSyncEvent)) {
-                    continue;
-                }
-                const type = this.game.modRegistry.getObjectTypeByTypeId(single.objectTypeId);
-                if (type.placement.isSolid) {
+                if (single instanceof ObjectSyncEvent) {
                     ids.push(single.objectRef);
                 }
             }

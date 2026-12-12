@@ -26,6 +26,7 @@ import {GameMetrics} from "@/sim/GameMetrics.js";
 import {migrateSnapshot} from "@/common/saveMigrations.js";
 import {WorldNoise} from "@/common/WorldNoise.js";
 import {Terrain} from "@/common/Terrain.js";
+import {ResourcePatchIndex} from "@/common/ResourcePatchIndex.js";
 
 export class Game {
 
@@ -174,6 +175,7 @@ export class Game {
     _applySeed(seed) {
         this.noise = new WorldNoise(seed, this.modRegistry.noiseChannels);
         this.terrain = new Terrain(this.noise, this.modRegistry.biomes);
+        this.simEngine.setResourcePatches(new ResourcePatchIndex(this.noise, this.modRegistry.resourceTypes));
         this.simEngine.seed = seed;
         this.gameSettings.setValue(GameSettingsKey.SEED, seed);
     }

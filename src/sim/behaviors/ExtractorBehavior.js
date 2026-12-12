@@ -3,7 +3,6 @@ import {InspectHeartbeatEvent} from "@/common/InspectEvents.js";
 import {AbstractSystem} from "@/sim/AbstractSystem.js";
 import {AbstractBehavior} from "@/common/behaviors/AbstractBehavior.js";
 import {SyncedFieldSet, SyncedField, FIELD_ROLE_PRODUCT, FIELD_ROLE_STALL} from "@/common/SyncedFieldSet.js";
-import {LAYER_RESOURCE} from "@/sim/behaviors/ResourceBehavior.js";
 
 /**
  * A resource extractor: its output port, the resource under it and the cycle in progress.
@@ -57,21 +56,19 @@ class ExtractorSystem extends AbstractSystem {
 }
 
 /**
- * A resource extractor: a producer with no input port whose fixed input is the resource covered at
- * its tile (bound at spawn); it looks that up in its recipes and produces the output every
- * `processingTicks` into its one output port (a managed source-less create).
+ * A resource extractor: a producer with no input port, bound at spawn to the resource patch under
+ * it; it produces that resource's product every `processingTicks` into its one output port (a
+ * managed source-less create).
  */
 export class ExtractorBehavior extends AbstractBehavior {
 
     /**
      * @param {object} config
      * @param {number} config.processingTicks
-     * @param {RecipeDefinition[]} config.recipes - resource type (inputs[0]) -> produced item
      */
-    constructor({processingTicks, recipes}) {
+    constructor({processingTicks}) {
         super();
         this.processingTicks = processingTicks;
-        this.recipes = new Map(recipes.map(recipe => [recipe.inputs[0], recipe.output]));
     }
 
     get syncedFields() {
@@ -79,12 +76,13 @@ export class ExtractorBehavior extends AbstractBehavior {
     }
 
     /**
-     * Every product, on its one output port.
+     * Every resource's product, on its one output port.
      * @param {string} portName
+     * @param {ModRegistry} modRegistry
      * @returns {number[]}
      */
-    getItemTypeIdsByPortName(portName) {
-        return Array.from(new Set(this.recipes.values()));
+    getItemTypeIdsByPortName(portName, modRegistry) {
+        return Array.from(new Set(modRegistry.resourceTypes.map(resourceType => resourceType.product)));
     }
 
     install(engine) {
@@ -93,11 +91,11 @@ export class ExtractorBehavior extends AbstractBehavior {
     }
 
     /**
-     * Spawns only on a covered extraction tile.
+     * Spawns only on a resource patch.
      * @returns {boolean}
      */
     canSpawn(engine, type, message) {
-        return engine.space.getUserDataAt(message.x, message.y, LAYER_RESOURCE) !== null;
+        return engine.resourcePatches.getPatchAtOrNull(message.x, message.y) !== null;
     }
 
     onSpawn(engine, eid, type, message) {
@@ -108,16 +106,13 @@ export class ExtractorBehavior extends AbstractBehavior {
         const output = engine.getPlacedPortAt(type.outputPorts[0], message.x, message.y, message.direction);
         extractor.outputPort[row] = output.port;
         extractor.processingTicks[row] = this.processingTicks;
-        const resource = engine.space.getUserDataAt(message.x, message.y, LAYER_RESOURCE);
-        extractor.resourceType[row] = resource;
+        const resourceType = engine.resourcePatches.getPatchAtOrNull(message.x, message.y).resourceType;
+        extractor.resourceType[row] = resourceType.resourceTypeId;
         // The product is fixed by the bound resource, so show it before the first cycle delivers;
         // a fluid product also types the output port so an adopting pipe network binds immediately.
-        const product = this.recipes.get(resource);
-        if (product !== undefined) {
-            extractor.lastOutput[row] = product;
-            if (engine.isFluid(product)) {
-                engine.ports.setFluidSource(output.port, product);
-            }
+        extractor.lastOutput[row] = resourceType.product;
+        if (engine.isFluid(resourceType.product)) {
+            engine.ports.setFluidSource(output.port, resourceType.product);
         }
         if (type.outputPorts[0].render) {
             engine.portItems.addOutputPort(output.port, output.tile.x, output.tile.y);
@@ -150,28 +145,20 @@ export class ExtractorBehavior extends AbstractBehavior {
     }
 
     /**
-     * The extractor's inspect snapshot; the bound resource shows as the sole (memory) input.
+     * The extractor's inspect snapshot: no input item, the bound resource's product as the output.
      * @returns {InspectHeartbeatEvent}
      */
     inspect(engine, eid, objectRef) {
         const extractors = engine.components.getComponentByName("Extractor");
         const extractor = extractors.store;
         const row = extractors.getRowByEid(eid);
-        const resource = extractor.resourceType[row];
+        const product = engine.modRegistry.resourceTypes[extractor.resourceType[row]].product;
         // The wire carries whole ticks; the fractional countdown stays sim-side.
         let remaining = null;
         if (extractor.remaining[row] !== EMPTY) {
             remaining = Math.ceil(extractor.remaining[row]);
         }
         const outItem = engine.Port.item[extractor.outputPort[row]];
-        let recipeOutput = null;
-        if (resource !== EMPTY && this.recipes.has(resource)) {
-            recipeOutput = this.recipes.get(resource);
-        }
-        let resourceMemory = resource;
-        if (resource === EMPTY) {
-            resourceMemory = 0;
-        }
         let displayOutItem = outItem;
         if (outItem === EMPTY) {
             displayOutItem = null;
@@ -179,11 +166,11 @@ export class ExtractorBehavior extends AbstractBehavior {
         return new InspectHeartbeatEvent(
             objectRef,
             [0],
-            [resourceMemory],
+            [0],
             remaining,
             this.processingTicks,
             displayOutItem,
-            recipeOutput,
+            product,
         );
     }
 
@@ -200,8 +187,8 @@ export class ExtractorBehavior extends AbstractBehavior {
         for (let row = 0; row < extractors.count; row += 1) {
             const behavior = placed.getBehaviorByTypeId(placed.getObjectTypeIdByEid(eids[row]));
             extractor.processingTicks[row] = behavior.processingTicks;
-            const product = behavior.recipes.get(extractor.resourceType[row]);
-            if (product !== undefined && engine.isFluid(product)) {
+            const product = engine.modRegistry.resourceTypes[extractor.resourceType[row]].product;
+            if (engine.isFluid(product)) {
                 engine.ports.setFluidSource(extractor.outputPort[row], product);
             }
         }
@@ -215,7 +202,7 @@ export class ExtractorBehavior extends AbstractBehavior {
      * @returns {void}
      */
     static _submitIntents(engine) {
-        const placed = engine.placed;
+        const resourceTypes = engine.modRegistry.resourceTypes;
         const item = engine.Port.item;
         const extractors = engine.components.getComponentByName("Extractor");
         const extractor = extractors.store;
@@ -232,21 +219,16 @@ export class ExtractorBehavior extends AbstractBehavior {
                     extractor.remaining[row] = 0;
                 }
             }
-            // Only an idle extractor bound to a resource needs its recipe table, so the behavior hop
-            // stays off the countdown path.
-            if (extractor.output[row] === EMPTY && extractor.resourceType[row] !== EMPTY) {
-                const behavior = placed.getBehaviorByTypeId(placed.getObjectTypeIdByEid(eids[row]));
-                if (behavior.recipes.has(extractor.resourceType[row])) {
-                    extractor.output[row] = behavior.recipes.get(extractor.resourceType[row]);
-                    const start = extractor.processingTicks[row] - extractor.carry[row];
-                    if (start > 0) {
-                        extractor.remaining[row] = start;
-                        extractor.carry[row] = 0;
-                    } else {
-                        // Banked progress covers the whole cycle; the surplus keeps carrying.
-                        extractor.remaining[row] = 0;
-                        extractor.carry[row] = -start;
-                    }
+            if (extractor.output[row] === EMPTY) {
+                extractor.output[row] = resourceTypes[extractor.resourceType[row]].product;
+                const start = extractor.processingTicks[row] - extractor.carry[row];
+                if (start > 0) {
+                    extractor.remaining[row] = start;
+                    extractor.carry[row] = 0;
+                } else {
+                    // Banked progress covers the whole cycle; the surplus keeps carrying.
+                    extractor.remaining[row] = 0;
+                    extractor.carry[row] = -start;
                 }
             }
             if (extractor.remaining[row] === 0) {

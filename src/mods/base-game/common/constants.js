@@ -1,10 +1,3 @@
-// Resource body types, extracted via the shared Extractor into an item.
-export const RESOURCE_WATER = 300;
-export const RESOURCE_GRAVEYARD = 301;
-export const RESOURCE_OXIDE = 302;
-export const RESOURCE_COAL = 303;
-export const RESOURCE_QUARTZ = 304;
-
 // Item types, following the production chain.
 export const ITEM_TYPE_WATER = 310;
 export const ITEM_TYPE_SOUL = 311;

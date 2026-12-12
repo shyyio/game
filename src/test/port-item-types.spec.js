@@ -13,6 +13,7 @@ import {
     ITEM_TYPE_WATER,
 } from "@/mods/base-game/common/constants.js";
 import {TradingTerminalType} from "@/mods/market/common/objectTypes.js";
+import {ecsModRegistry} from "@/test/ecsSim.js";
 
 test("a machine input port carries its slot's item from every recipe", () => {
     const itemTypeIds = BrewType.behavior.getItemTypeIdsByPortName("inputPortA");
@@ -39,7 +40,7 @@ test("a port of a type without recipes carries no named item", () => {
 });
 
 test("an extractor's output port carries every resource's product", () => {
-    const itemTypeIds = ExtractorType.behavior.getItemTypeIdsByPortName("outputPort");
+    const itemTypeIds = ExtractorType.behavior.getItemTypeIdsByPortName("outputPort", ecsModRegistry());
 
-    assert.deepEqual(itemTypeIds, [ITEM_TYPE_WATER, ITEM_TYPE_SOUL, ITEM_TYPE_IRON_ORE, ITEM_TYPE_COAL, ITEM_TYPE_SAND]);
+    assert.deepEqual(itemTypeIds, [ITEM_TYPE_SOUL, ITEM_TYPE_WATER, ITEM_TYPE_IRON_ORE, ITEM_TYPE_COAL, ITEM_TYPE_SAND]);
 });

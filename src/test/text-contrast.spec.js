@@ -39,6 +39,7 @@ function themedArt() {
         {where: "buried belt chevron", color: BURIED_CHEVRON, background: PAPER},
         {where: "elevated belt wire", color: Schematic.ELEVATED_WIRE, background: PAPER},
         {where: "signal trace", color: Schematic.SIGNAL, background: PAPER},
+        {where: "resource patch", color: Schematic.RESOURCE_PATCH, background: PAPER},
     ];
 }
 
@@ -48,7 +49,7 @@ function themedArt() {
 // chevron mark it), and the item age frames, which are identity colors.
 const ART_COLORS = {
     "src/client/schematic/itemGlyphs.js": 1,
-    "src/common/schematicPalette.js": 15,
+    "src/common/schematicPalette.js": 16,
     "src/mods/logistics/client/beltArt.js": 2,
     "src/mods/logistics/client/objectArt.js": 1,
 };

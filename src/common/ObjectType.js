@@ -96,8 +96,7 @@ export class PlacementRule {
      * @param {boolean} [config.shouldReplaceSameKind] - placing over a same-kind conveyor lane overwrites it
      * @param {boolean} [config.shouldAdvanceOnPlace] - center-lock advances one tile after placing;
      *     off for one-off objects
-     * @param {ObjectType[]} [config.placeOn] - restrict placement to these types' extraction tiles
-     * @param {boolean} [config.isSolid] - whether the object occupies its footprint (blocks the tile)
+     * @param {boolean} [config.isOnResourcePatch] - every footprint tile must lie on a resource patch
      * @param {boolean} [config.shouldDragToPlace] - dragging lays one placement per tile entered
      * @param {boolean} [config.isConveyor] - the type is a straight surface lane an aligned
      *     placement may overwrite
@@ -107,16 +106,14 @@ export class PlacementRule {
     constructor({
         shouldReplaceSameKind = false,
         shouldAdvanceOnPlace = true,
-        placeOn = [],
-        isSolid = true,
+        isOnResourcePatch = false,
         shouldDragToPlace = false,
         isConveyor = false,
         isCopyable = true,
     } = {}) {
         this.shouldReplaceSameKind = shouldReplaceSameKind;
         this.shouldAdvanceOnPlace = shouldAdvanceOnPlace;
-        this.placeOn = placeOn;
-        this.isSolid = isSolid;
+        this.isOnResourcePatch = isOnResourcePatch;
         this.shouldDragToPlace = shouldDragToPlace;
         this.isConveyor = isConveyor;
         this.isCopyable = isCopyable;
@@ -146,8 +143,6 @@ export class ObjectType {
      * @param [config.directional] {boolean} whether placement facing matters; a non-directional
      *     type always spawns facing UP and its tool ignores rotation
      * @param [config.label] {string|null} the placement tool's label
-     * @param [config.extractionTiles] {{x:number, y:number}[]|null} relative tiles an extractor draws
-     *     this resource from (a resource's extraction set), used by the client placement tool
      * @param [config.behavior] {AbstractBehavior} the sim behavior; defaults to StaticBehavior
      *     (a bare spawn-managed entity)
      * @param [config.placement] {PlacementRule}
@@ -181,7 +176,6 @@ export class ObjectType {
         drawLayerIndex=20,
         directional=true,
         label=null,
-        extractionTiles=null,
         behavior=undefined,
         placement=undefined,
         inspectable=false,
@@ -209,7 +203,6 @@ export class ObjectType {
         this.label = label;
         // The position layer this object sits on. Objects on different layers coexist on a tile.
         this.positionLayer = LAYER_SURFACE;
-        this.extractionTiles = extractionTiles;
         if (behavior === undefined) {
             this.behavior = new StaticBehavior();
         } else {
@@ -382,9 +375,8 @@ export class ObjectType {
     }
 
     /**
-     * The tiles this object occupies per layer facing `direction`: `{layer, cells}` entries. The
-     * default is its geometry body on its own layer; a resource overrides this (body + extraction on
-     * the resource layer, body on the surface block). Used by both positionLayer lookups (existing
+     * The tiles this object occupies per layer facing `direction`: `{layer, cells}` entries, its
+     * geometry body on each of its behavior's layers. Used by both positionLayer lookups (existing
      * objects) and the placement overlap check (the new object), so placement is symmetric.
      * @param {Direction} direction
      * @returns {{layer: string, cells: {x: number, y: number}[]}[]}

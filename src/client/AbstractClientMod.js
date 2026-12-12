@@ -42,6 +42,14 @@ export class AbstractClientMod {
     }
 
     /**
+     * The icons this mod's resource patches show.
+     * @returns {ResourceIconEntry[]}
+     */
+    resourceIcons() {
+        return [];
+    }
+
+    /**
      * The draw layers this mod contributes, bound to the shared client surfaces.
      * @param {Client} client
      * @returns {AbstractDrawLayer[]}

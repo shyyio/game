@@ -1,3 +1,5 @@
+import {ResourcePatchIndex} from "@/common/ResourcePatchIndex.js";
+import {WorldNoise} from "@/common/WorldNoise.js";
 import {EMPTY, NO_EID} from "@/sim/AbstractComponent.js";
 import {World} from "@/sim/World.js";
 import {chunkKeyAt} from "@/common/util.js";
@@ -123,6 +125,12 @@ export class GameEngine {
          * @type {ChunkOwnerIndex}
          */
         this.chunkOwners = new ChunkOwnerIndex();
+
+        /**
+         * The resource patches extractors bind to; none until a Game sets the seeded ones.
+         * @type {ResourcePatchIndex}
+         */
+        this.resourcePatches = new ResourcePatchIndex(new WorldNoise(0, []), []);
 
         /**
          * @type {World|null}
@@ -308,6 +316,14 @@ export class GameEngine {
             throw new TypeError("chunk owners extend ChunkOwnerIndex");
         }
         this.chunkOwners = chunkOwners;
+    }
+
+    /**
+     * @param {ResourcePatchIndex} resourcePatches
+     * @returns {void}
+     */
+    setResourcePatches(resourcePatches) {
+        this.resourcePatches = resourcePatches;
     }
 
     /**

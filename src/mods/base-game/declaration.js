@@ -1,9 +1,6 @@
 import {AbstractModDeclaration, MarketListingEntry, ItemType, ItemAgeFrameEntry, ItemCategory} from "@spup/sdk";
-import {
-    RESOURCE_TYPES,
-    ExtractorType,
-    MACHINE_TYPES,
-} from "./common/objectTypes.js";
+import {ExtractorType, MACHINE_TYPES} from "./common/objectTypes.js";
+import {RESOURCE_TYPES} from "./common/resourceTypes.js";
 import {
     ITEM_TYPE_WATER,
     ITEM_TYPE_SOUL,
@@ -54,7 +51,11 @@ export class BaseGameDeclaration extends AbstractModDeclaration {
     }
 
     get objectTypes() {
-        return [...RESOURCE_TYPES, ExtractorType, ...MACHINE_TYPES];
+        return [ExtractorType, ...MACHINE_TYPES];
+    }
+
+    get resourceTypes() {
+        return RESOURCE_TYPES;
     }
 
     get items() {

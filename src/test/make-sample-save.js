@@ -2,7 +2,7 @@ import {Direction} from "@/common/constants.js";
 import {chunkKeyAt} from "@/common/util.js";
 import {CreateObjectMessage} from "@/common/CoreMessages.js";
 import {BeltType, SplitterType} from "@/mods/logistics/common/objectTypes.js";
-import {WaterResourceType, ExtractorType, BlenderType} from "@/mods/base-game/common/objectTypes.js";
+import {ExtractorType, BlenderType} from "@/mods/base-game/common/objectTypes.js";
 import {NodeSaveStore} from "@/server/NodeSaveStore.js";
 import {Game} from "@/sim/Game.js";
 import {GameEngine} from "@/sim/GameEngine.js";
@@ -10,6 +10,8 @@ import {ecsModRegistry} from "@/test/ecsSim.js";
 import {PipeType, TankType} from "@/mods/fluids/common/objectTypes.js";
 import {FLUID_TYPE_WATER} from "@/mods/fluids/common/constants.js";
 import {PipeNetworkIndex} from "@/mods/fluids/sim/PipeNetworkIndex.js";
+import {WaterResourceType} from "@/mods/base-game/common/resourceTypes.js";
+import {addResourcePatchAt} from "@/test/resourcePatchFixture.js";
 
 // Writes a NodeSaveStore SQLite save populated with one of every object type, plus players, a
 // friendship, and a chunk claim, for inspecting the on-disk save format. Output path is argv[2]
@@ -20,7 +22,7 @@ const modRegistry = ecsModRegistry();
 const engine = new GameEngine(modRegistry);
 const game = new Game(modRegistry, engine, new NodeSaveStore(PATH));
 await game.init();
-engine.applyMessage(new CreateObjectMessage(WaterResourceType.objectTypeId, 5, 5, Direction.UP));
+addResourcePatchAt(engine, WaterResourceType, 5, 5);
 engine.applyMessage(new CreateObjectMessage(ExtractorType.objectTypeId, 5, 5, Direction.UP));
 engine.applyMessage(new CreateObjectMessage(BlenderType.objectTypeId, 10, 10, Direction.UP));
 engine.applyMessage(new CreateObjectMessage(SplitterType.objectTypeId, 3, 8, Direction.UP));

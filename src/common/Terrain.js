@@ -2,6 +2,7 @@ import {CHUNK_SIZE, REGION_SIZE} from "@/common/constants.js";
 import {chunkOrigin} from "@/common/util.js";
 import {NoiseChannel} from "@/common/NoiseChannel.js";
 import {tileHash} from "@/common/WorldNoise.js";
+import {PATCH_SHAPE_CHANNEL} from "@/common/ResourcePatchIndex.js";
 
 const UINT32_RANGE = 0x100000000;
 
@@ -85,7 +86,7 @@ export class TileBiome {
 // biome, and the field the noise dither thresholds a blend against.
 export const SHADE_CHANNEL = new NoiseChannel("shade", 0.02, 2);
 export const DITHER_CHANNEL = new NoiseChannel("dither", 0.17);
-export const CORE_NOISE_CHANNELS = [SHADE_CHANNEL, DITHER_CHANNEL];
+export const CORE_NOISE_CHANNELS = [SHADE_CHANNEL, DITHER_CHANNEL, PATCH_SHAPE_CHANNEL];
 
 // The overworld bake's resolution: one cell per OVERWORLD_CELL_TILES² tiles, sampled at the center.
 export const OVERWORLD_CELL_TILES = 16;

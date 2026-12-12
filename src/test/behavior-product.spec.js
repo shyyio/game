@@ -13,7 +13,7 @@ const ITEM_TYPE_ID = 7;
 test("every producer marks the synced field holding its last product", () => {
     const producers = [
         new MachineBehavior({processingTicks: 1, recipes: [], fallback: ITEM_TYPE_ID}),
-        new ExtractorBehavior({processingTicks: 1, recipes: []}),
+        new ExtractorBehavior({processingTicks: 1}),
         new GeneratorBehavior({processingTicks: 1, output: ITEM_TYPE_ID}),
         new GateBehavior(),
         new TradingTerminalBehavior(),

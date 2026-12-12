@@ -3,12 +3,14 @@ import assert from "node:assert/strict";
 import {Direction} from "@/common/constants.js";
 import {CreateObjectMessage} from "@/common/CoreMessages.js";
 import {ObjectInsertEvent, ObjectFieldsEvent} from "@/common/ObjectEvents.js";
-import {WaterResourceType, ExtractorType} from "@/mods/base-game/common/objectTypes.js";
+import {ExtractorType} from "@/mods/base-game/common/objectTypes.js";
 import {ITEM_TYPE_WATER} from "@/mods/base-game/common/constants.js";
 import {EMPTY} from "@/sim/AbstractComponent.js";
 import {makeGameEngine, ProbeSystem} from "@/test/ecsSim.js";
 import {migrateSnapshot} from "@/common/saveMigrations.js";
 import {EventCollector} from "@/test/EventCollector.js";
+import {WaterResourceType} from "@/mods/base-game/common/resourceTypes.js";
+import {addResourcePatchAt} from "@/test/resourcePatchFixture.js";
 
 // The extractor's output port, with nothing placed to take from it.
 const TILE_X = 5;
@@ -20,7 +22,7 @@ const TILE_Y = 5;
 async function setup() {
     const engine = await makeGameEngine();
     const collector = new EventCollector(engine);
-    engine.applyMessage(new CreateObjectMessage(WaterResourceType.objectTypeId, TILE_X, TILE_Y, Direction.UP));
+    addResourcePatchAt(engine, WaterResourceType, TILE_X, TILE_Y);
     engine.applyMessage(new CreateObjectMessage(ExtractorType.objectTypeId, TILE_X, TILE_Y, Direction.UP));
     engine.tick();
     const insert = collector.drain().find(event => event instanceof ObjectInsertEvent && event.objectTypeId === ExtractorType.objectTypeId);

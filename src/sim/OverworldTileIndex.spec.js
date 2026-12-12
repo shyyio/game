@@ -4,8 +4,10 @@ import assert from "node:assert/strict";
 import {CHUNK_SIZE, Direction} from "@/common/constants.js";
 import {CreateObjectMessage, DeleteObjectMessage} from "@/common/CoreMessages.js";
 import {BeltType, BeltTunnelDownType, BeltTunnelUpType, HousingType} from "@/mods/logistics/common/objectTypes.js";
-import {WaterResourceType, ExtractorType} from "@/mods/base-game/common/objectTypes.js";
+import {ExtractorType} from "@/mods/base-game/common/objectTypes.js";
 import {makeGameEngine} from "@/test/ecsSim.js";
+import {WaterResourceType} from "@/mods/base-game/common/resourceTypes.js";
+import {addResourcePatchAt} from "@/test/resourcePatchFixture.js";
 
 /**
  * One chunk's runs from a snapshot event, as {start, length, objectTypeId} records.
@@ -77,7 +79,7 @@ test("undergrounds stay out of the bake; mouths stay in", async () => {
 
 test("an extractor on a water tile wins the tile's bake", async () => {
     const engine = await makeGameEngine();
-    engine.applyMessage(new CreateObjectMessage(WaterResourceType.objectTypeId, 5, 5, Direction.UP));
+    addResourcePatchAt(engine, WaterResourceType, 5, 5);
     engine.applyMessage(new CreateObjectMessage(ExtractorType.objectTypeId, 5, 5, Direction.UP));
 
     const event = engine.overworldTiles.getSnapshotInRect(0, 0, 1, 1);

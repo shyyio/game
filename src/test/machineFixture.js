@@ -12,8 +12,7 @@ import {
  * A test-only fixture (not part of BaseGame's real content): a plain 1x1, 1-input/1-output, manned
  * machine. Generic engine tests (placement, rotation, worker networks) want a simple stand-in shape
  * that never changes — pointing them at a real BaseGame machine type couples them to that machine's
- * content decisions (recipe, size, worker cost), which churns independently. See
- * src/test/volcanoFixture.js for the same pattern applied to resources/extractors.
+ * content decisions (recipe, size, worker cost), which churns independently.
  */
 
 export const ITEM_TYPE_TEST_MACHINE_INPUT = 940;

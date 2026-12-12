@@ -327,7 +327,7 @@ export class PlacedObjectIndex extends AbstractSystem {
     }
 
     /**
-     * The generic spawn path: footprint/position check (honoring placement.isSolid), the PlacedObject
+     * The generic spawn path: footprint/position check, the PlacedObject
      * columns, the behavior's wiring, and the insert event. Returns false for types the host doesn't
      * own (bespoke placement falls through to the mod's own handler).
      * @private
@@ -359,7 +359,7 @@ export class PlacedObjectIndex extends AbstractSystem {
             return true;
         }
         const footprint = engine.getFootprintAt(type, message.x, message.y, message.direction);
-        if (type.placement.isSolid && !engine.space.isEveryCellFree(footprint)) {
+        if (!engine.space.isEveryCellFree(footprint)) {
             return true;
         }
         const eid = this.objects.create();
@@ -375,9 +375,7 @@ export class PlacedObjectIndex extends AbstractSystem {
         if (synced !== null) {
             engine.sync.markSpawned(engine.components.getComponentByName(synced.component), eid);
         }
-        if (type.placement.isSolid) {
-            engine.track(objectRef, footprint);
-        }
+        engine.track(objectRef, footprint);
         this._eidByObjectRef.set(objectRef, eid);
         this._indexChunk(eid, message.x, message.y);
         engine.notifyChunkChanged(chunkKeyAt(message.x, message.y));

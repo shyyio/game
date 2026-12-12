@@ -32,7 +32,13 @@ export const SIGNAL_PIN_DOT_RADIUS = 6;
 const LINE_SPACING = 1.6;
 // The label never takes more of the body's height than this.
 const LABEL_MAX_HEIGHT_FRACTION = 0.6;
-const BODY_DASH = [6, 5];
+const LABEL_MAX_CAP_HEIGHT = 8;
+const SMALL_LABEL_MAX_CAP_HEIGHT = 4;
+const LABEL_BOTTOM_MARGIN = 3;
+// The least room kept between a pad and the label or icon beside it.
+const PAD_GAP = 2;
+// A label sits down between the bottom pads when it fits there at this cap height or larger.
+const GAP_LABEL_MIN_CAP_HEIGHT = 6;
 const PAD_TEXTURE_PREFIX = "pad/";
 
 /**
@@ -41,6 +47,15 @@ const PAD_TEXTURE_PREFIX = "pad/";
  * @property {number} minY
  * @property {number} width
  * @property {number} height
+ */
+
+/**
+ * @typedef {Object} LabelFit
+ * @property {string[]} lines
+ * @property {number} capHeight
+ * @property {number} lineHeight
+ * @property {number} width - the longest line's width
+ * @property {number} inkHeight - from the first line's cap top to the last line's baseline
  */
 
 /**
@@ -217,32 +232,88 @@ function drawSymbol(context, modRegistry, type, icon) {
     const bodyHeight = body.bottom - body.top;
     context.lineWidth = BODY_LINE_WIDTH;
     context.strokeStyle = BODY_STROKE.css;
-    if (icon !== null && icon.isBodyDashed) {
-        context.setLineDash(BODY_DASH);
-        context.strokeRect(body.left, body.top, bodyWidth, bodyHeight);
-        context.setLineDash([]);
-    } else {
-        context.fillStyle = BODY_FILL.css;
-        context.fillRect(body.left, body.top, bodyWidth, bodyHeight);
-        context.strokeRect(body.left, body.top, bodyWidth, bodyHeight);
-    }
-    for (const pad of getPortPads(type)) {
+    context.fillStyle = BODY_FILL.css;
+    context.fillRect(body.left, body.top, bodyWidth, bodyHeight);
+    context.strokeRect(body.left, body.top, bodyWidth, bodyHeight);
+    const pads = getPortPads(type);
+    for (const pad of pads) {
         drawOpenPad(context, pad, getPortCode(modRegistry, type, pad.port));
     }
     if (type.signalPin !== null) {
         strokeSignalPin(context, type, BODY_INSET);
     }
-    const labelHeight = drawLabel(context, type.label, body, bodyWidth < TILE_SIZE);
-    const iconSize = Math.min(bodyWidth - 12, bodyHeight - labelHeight - 2 * PAD_HALF_HEIGHT);
-    if (icon !== null && iconSize >= MIN_ICON_SIZE) {
-        context.save();
-        context.translate((body.left + body.right) / 2, body.top + (bodyHeight - labelHeight) / 2 + 1);
-        context.strokeStyle = BODY_STROKE.css;
-        context.fillStyle = BODY_STROKE.css;
-        context.lineWidth = Math.max(2, iconSize / 22);
-        icon.draw(context, iconSize);
-        context.restore();
+    const centerX = (body.left + body.right) / 2;
+    let maxCapHeight = LABEL_MAX_CAP_HEIGHT;
+    if (bodyWidth < TILE_SIZE) {
+        maxCapHeight = SMALL_LABEL_MAX_CAP_HEIGHT;
     }
+    const maxLabelHeight = bodyHeight * LABEL_MAX_HEIGHT_FRACTION;
+    const bottomGapWidth = 2 * (getFreeHalfWidthAt(pads, body.bottom, centerX) - PAD_GAP);
+    let fit = fitLabel(type.label, bodyWidth - 12, maxLabelHeight, maxCapHeight);
+    let labelBottom = body.bottom - PAD_HALF_HEIGHT - LABEL_BOTTOM_MARGIN;
+    if (bottomGapWidth >= measureStrokeText(type.label, GAP_LABEL_MIN_CAP_HEIGHT)) {
+        fit = fitLabel(type.label, Math.min(bodyWidth - 12, bottomGapWidth), maxLabelHeight, maxCapHeight);
+        labelBottom = body.bottom - BODY_LINE_WIDTH - LABEL_BOTTOM_MARGIN;
+    }
+    const labelTop = labelBottom - fit.inkHeight;
+    strokeLabelLines(context, fit, centerX, labelTop + fit.capHeight / 2);
+    const freeIconTop = body.top + BODY_LINE_WIDTH;
+    const freeIconSize = Math.min(bodyWidth - 12, labelTop - freeIconTop - PAD_HALF_HEIGHT);
+    let iconTop = body.top + PAD_HALF_HEIGHT;
+    if (getFreeHalfWidthAt(pads, body.top, centerX) - PAD_GAP >= freeIconSize / 2) {
+        iconTop = freeIconTop;
+    }
+    const iconSize = Math.min(bodyWidth - 12, labelTop - iconTop - PAD_HALF_HEIGHT);
+    drawIcon(context, icon, centerX, (iconTop + labelTop) / 2, iconSize);
+}
+
+/**
+ * How far either side of `centerX` the edge at `edgeY` runs before it meets a pad.
+ * @param {PortPadEntry[]} pads
+ * @param {number} edgeY
+ * @param {number} centerX
+ * @returns {number} 0 when a pad covers `centerX`, Infinity when the edge has no pads
+ */
+function getFreeHalfWidthAt(pads, edgeY, centerX) {
+    let freeHalfWidth = Infinity;
+    for (const pad of pads) {
+        const isOnEdge = pad.frame.y <= edgeY && edgeY <= pad.frame.y + pad.frame.height;
+        if (isOnEdge) {
+            const gapBefore = centerX - (pad.frame.x + pad.frame.width);
+            const gapAfter = pad.frame.x - centerX;
+            freeHalfWidth = Math.min(freeHalfWidth, Math.max(0, gapBefore, gapAfter));
+        }
+    }
+    return freeHalfWidth;
+}
+
+/**
+ * @param {number} iconSize
+ * @returns {number} the stroke width an icon of that size draws with
+ */
+export function getIconLineWidth(iconSize) {
+    return Math.max(2, iconSize / 22);
+}
+
+/**
+ * The icon centered on a point, when there is room for it.
+ * @param {CanvasRenderingContext2D} context
+ * @param {SymbolIconEntry|null} icon
+ * @param {number} centerX
+ * @param {number} centerY
+ * @param {number} iconSize
+ */
+function drawIcon(context, icon, centerX, centerY, iconSize) {
+    if (icon === null || iconSize < MIN_ICON_SIZE) {
+        return;
+    }
+    context.save();
+    context.translate(centerX, centerY);
+    context.strokeStyle = BODY_STROKE.css;
+    context.fillStyle = BODY_STROKE.css;
+    context.lineWidth = getIconLineWidth(iconSize);
+    icon.draw(context, iconSize);
+    context.restore();
 }
 
 /**
@@ -275,39 +346,47 @@ export function strokeSignalPin(context, type, length) {
 }
 
 /**
- * The name, wrapped to the body's width, along the body's bottom.
- * @param {CanvasRenderingContext2D} context
+ * The label's lines and the largest cap height up to `maxCapHeight` that fits them in the box.
  * @param {string} label
- * @param {BodyRect} body
- * @param {boolean} isSmall
- * @returns {number} the height the label takes
+ * @param {number} maxWidth
+ * @param {number} maxHeight
+ * @param {number} maxCapHeight
+ * @returns {LabelFit}
  */
-function drawLabel(context, label, body, isSmall) {
-    const maxWidth = body.right - body.left - 12;
-    let maxCapHeight = 8;
-    if (isSmall) {
-        maxCapHeight = 5;
-    }
+function fitLabel(label, maxWidth, maxHeight, maxCapHeight) {
     let lines = [label];
     if (measureStrokeText(label, maxCapHeight) > maxWidth) {
         lines = label.split(" ");
     }
     const longest = lines.reduce((a, b) => (a.length >= b.length ? a : b));
-    const maxHeight = (body.bottom - body.top) * LABEL_MAX_HEIGHT_FRACTION;
     let capHeight = maxCapHeight;
     while (measureStrokeText(longest, capHeight) > maxWidth || lines.length * capHeight * LINE_SPACING > maxHeight) {
         capHeight -= 0.5;
     }
     const lineHeight = capHeight * LINE_SPACING;
-    const centerX = (body.left + body.right) / 2;
+    return {
+        lines,
+        capHeight,
+        lineHeight,
+        width: measureStrokeText(longest, capHeight),
+        inkHeight: (lines.length - 1) * lineHeight + capHeight,
+    };
+}
+
+/**
+ * @param {CanvasRenderingContext2D} context
+ * @param {LabelFit} fit
+ * @param {number} centerX
+ * @param {number} firstLineY - the first line's vertical center
+ */
+function strokeLabelLines(context, fit, centerX, firstLineY) {
     context.strokeStyle = LABEL.css;
-    context.lineWidth = Math.max(1, capHeight / 6);
-    let y = body.bottom - PAD_HALF_HEIGHT - 3 - (lines.length - 1) * lineHeight - capHeight / 2;
-    for (const line of lines) {
-        strokeText(context, line, centerX, y, capHeight, TextAlign.CENTER);
-        y += lineHeight;
+    context.lineWidth = Math.max(1, fit.capHeight / 6);
+    let y = firstLineY;
+    for (const line of fit.lines) {
+        strokeText(context, line, centerX, y, fit.capHeight, TextAlign.CENTER);
+        y += fit.lineHeight;
     }
-    return lines.length * lineHeight + PAD_HALF_HEIGHT + 3;
 }
 
 /**
@@ -363,7 +442,7 @@ function createPortPad(port, bounds, isInput) {
  * @returns {string}
  */
 function getPortCode(modRegistry, type, port) {
-    const itemTypeIds = type.behavior.getItemTypeIdsByPortName(port.name);
+    const itemTypeIds = type.behavior.getItemTypeIdsByPortName(port.name, modRegistry);
     if (itemTypeIds.length > PAD_CODE_MAX_ITEMS) {
         return PAD_CODE_WILDCARD;
     }

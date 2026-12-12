@@ -3,7 +3,7 @@ import {Direction} from "@/common/constants.js";
 import {DeleteObjectMessage, CreateObjectMessage} from "@/common/CoreMessages.js";
 import Haptics from "@/client/Haptics.js";
 import {Blueprint, BlueprintEntry} from "@/common/Blueprint.js";
-import {evaluatePlacement, getPlaceOnTargetTiles} from "@/client/input/placementEvaluation.js";
+import {evaluatePlacement} from "@/client/input/placementEvaluation.js";
 import {ObjectClientEntry, ObjectPreviewEntry} from "@/client/state/ObjectsState.js";
 
 /**
@@ -17,7 +17,7 @@ export class ObjectTool extends AbstractTool {
     /**
      * @param {Client} client
      * @param {ObjectType} type - the object type placed (its objectTypeId on the message, its placement
-     *     rule for the overwrite/advance/placeOn knobs)
+     *     rule for the overwrite/advance knobs)
      * @param {ObjectGhostLayer} ghostLayer
      */
     constructor(client, type, ghostLayer) {
@@ -30,7 +30,6 @@ export class ObjectTool extends AbstractTool {
         this._type = type;
         this._ghostLayer = ghostLayer;
         this._advanceOnPlace = type.placement.shouldAdvanceOnPlace;
-        this._placeOn = type.placement.placeOn;
         this._dragToPlace = type.placement.shouldDragToPlace;
         this._placementFeedbackLayer = client.placementFeedbackLayer;
         // A non-directional type keeps _rotation null: rotate() no-ops, the rotate buttons hide
@@ -125,17 +124,11 @@ export class ObjectTool extends AbstractTool {
 
     onActivate() {
         this._active = true;
-        if (this._placeOn.length > 0) {
-            // Keep the target highlight live as resources come and go, only while active.
-            this._unsubscribes.push(this._cache.onStructuralChange(() => this._resyncHighlight()));
-            this._unsubscribes.push(this._cache.onRemove(() => this._resyncHighlight()));
-        }
         if (this._type.initialPlacementLimit !== null) {
             // A count or bonus landing re-tints the resting ghost.
             this._unsubscribes.push(this._client.cache.subscribe("placementLimits.countByTypeId", () => this._ghostLayer.invalidateSnap()));
             this._unsubscribes.push(this._client.cache.subscribe("placementLimits.bonusTypeIds", () => this._ghostLayer.invalidateSnap()));
         }
-        this._resyncHighlight();
     }
 
     onDeactivate() {
@@ -145,7 +138,6 @@ export class ObjectTool extends AbstractTool {
             unsubscribe();
         }
         this._unsubscribes = [];
-        this._placementFeedbackLayer.clearHighlight();
     }
 
     onTileEnter(tileX, tileY) {
@@ -168,17 +160,6 @@ export class ObjectTool extends AbstractTool {
         this._cache.setPreview(null);
         this._ghostLayer.clear();
         this._placementFeedbackLayer.clear();
-    }
-
-    /**
-     * Repaints the blue highlight over every current target tile, while this tool is active.
-     * @private
-     */
-    _resyncHighlight() {
-        if (!this._active || this._placeOn.length === 0) {
-            return;
-        }
-        this._placementFeedbackLayer.highlight(getPlaceOnTargetTiles(this._client, this._type));
     }
 
     onDragStart(tileX, tileY) {

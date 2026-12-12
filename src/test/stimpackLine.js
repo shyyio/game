@@ -25,14 +25,17 @@ import {
     TraceType,
 } from "@/mods/logistics/common/objectTypes.js";
 import {MAX_UNDERGROUND_LENGTH} from "@/mods/logistics/common/constants.js";
-import {PipeType, TankType} from "@/mods/fluids/common/objectTypes.js";
 import {
-    ExtractorType,
     WaterResourceType,
     GraveyardResourceType,
     OxideDepositResourceType,
     CoalDepositResourceType,
     QuartzDepositResourceType,
+} from "@/mods/base-game/common/resourceTypes.js";
+import {addResourcePatchAt} from "@/test/resourcePatchFixture.js";
+import {PipeType, TankType} from "@/mods/fluids/common/objectTypes.js";
+import {
+    ExtractorType,
     GreenhouseType,
     BlenderType,
     SpawningPoolType,
@@ -81,7 +84,7 @@ function machineNode(name, type, children = []) {
 }
 
 /**
- * @param {ObjectType} resourceType
+ * @param {ResourceType} resourceType
  * @returns {object}
  */
 function resourceLeaf(resourceType) {
@@ -303,7 +306,7 @@ function placeNode(engine, node, originX, originY, occupied) {
     node.x = originX + node.lane * LANE_WIDTH;
     node.y = originY + node.row;
     if (node.kind === "resource") {
-        engine.applyMessage(new CreateObjectMessage(node.resourceType.objectTypeId, node.x, node.y, Direction.UP));
+        addResourcePatchAt(engine, node.resourceType, node.x, node.y);
         engine.applyMessage(new CreateObjectMessage(ExtractorType.objectTypeId, node.x, node.y, Direction.UP));
         markFootprint(occupied, ExtractorType, node.x, node.y);
     } else if (node.kind === "terminal") {

@@ -7,7 +7,6 @@ import {Blueprint, BlueprintEntry} from "@/common/Blueprint.js";
 import {PlaceBlueprintMessage} from "@/common/CoreMessages.js";
 import {getLaneLevelLayer, LANE_LEVEL_ELEVATED_1} from "@/sim/LaneIndex.js";
 import {BeltType, BeltRampUp1Type, BeltElevated1Type} from "@/mods/logistics/common/objectTypes.js";
-import {CoalDepositResourceType} from "@/mods/base-game/common/objectTypes.js";
 import {makeGameEngine} from "@/test/ecsSim.js";
 import {placeBelt} from "@/test/beltFixture.js";
 
@@ -79,17 +78,4 @@ test("an entry in a chunk the player cannot build in is skipped", async () => {
 
     assert.equal(surfaceBeltDirectionAt(engine, 10, 10), Direction.UP);
     assert.equal(surfaceBeltDirectionAt(engine, 10 + CHUNK_SIZE, 10), null);
-});
-
-test("a non-solid entry lands once when a later pass places the rest", async () => {
-    const engine = await makeGameEngine();
-    const blueprint = new Blueprint([
-        new BlueprintEntry(CoalDepositResourceType.objectTypeId, 1, 0, Direction.UP),
-        new BlueprintEntry(BeltElevated1Type.objectTypeId, 0, -1, Direction.UP),
-        new BlueprintEntry(BeltRampUp1Type.objectTypeId, 0, 0, Direction.UP),
-    ]);
-
-    engine.applyMessage(new PlaceBlueprintMessage(0, 4, blueprint), PLAYER);
-
-    assert.equal(engine.placed.getEidsByTypeId(CoalDepositResourceType.objectTypeId).length, 1);
 });

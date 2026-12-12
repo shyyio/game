@@ -3,22 +3,23 @@ import assert from "node:assert/strict";
 import {Direction} from "@/common/constants.js";
 import {CreateObjectMessage, DeleteObjectMessage} from "@/common/CoreMessages.js";
 import {ObjectInsertEvent, ObjectFieldsEvent} from "@/common/ObjectEvents.js";
-import {WaterResourceType, ExtractorType} from "@/mods/base-game/common/objectTypes.js";
+import {ExtractorType} from "@/mods/base-game/common/objectTypes.js";
+import {WaterResourceType} from "@/mods/base-game/common/resourceTypes.js";
 import {ITEM_TYPE_WATER} from "@/mods/base-game/common/constants.js";
 import {makeGameEngine} from "@/test/ecsSim.js";
 import {EventCollector} from "@/test/EventCollector.js";
-import {LAYER_RESOURCE} from "@/sim/behaviors/ResourceBehavior.js";
+import {addResourcePatchAt} from "@/test/resourcePatchFixture.js";
 
 async function setup() {
     return makeGameEngine();
 }
 
-test("an extractor on water produces the water item into its output port", async () => {
+test("an extractor on a water patch produces the water item into its output port", async () => {
     const engine = await setup();
     const collector = new EventCollector(engine);
-    engine.applyMessage(new CreateObjectMessage(WaterResourceType.objectTypeId, 5, 5, Direction.UP));
+    addResourcePatchAt(engine, WaterResourceType, 5, 5);
     assert.equal(engine.applyMessage(new CreateObjectMessage(ExtractorType.objectTypeId, 5, 5, Direction.UP)), true);
-    assert.equal(engine.placed.getEidsByTypeId(ExtractorType.objectTypeId).length, 1, "extractor placed on the resource");
+    assert.equal(engine.placed.getEidsByTypeId(ExtractorType.objectTypeId).length, 1, "extractor placed on the patch");
 
     // The product is fixed by the resource, so the spawn tick's field delta already carries it.
     engine.tick();
@@ -37,23 +38,33 @@ test("an extractor on water produces the water item into its output port", async
     assert.ok(produced, "the extractor produced a water item");
 });
 
-test("an extractor cannot be placed off a resource", async () => {
+test("an extractor cannot be placed off every patch", async () => {
     const engine = await setup();
     engine.applyMessage(new CreateObjectMessage(ExtractorType.objectTypeId, 10, 10, Direction.UP));
     assert.equal(engine.placed.getEidsByTypeId(ExtractorType.objectTypeId).length, 0, "no extractor placed without a resource");
 });
 
-test("resource and extractor delete", async () => {
+test("a deleted extractor leaves its patch for the next one", async () => {
     const engine = await setup();
     const collector = new EventCollector(engine);
-    engine.applyMessage(new CreateObjectMessage(WaterResourceType.objectTypeId, 5, 5, Direction.UP));
+    addResourcePatchAt(engine, WaterResourceType, 5, 5);
     engine.applyMessage(new CreateObjectMessage(ExtractorType.objectTypeId, 5, 5, Direction.UP));
-    const inserts = collector.drain().filter(e => e instanceof ObjectInsertEvent);
-    const resourceId = inserts.find(e => e.objectTypeId === WaterResourceType.objectTypeId).objectRef;
-    const extractorId = inserts.find(e => e.objectTypeId === ExtractorType.objectTypeId).objectRef;
+    const extractorRef = collector.drain().find(event => event instanceof ObjectInsertEvent).objectRef;
 
-    assert.equal(engine.applyMessage(new DeleteObjectMessage(extractorId)), true);
-    assert.equal(engine.placed.getEidsByTypeId(ExtractorType.objectTypeId).length, 0);
-    assert.equal(engine.applyMessage(new DeleteObjectMessage(resourceId)), true);
-    assert.equal(engine.space.getUserDataAt(5, 5, LAYER_RESOURCE), null, "resource cover cleared");
+    engine.applyMessage(new DeleteObjectMessage(extractorRef));
+    engine.applyMessage(new CreateObjectMessage(ExtractorType.objectTypeId, 5, 5, Direction.UP));
+
+    assert.equal(engine.placed.getEidsByTypeId(ExtractorType.objectTypeId).length, 1);
+});
+
+test("an extractor's inspect shows no input item and its resource's product as the output", async () => {
+    const engine = await setup();
+    addResourcePatchAt(engine, WaterResourceType, 5, 5);
+    engine.applyMessage(new CreateObjectMessage(ExtractorType.objectTypeId, 5, 5, Direction.UP));
+    const [eid] = engine.placed.getEidsByTypeId(ExtractorType.objectTypeId);
+
+    const snapshot = ExtractorType.behavior.inspect(engine, eid, engine.placed.getObjectRefByEid(eid));
+
+    assert.deepEqual(snapshot.inputMemory, [0]);
+    assert.equal(snapshot.recipeOutput, ITEM_TYPE_WATER);
 });

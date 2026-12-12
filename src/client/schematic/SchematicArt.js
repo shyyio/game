@@ -2,6 +2,7 @@ import {TILE_SIZE} from "@/client/constants.js";
 import {DrawnTextureEntry} from "@/client/schematic/DrawnTextureEntry.js";
 import {collectSymbolTextures} from "@/client/schematic/objectSymbols.js";
 import {collectItemGlyphTextures} from "@/client/schematic/itemGlyphs.js";
+import {collectResourceIconTextures} from "@/client/schematic/resourceIconTextures.js";
 import {WORKER} from "@/common/schematicPalette.js";
 
 const WORKER_ANIMATION = "worker-walk";
@@ -12,8 +13,8 @@ const WORKER_HEAD_RADIUS = 5;
 const WORKER_SWING = 0.5;
 
 /**
- * Every texture the game draws: what each client mod draws, and the core's item glyphs, walk cycle
- * and a symbol for each object type no mod draws.
+ * Every texture the game draws: what each client mod draws, its resource icons, and the core's item
+ * glyphs, walk cycle and a symbol for each object type no mod draws.
  * @param {ModRegistry} modRegistry
  * @returns {DrawnTextureEntry[]}
  */
@@ -26,6 +27,9 @@ export function collectDrawnTextures(modRegistry) {
         }
         for (const icon of clientMod.symbolIcons()) {
             iconsByType.set(icon.type, icon);
+        }
+        for (const entry of collectResourceIconTextures(clientMod.resourceIcons())) {
+            entries.push(entry);
         }
     }
     const drawnNames = new Set(entries.map(entry => entry.name));

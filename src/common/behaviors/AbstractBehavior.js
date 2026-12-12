@@ -203,9 +203,10 @@ export class AbstractBehavior {
     /**
      * The item types a port carries, for labeling it.
      * @param {string} portName
+     * @param {ModRegistry} modRegistry
      * @returns {number[]}
      */
-    getItemTypeIdsByPortName(portName) {
+    getItemTypeIdsByPortName(portName, modRegistry) {
         return [];
     }
 }

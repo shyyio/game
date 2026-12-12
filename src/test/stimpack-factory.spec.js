@@ -7,11 +7,6 @@ import {StimpackScenario} from "@/test/scenarios/StimpackScenario.js";
 import {buildStimpackFactory} from "@/test/stimpackLine.js";
 import {
     ExtractorType,
-    WaterResourceType,
-    GraveyardResourceType,
-    OxideDepositResourceType,
-    CoalDepositResourceType,
-    QuartzDepositResourceType,
     GreenhouseType,
     BlenderType,
     SpawningPoolType,
@@ -61,11 +56,6 @@ const COUNT_PER_FACTORY = [
     [GreenhouseType, 2],
     [ExtractorType, 8],
     [TradingTerminalType, 2],
-    [WaterResourceType, 3],
-    [GraveyardResourceType, 1],
-    [OxideDepositResourceType, 1],
-    [CoalDepositResourceType, 2],
-    [QuartzDepositResourceType, 1],
     [SplitterType, 1],
     [TankType, 1],
     [GateType, 2],

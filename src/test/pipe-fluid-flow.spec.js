@@ -7,21 +7,18 @@ import {makePipes} from "@/test/pipeFixture.js";
 import {pipesOf} from "@/mods/fluids/sim/testHelpers.js";
 import {FLUID_TYPE_WATER, FLUID_TYPE_OIL} from "@/mods/fluids/common/constants.js";
 import {PipeType, TankType} from "@/mods/fluids/common/objectTypes.js";
-import {WaterResourceType, ExtractorType, OxideDepositResourceType} from "@/mods/base-game/common/objectTypes.js";
+import {ExtractorType} from "@/mods/base-game/common/objectTypes.js";
 import {ITEM_TYPE_WATER, ITEM_TYPE_IRON_ORE} from "@/mods/base-game/common/constants.js";
 import {ModPackage} from "@/common/ModPackage.js";
-import {
-    TestVolcanoResourceType,
-    TestDeepExtractorType,
-    ITEM_TYPE_TEST_BRINE,
-    VolcanoFixtureDeclaration,
-} from "@/test/volcanoFixture.js";
+import {TestBrineResourceType, ITEM_TYPE_TEST_BRINE, BrineFixtureDeclaration} from "@/test/brineFixture.js";
 import {BeltType} from "@/mods/logistics/common/objectTypes.js";
 import {beltLaneAt, laneItemCount} from "@/test/beltFixture.js";
 import {PortItemSetEvent} from "@/common/PortItemEvents.js";
 import {ObjectFieldsEvent} from "@/common/ObjectEvents.js";
 import {EventCollector} from "@/test/EventCollector.js";
 import {makeGameEngine} from "@/test/ecsSim.js";
+import {WaterResourceType, OxideDepositResourceType} from "@/mods/base-game/common/resourceTypes.js";
+import {addResourcePatchAt} from "@/test/resourcePatchFixture.js";
 
 // Units in flight at the two ports of the y=63/64 seam (one payload = one unit).
 function seamUnits(engine) {
@@ -124,7 +121,7 @@ test("a filling tank syncs its fluid and amount", async () => {
 
 test("an extractor pumps its produce into an adjacent pipe network", async () => {
     const engine = await makeGameEngine();
-    engine.applyMessage(new CreateObjectMessage(WaterResourceType.objectTypeId, 0, 1, Direction.UP));
+    addResourcePatchAt(engine, WaterResourceType, 0, 1);
     engine.applyMessage(new CreateObjectMessage(ExtractorType.objectTypeId, 0, 1, Direction.UP));
     engine.applyMessage(new CreateObjectMessage(PipeType.objectTypeId, 0, 0, Direction.UP));
     const pipes = pipesOf(engine);
@@ -140,9 +137,9 @@ test("an extractor pumps its produce into an adjacent pipe network", async () =>
 
 test("a resting fluid output never renders as a port item; a solid one does", async () => {
     const engine = await makeGameEngine();
-    engine.applyMessage(new CreateObjectMessage(WaterResourceType.objectTypeId, 0, 5, Direction.UP));
+    addResourcePatchAt(engine, WaterResourceType, 0, 5);
     engine.applyMessage(new CreateObjectMessage(ExtractorType.objectTypeId, 0, 5, Direction.UP));
-    engine.applyMessage(new CreateObjectMessage(OxideDepositResourceType.objectTypeId, 10, 5, Direction.UP));
+    addResourcePatchAt(engine, OxideDepositResourceType, 10, 5);
     engine.applyMessage(new CreateObjectMessage(ExtractorType.objectTypeId, 10, 5, Direction.UP));
     const collector = new EventCollector(engine);
 
@@ -157,7 +154,7 @@ test("a resting fluid output never renders as a port item; a solid one does", as
 
 test("a pipe adopting a fluid producer's output port binds its type at placement", async () => {
     const engine = await makeGameEngine();
-    engine.applyMessage(new CreateObjectMessage(WaterResourceType.objectTypeId, 0, 5, Direction.UP));
+    addResourcePatchAt(engine, WaterResourceType, 0, 5);
     engine.applyMessage(new CreateObjectMessage(ExtractorType.objectTypeId, 0, 5, Direction.UP));
     engine.applyMessage(new CreateObjectMessage(PipeType.objectTypeId, 0, 4, Direction.UP));
     const pipes = pipesOf(engine);
@@ -170,7 +167,7 @@ test("a pipe adopting a fluid producer's output port binds its type at placement
 test("a producer placed after the pipes types the empty network", async () => {
     const engine = await makeGameEngine();
     engine.applyMessage(new CreateObjectMessage(PipeType.objectTypeId, 0, 4, Direction.UP));
-    engine.applyMessage(new CreateObjectMessage(WaterResourceType.objectTypeId, 0, 5, Direction.UP));
+    addResourcePatchAt(engine, WaterResourceType, 0, 5);
     engine.applyMessage(new CreateObjectMessage(ExtractorType.objectTypeId, 0, 5, Direction.UP));
     const pipes = pipesOf(engine);
 
@@ -180,7 +177,7 @@ test("a producer placed after the pipes types the empty network", async () => {
 
 test("a pipe cannot connect a producer's output port to a different fluid", async () => {
     const engine = await makeGameEngine();
-    engine.applyMessage(new CreateObjectMessage(WaterResourceType.objectTypeId, 0, 5, Direction.UP));
+    addResourcePatchAt(engine, WaterResourceType, 0, 5);
     engine.applyMessage(new CreateObjectMessage(ExtractorType.objectTypeId, 0, 5, Direction.UP));
     engine.applyMessage(new CreateObjectMessage(PipeType.objectTypeId, 1, 4, Direction.UP));
     const pipes = pipesOf(engine);
@@ -192,19 +189,19 @@ test("a pipe cannot connect a producer's output port to a different fluid", asyn
     assert.equal(pipes.pipeCount, 1);
 });
 
-test("a pipe binds brine from a deep extractor and cannot bridge to a water source", async () => {
-    const engine = await makeGameEngine([new ModPackage(new VolcanoFixtureDeclaration())]);
-    engine.applyMessage(new CreateObjectMessage(TestVolcanoResourceType.objectTypeId, 5, 5, Direction.UP));
-    engine.applyMessage(new CreateObjectMessage(TestDeepExtractorType.objectTypeId, 6, 4, Direction.UP));
+test("a pipe binds brine from a brine extractor and cannot bridge to a water source", async () => {
+    const engine = await makeGameEngine([new ModPackage(new BrineFixtureDeclaration())]);
+    addResourcePatchAt(engine, TestBrineResourceType, 6, 4);
+    engine.applyMessage(new CreateObjectMessage(ExtractorType.objectTypeId, 6, 4, Direction.UP));
     const pipes = pipesOf(engine);
 
-    // The deep extractor's output port edge is at (6, 3): the adopting pipe binds brine at placement.
+    // The brine extractor's output port edge is at (6, 3): the adopting pipe binds brine at placement.
     engine.applyMessage(new CreateObjectMessage(PipeType.objectTypeId, 6, 3, Direction.UP));
     assert.equal(pipes.getNetworkAtOrNull(6, 3).fluidType, ITEM_TYPE_TEST_BRINE, "typed before any payload");
 
     // A water extractor facing DOWN puts its output port edge at (5, 3); a pipe there would join the
     // brine network to a water source.
-    engine.applyMessage(new CreateObjectMessage(WaterResourceType.objectTypeId, 5, 2, Direction.UP));
+    addResourcePatchAt(engine, WaterResourceType, 5, 2);
     engine.applyMessage(new CreateObjectMessage(ExtractorType.objectTypeId, 5, 2, Direction.DOWN));
     engine.applyMessage(new CreateObjectMessage(PipeType.objectTypeId, 5, 3, Direction.UP));
     assert.equal(pipes.getNetworkAtOrNull(5, 3), null, "the conflicting placement is rejected");
@@ -213,7 +210,7 @@ test("a pipe binds brine from a deep extractor and cannot bridge to a water sour
 
 test("a belt refuses a fluid payload resting in its input port", async () => {
     const engine = await makeGameEngine();
-    engine.applyMessage(new CreateObjectMessage(WaterResourceType.objectTypeId, 0, 5, Direction.UP));
+    addResourcePatchAt(engine, WaterResourceType, 0, 5);
     engine.applyMessage(new CreateObjectMessage(ExtractorType.objectTypeId, 0, 5, Direction.UP));
     engine.applyMessage(new CreateObjectMessage(BeltType.objectTypeId, 0, 4, Direction.UP));
 

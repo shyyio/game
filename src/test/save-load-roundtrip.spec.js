@@ -2,17 +2,18 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {Direction, LAYER_SURFACE} from "@/common/constants.js";
 import {CreateObjectMessage} from "@/common/CoreMessages.js";
-import {WaterResourceType, ExtractorType, BlenderType} from "@/mods/base-game/common/objectTypes.js";
+import {ExtractorType, BlenderType} from "@/mods/base-game/common/objectTypes.js";
 import {ITEM_TYPE_WATER} from "@/mods/base-game/common/constants.js";
 import {SplitterType, BeltType} from "@/mods/logistics/common/objectTypes.js";
 import {NodeSaveStore} from "@/server/NodeSaveStore.js";
 import {makeGameEngine} from "@/test/ecsSim.js";
-import {LAYER_RESOURCE} from "@/sim/behaviors/ResourceBehavior.js";
+import {WaterResourceType} from "@/mods/base-game/common/resourceTypes.js";
+import {addResourcePatchAt} from "@/test/resourcePatchFixture.js";
 
 // Populates an engine with one of every migrated object type and ticks it a few times.
 async function populated() {
     const engine = await makeGameEngine();
-    engine.applyMessage(new CreateObjectMessage(WaterResourceType.objectTypeId, 5, 5, Direction.UP));
+    addResourcePatchAt(engine, WaterResourceType, 5, 5);
     engine.applyMessage(new CreateObjectMessage(ExtractorType.objectTypeId, 5, 5, Direction.UP));
     engine.applyMessage(new CreateObjectMessage(BlenderType.objectTypeId, 10, 10, Direction.UP));
     engine.applyMessage(new CreateObjectMessage(SplitterType.objectTypeId, 3, 8, Direction.UP));
@@ -37,7 +38,6 @@ test("the whole world round-trips through the engine serializer", async () => {
     assert.equal(restored.placed.getEidsByTypeId(ExtractorType.objectTypeId).length, 1, "extractor restored");
     assert.equal(restored.placed.getEidsByTypeId(BlenderType.objectTypeId).length, 1, "machine restored");
     assert.equal(restored.lanes.getLaneRefs().length, beltLanes, "belt lanes restored");
-    assert.notEqual(restored.space.getUserDataAt(5, 5, LAYER_RESOURCE), null, "resource cover restored");
     assert.notEqual(restored.placed.getEidByObjectRefOrNull(splitterId), null, "splitter restored");
     assert.equal(restored.space.isEveryCellFree([{x: 10, y: 10, layer: LAYER_SURFACE}]), false, "machine position restored");
 

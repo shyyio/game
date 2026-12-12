@@ -10,7 +10,6 @@ import {
     BlenderType,
     AirFilterType,
     GreenhouseType,
-    WaterResourceType,
     ExtractorType,
     BlastFurnaceType,
     BrewType,
@@ -29,6 +28,8 @@ import {
     ITEM_TYPE_BASIC_POTION_BASE,
     ITEM_TYPE_OVERLOAD_MIX,
 } from "@/mods/base-game/common/constants.js";
+import {WaterResourceType} from "@/mods/base-game/common/resourceTypes.js";
+import {addResourcePatchAt} from "@/test/resourcePatchFixture.js";
 
 test("a Blender pumps Nutrient Slop into an adjacent pipe network", async () => {
     const engine = await makeGameEngine();
@@ -65,7 +66,7 @@ test("a pipe delivers Water into a Greenhouse's fluid input, completing the reci
     // Greenhouse (3x3, facing UP) anchors at (5,5): its fluid input (east column, bottom row) sits
     // at tile (7,7) facing UP, fed from a pipe at (7,8) just south of it. Extractor south of that
     // pipe (its output lands on the pipe's own tile).
-    engine.applyMessage(new CreateObjectMessage(WaterResourceType.objectTypeId, 7, 9, Direction.UP));
+    addResourcePatchAt(engine, WaterResourceType, 7, 9);
     engine.applyMessage(new CreateObjectMessage(ExtractorType.objectTypeId, 7, 9, Direction.UP));
     engine.applyMessage(new CreateObjectMessage(PipeType.objectTypeId, 7, 8, Direction.UP));
     engine.applyMessage(new CreateObjectMessage(GreenhouseType.objectTypeId, 5, 5, Direction.UP));

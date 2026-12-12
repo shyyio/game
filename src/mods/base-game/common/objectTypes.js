@@ -4,7 +4,6 @@ import {
     RecipeDefinition,
     RecipeByproduct,
     PlacementRule,
-    ResourceBehavior,
     ExtractorBehavior,
     MachineBehavior,
     GeneratorBehavior,
@@ -12,11 +11,6 @@ import {
     SignalPinDefinition,
 } from "@spup/sdk";
 import {
-    RESOURCE_WATER,
-    RESOURCE_GRAVEYARD,
-    RESOURCE_OXIDE,
-    RESOURCE_COAL,
-    RESOURCE_QUARTZ,
     ITEM_TYPE_WATER,
     ITEM_TYPE_SOUL,
     ITEM_TYPE_CABBAGE_SEED,
@@ -43,36 +37,7 @@ import {
     BLENDER_WORKER_COST,
 } from "./constants.js";
 
-// Simple 1x1 non-solid tile; shared Extractor sits on top.
-
-function resourceBody(name, label, resourceType, toolId) {
-    return new ObjectType({
-        name,
-        geometry: "1x1",
-        directional: false,
-        label,
-        extractionTiles: [{x: 0, y: 0}],
-        placement: new PlacementRule({isSolid: false}),
-        behavior: new ResourceBehavior({resourceType}),
-        toolId,
-    });
-}
-
-export const WaterResourceType = resourceBody("WaterResource", "Water", RESOURCE_WATER, 10);
-export const GraveyardResourceType = resourceBody("Graveyard", "Graveyard", RESOURCE_GRAVEYARD, 11);
-export const OxideDepositResourceType = resourceBody("OxideDeposit", "Oxide Ore Deposit", RESOURCE_OXIDE, 12);
-export const CoalDepositResourceType = resourceBody("CoalDeposit", "Coal Deposit", RESOURCE_COAL, 13);
-export const QuartzDepositResourceType = resourceBody("QuartzDeposit", "Quartz Deposit", RESOURCE_QUARTZ, 14);
-
-export const RESOURCE_TYPES = [
-    WaterResourceType,
-    GraveyardResourceType,
-    OxideDepositResourceType,
-    CoalDepositResourceType,
-    QuartzDepositResourceType,
-];
-
-// Shared Extractor type: the "Primary Extraction" agent, reused for every resource.
+// Shared Extractor type: the "Primary Extraction" agent, placed on any resource patch.
 
 export const ExtractorType = new ObjectType({
     name: "Extractor",
@@ -81,17 +46,8 @@ export const ExtractorType = new ObjectType({
     geometry: "1x1",
     label: "Extractor",
     inspectable: true,
-    placement: new PlacementRule({shouldReplaceSameKind: true, placeOn: RESOURCE_TYPES}),
-    behavior: new ExtractorBehavior({
-        processingTicks: 4,
-        recipes: [
-            new RecipeDefinition([RESOURCE_WATER], ITEM_TYPE_WATER),
-            new RecipeDefinition([RESOURCE_GRAVEYARD], ITEM_TYPE_SOUL),
-            new RecipeDefinition([RESOURCE_OXIDE], ITEM_TYPE_IRON_ORE),
-            new RecipeDefinition([RESOURCE_COAL], ITEM_TYPE_COAL),
-            new RecipeDefinition([RESOURCE_QUARTZ], ITEM_TYPE_SAND),
-        ],
-    }),
+    placement: new PlacementRule({shouldReplaceSameKind: true, isOnResourcePatch: true}),
+    behavior: new ExtractorBehavior({processingTicks: 4}),
 });
 
 // Ports face bottom (inputs) or top (outputs), never a side. Single port at column x=0 on 1x1;

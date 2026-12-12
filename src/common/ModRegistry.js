@@ -84,6 +84,10 @@ export class ModRegistry {
          */
         this._biomes = [];
         /**
+         * @type {ResourceType[]}
+         */
+        this._resourceTypes = [];
+        /**
          * @type {MarketListingEntry[]}
          */
         this._marketListings = [];
@@ -130,12 +134,13 @@ export class ModRegistry {
         this._collectPlayerSettings();
         this._collectNoiseChannels();
         this._collectBiomes();
+        this._collectResourceTypes();
         this._collectLogicKeys();
         this._collectMarketListings();
         this._collectPlacementLimitBonuses();
         this._collectMetricsQueries();
         // Handed out as they are; only the biomes stay mutable, replaced in place by setBiomes.
-        for (const list of [this._objectTypes, this._limitedObjectTypes, this._wireClasses, this._simMods, this._clientMods, this._textureAtlases, this._itemCategories, this._noiseChannels, this._marketListings, this._placementLimitBonuses]) {
+        for (const list of [this._objectTypes, this._limitedObjectTypes, this._wireClasses, this._simMods, this._clientMods, this._textureAtlases, this._itemCategories, this._noiseChannels, this._resourceTypes, this._marketListings, this._placementLimitBonuses]) {
             Object.freeze(list);
         }
         this._fluidTypes = new FrozenSet(this._fluidTypes);
@@ -302,6 +307,30 @@ export class ModRegistry {
         for (const biome of declaredBiomes) {
             biome._assignBiomeId(this._biomes.length);
             this._biomes.push(biome);
+        }
+    }
+
+    /**
+     * Validates each declared resource type, then assigns it its resourceTypeId.
+     * @private
+     * @returns {void}
+     */
+    _collectResourceTypes() {
+        const names = new Set();
+        for (const pkg of this._packages) {
+            for (const resourceType of pkg.declaration.resourceTypes) {
+                if (names.has(resourceType.name)) {
+                    throw new Error(`Duplicate resource type "${resourceType.name}"`);
+                }
+                for (const range of resourceType.ranges) {
+                    if (!this._noiseChannels.includes(range.channel)) {
+                        throw new Error(`Resource type "${resourceType.name}" ranges over undeclared noise channel "${range.channel.name}"`);
+                    }
+                }
+                names.add(resourceType.name);
+                resourceType._assignResourceTypeId(this._resourceTypes.length);
+                this._resourceTypes.push(resourceType);
+            }
         }
     }
 
@@ -605,6 +634,15 @@ export class ModRegistry {
     get biomes() {
         this._assertFrozen();
         return this._biomes;
+    }
+
+    /**
+     * Every resource type across the loadout, in resourceTypeId order.
+     * @returns {ResourceType[]}
+     */
+    get resourceTypes() {
+        this._assertFrozen();
+        return this._resourceTypes;
     }
 
     /**

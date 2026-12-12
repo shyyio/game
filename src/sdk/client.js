@@ -15,6 +15,7 @@ export {AbstractClientMod} from "@/client/AbstractClientMod.js";
 // The schematic art a client mod draws: its textures, its symbol icons, and the shared look.
 export {DrawnTextureEntry} from "@/client/schematic/DrawnTextureEntry.js";
 export {SymbolIconEntry} from "@/client/schematic/SymbolIconEntry.js";
+export {ResourceIconEntry} from "@/client/schematic/ResourceIconEntry.js";
 export {strokeSignalPin, SIGNAL_PIN_DOT_RADIUS} from "@/client/schematic/objectSymbols.js";
 export {strokePolyline, strokeCircle, strokeZigzag} from "@/client/schematic/iconStrokes.js";
 export {strokeText, measureStrokeText, TextAlign} from "@/client/schematic/strokeFont.js";

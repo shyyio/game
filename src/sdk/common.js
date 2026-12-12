@@ -51,7 +51,7 @@ export {
     SignalPinDefinition, // the tile a signal trace joins an object to a logic network on
     RecipeDefinition, // one recipe: a consumed input set mapping to an output item
     RecipeByproduct,  // a recipe's chance-driven secondary output
-    PlacementRule,    // how an object type may be placed (overwrite/advance/placeOn/isSolid)
+    PlacementRule,    // how an object type may be placed (overwrite/advance/resource patch)
     CONVEYS_ITEM,     // transport kinds for ObjectType.conveys adjacency rules
     CONVEYS_FLUID,
 } from "@/common/ObjectType.js";
@@ -70,7 +70,6 @@ export {SyncedFieldSet, SyncedField, FIELD_ROLE_PRODUCT, FIELD_ROLE_STALL} from 
 export {MachineBehavior} from "@/sim/behaviors/MachineBehavior.js";
 export {ExtractorBehavior} from "@/sim/behaviors/ExtractorBehavior.js";
 export {GeneratorBehavior} from "@/sim/behaviors/GeneratorBehavior.js";
-export {ResourceBehavior} from "@/sim/behaviors/ResourceBehavior.js";
 export {RoadBehavior} from "@/sim/behaviors/RoadBehavior.js";
 // One cell of a transport lane. The core derives the lane from the cells' geometry and owns the
 // step, the ports at both ends, the save and the client feed; `engine.lanes` reads it back. A cell
@@ -227,6 +226,11 @@ export {WorldNoise, tileHash} from "@/common/WorldNoise.js";
 // `game.terrain` / `client.terrain` resolve tile -> biomeId and bake chunks (docs/terrain-rendering.md).
 export {Biome, NoiseRange, TerrainDetail} from "@/common/Biome.js";
 export {Terrain, BiomeGrid, TileBiome} from "@/common/Terrain.js";
+
+// Mods declare ResourceTypes (declaration.resourceTypes) whose patches the terrain scatters;
+// `engine.resourcePatches` and `client.resourcePatches` find the patch at a tile.
+export {ResourceType} from "@/common/ResourceType.js";
+export {ResourcePatchIndex, ResourcePatchEntry} from "@/common/ResourcePatchIndex.js";
 export {GameSettingsKey} from "@/common/constants.js";
 
 // A chunk is identified by an integer ordinal (its index within the region);

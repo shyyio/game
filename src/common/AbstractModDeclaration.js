@@ -86,6 +86,15 @@ export class AbstractModDeclaration {
     }
 
     /**
+     * Resources whose patches this mod scatters over the terrain, tested in registration order
+     * (first match wins). Names must be unique across the loadout.
+     * @returns {ResourceType[]}
+     */
+    get resourceTypes() {
+        return [];
+    }
+
+    /**
      * Item types this mod adds to the market's tradable catalog; item types must be unique across
      * the loadout.
      * @returns {MarketListingEntry[]}

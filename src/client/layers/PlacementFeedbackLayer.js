@@ -33,9 +33,6 @@ export class PlacementFeedbackLayer extends AbstractDrawLayer {
         this._overwrite = [];
         this._clear = [];
         this._targetColor = TARGET_TILE_COLOR;
-        // Persistent blue highlight of valid target tiles (e.g. resources under an extractor tool);
-        // set on tool activation, independent of the per-hover geometry feedback.
-        this._highlight = [];
         // Whether to draw the green clear target off center-lock (the cursor-follow ghost floats, so
         // the target marks where it actually lands).
         this._shouldShowTarget = false;
@@ -90,21 +87,6 @@ export class PlacementFeedbackLayer extends AbstractDrawLayer {
         this._draw();
     }
 
-    /**
-     * Sets the persistent blue highlight of valid target tiles, replacing any previous. Survives the
-     * per-hover `clear()`; cleared with `clearHighlight()`.
-     * @param {{x: number, y: number}[]} tiles
-     */
-    highlight(tiles) {
-        this._highlight = tiles;
-        this._draw();
-    }
-
-    clearHighlight() {
-        this._highlight = [];
-        this._draw();
-    }
-
     clear() {
         this._blockedTiles = [];
         this._overwrite = [];
@@ -117,8 +99,6 @@ export class PlacementFeedbackLayer extends AbstractDrawLayer {
      */
     _draw() {
         this._graphics.clear();
-        // The persistent target highlight (blue) sits under the per-hover markers.
-        this._target(this._highlight, OVERWRITE_TILE_COLOR);
         this._marker(this._blockedTiles, BLOCKED_TILE_COLOR);
         this._marker(this._overwrite, OVERWRITE_TILE_COLOR);
         // The green target means "it lands here", so suppress it entirely when any cell is blocked
