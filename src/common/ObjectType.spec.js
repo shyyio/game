@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {ObjectType, PlacementRule, SignalPinDefinition} from "@/common/ObjectType.js";
+import {ObjectType, PlacementRule, SignalPinDefinition, SymbolVariantDefinition} from "@/common/ObjectType.js";
 import {Direction} from "@/common/constants.js";
 import {ObjectsView} from "@/client/state/ObjectsState.js";
 import {BeltType, BeltUndergroundType, BeltRampUp1Type, GateType, SplitterType} from "@/mods/logistics/common/objectTypes.js";
@@ -20,6 +20,18 @@ test("a type's texture is named for the type, wherever it stands", () => {
     const type = new ObjectType({name: "Kiln", geometry: "1x1"});
     assert.equal(type.textureName, "object/Kiln");
     assert.equal(type.getTextureNameAt(new ObjectsView(null), 5, 5, Direction.UP, null), "object/Kiln");
+});
+
+test("a placed type draws the texture of its symbol variant", () => {
+    const openVariant = new SymbolVariantDefinition("open", []);
+    class ShutterType extends ObjectType {
+
+        getSymbolVariantOrNull(data) {
+            return openVariant;
+        }
+    }
+    const type = new ShutterType({name: "Shutter", geometry: "1x1"});
+    assert.equal(type.getTextureNameAt(new ObjectsView(null), 5, 5, Direction.UP, null), "object/Shutter/open");
 });
 
 test("a type draws as a box, not a line", () => {

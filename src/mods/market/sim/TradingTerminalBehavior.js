@@ -29,7 +29,10 @@ class MarketTerminalComponent extends AbstractComponent {
     }
 }
 
-const SYNCED_FIELDS = new SyncedFieldSet("MarketTerminal", [new SyncedField("lastOutput", EMPTY, FIELD_ROLE_PRODUCT)]);
+const SYNCED_FIELDS = new SyncedFieldSet("MarketTerminal", [
+    new SyncedField("mode"),
+    new SyncedField("lastOutput", EMPTY, FIELD_ROLE_PRODUCT),
+]);
 
 /**
  * Ticks every trading terminal.

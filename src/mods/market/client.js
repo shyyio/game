@@ -1,4 +1,4 @@
-import {AbstractClientMod, CounterEntry, SymbolIconEntry, strokeCircle, strokePolyline} from "@spup/sdk/client";
+import {AbstractClientMod, CounterEntry, SymbolIconEntry, strokePolyline} from "@spup/sdk/client";
 import {MARKET_SETTING_BALANCE} from "./common/constants.js";
 import {MARKET_SCHEMA, MarketWriter} from "./client/MarketState.js";
 import {drawCoinIcon, COIN_COLOR} from "./client/icons.js";
@@ -24,12 +24,13 @@ export class MarketClientMod extends AbstractClientMod {
     }
 
     symbolIcons() {
-        // A coin.
+        // Two arrows, one each way.
         return [new SymbolIconEntry(TradingTerminalType, (context, size) => {
             const half = size / 2;
-            strokeCircle(context, 0, 0, half * 0.85);
-            strokePolyline(context, [0.35, -0.35, 0.2, -0.45, -0.2, -0.45, -0.35, -0.3, -0.2, -0.05, 0.2, 0.05, 0.35, 0.3, 0.2, 0.45, -0.2, 0.45, -0.35, 0.35], half);
-            strokePolyline(context, [0, -0.65, 0, 0.65], half);
+            strokePolyline(context, [-0.85, -0.38, 0.85, -0.38], half);
+            strokePolyline(context, [0.45, -0.78, 0.85, -0.38, 0.45, 0.02], half);
+            strokePolyline(context, [0.85, 0.38, -0.85, 0.38], half);
+            strokePolyline(context, [-0.45, -0.02, -0.85, 0.38, -0.45, 0.78], half);
         })];
     }
 

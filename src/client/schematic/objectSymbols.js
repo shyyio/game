@@ -105,32 +105,32 @@ export class ConnectedPadEntry {
 }
 
 /**
- * A type's symbol, its upright face for each facing, its tool icon when it has a symbol icon, and the
- * connected overlay of each of its ports, item- and fluid-fed.
+ * A type's symbol and each of its symbol variants with their upright faces for each facing, its tool
+ * icon when it has a symbol icon, and the connected overlay of each of its ports, item- and fluid-fed.
  * @param {ModRegistry} modRegistry
  * @param {ObjectType} type
  * @param {SymbolIconEntry|null} icon
  * @returns {DrawnTextureEntry[]}
  */
 export function collectSymbolTextures(modRegistry, type, icon) {
-    const bounds = getFootprint(type);
-    const entries = [];
-    for (const isFlipped of [false, true]) {
-        entries.push(new DrawnTextureEntry(
-            getSymbolTextureName(type, isFlipped),
-            bounds.width * TILE_SIZE,
-            bounds.height * TILE_SIZE,
-            context => drawSymbol(context, modRegistry, type, isFlipped),
-        ));
-    }
-    for (const direction of DIRECTIONS) {
-        const body = getTurnedBodyRect(type, direction);
-        entries.push(new DrawnTextureEntry(
-            getFaceTextureName(type, direction),
-            body.width,
-            body.height,
-            context => drawFace(context, type, icon, direction),
-        ));
+    const entries = collectSymbolVariantTextures({
+        modRegistry,
+        type,
+        icon,
+        textureName: type.textureName,
+        pads: getPortPads(type),
+    });
+    for (const variant of type.symbolVariants) {
+        const variantEntries = collectSymbolVariantTextures({
+            modRegistry,
+            type,
+            icon,
+            textureName: type.getTextureNameBySymbolVariant(variant),
+            pads: getVariantPads(type, variant),
+        });
+        for (const entry of variantEntries) {
+            entries.push(entry);
+        }
     }
     if (icon !== null) {
         entries.push(new DrawnTextureEntry(
@@ -160,16 +160,70 @@ export function collectSymbolTextures(modRegistry, type, icon) {
 }
 
 /**
+ * One symbol with the given pads, and its upright face for each facing.
+ * @param {Object} config
+ * @param {ModRegistry} config.modRegistry
+ * @param {ObjectType} config.type
+ * @param {SymbolIconEntry|null} config.icon
+ * @param {string} config.textureName
+ * @param {PortPadEntry[]} config.pads
+ * @returns {DrawnTextureEntry[]}
+ */
+function collectSymbolVariantTextures({
+    modRegistry,
+    type,
+    icon,
+    textureName,
+    pads,
+}) {
+    const bounds = getFootprint(type);
+    const entries = [];
+    for (const isFlipped of [false, true]) {
+        entries.push(new DrawnTextureEntry(
+            getSymbolTextureName(textureName, isFlipped),
+            bounds.width * TILE_SIZE,
+            bounds.height * TILE_SIZE,
+            context => drawSymbol(context, modRegistry, type, pads, isFlipped),
+        ));
+    }
+    for (const direction of DIRECTIONS) {
+        const body = getTurnedBodyRect(type, direction);
+        entries.push(new DrawnTextureEntry(
+            getFaceTextureName(textureName, direction),
+            body.width,
+            body.height,
+            context => drawFace(context, type, pads, icon, direction),
+        ));
+    }
+    return entries;
+}
+
+/**
+ * The pads of the ports a symbol variant draws, or of every port with no variant.
+ * @param {ObjectType} type
+ * @param {SymbolVariantDefinition|null} variant
+ * @returns {PortPadEntry[]}
+ */
+function getVariantPads(type, variant) {
+    const pads = getPortPads(type);
+    if (variant === null) {
+        return pads;
+    }
+    return pads.filter(pad => variant.portNames.includes(pad.port.name));
+}
+
+/**
  * The placed object's ports something is connected to: a belt by port, a pipe by adjacency.
  * @param {ObjectsView} cache
  * @param {CacheEntry} entry
  * @returns {ConnectedPadEntry[]}
  */
 export function collectConnectedPads(cache, entry) {
+    const type = entry.data.type;
     const linkedPortNames = new Set(cache.connectedPorts(entry).map(connection => connection.key));
-    const isOutputByName = new Set(entry.data.type.outputPorts.map(port => port.name));
+    const isOutputByName = new Set(type.outputPorts.map(port => port.name));
     const connected = [];
-    for (const pad of getPortPads(entry.data.type)) {
+    for (const pad of getVariantPads(type, type.getSymbolVariantOrNull(entry.data))) {
         const placed = portAt(pad.port, entry.tileX, entry.tileY, entry.data.direction);
         let neighborX = placed.x;
         let neighborY = placed.y;
@@ -186,23 +240,23 @@ export function collectConnectedPads(cache, entry) {
 }
 
 /**
- * The type's icon and label, upright over its symbol turned to face the direction.
- * @param {ObjectType} type
+ * The icon and label, upright over a symbol turned to face the direction.
+ * @param {string} textureName the symbol's
  * @param {Direction} direction
  * @returns {string}
  */
-export function getFaceTextureName(type, direction) {
-    return `${type.textureName}/face/${direction}`;
+function getFaceTextureName(textureName, direction) {
+    return `${textureName}/face/${direction}`;
 }
 
 /**
  * @param {TextureCache} textureCache
- * @param {ObjectType} type
+ * @param {string} textureName the art an object draws with
  * @param {Direction} direction
- * @returns {Texture|null} the type's upright face for the facing; null for a type drawn without a symbol
+ * @returns {Texture|null} that art's upright face for the facing; null for art that is not a symbol
  */
-export function getFaceTextureOrNull(textureCache, type, direction) {
-    const faceTextureName = getFaceTextureName(type, direction);
+export function getFaceTextureOrNull(textureCache, textureName, direction) {
+    const faceTextureName = getFaceTextureName(textureName, direction);
     if (!textureCache.hasTexture(faceTextureName)) {
         return null;
     }
@@ -218,15 +272,15 @@ export function shouldFlipPadCodes(direction) {
 }
 
 /**
- * @param {ObjectType} type
+ * @param {string} textureName the symbol's
  * @param {boolean} isFlipped whether its pad codes are turned to read upright facing down
  * @returns {string}
  */
-function getSymbolTextureName(type, isFlipped) {
+function getSymbolTextureName(textureName, isFlipped) {
     if (isFlipped) {
-        return `${type.textureName}${FLIPPED_SUFFIX}`;
+        return `${textureName}${FLIPPED_SUFFIX}`;
     }
-    return type.textureName;
+    return textureName;
 }
 
 /**
@@ -333,13 +387,14 @@ function getFootprint(type) {
 }
 
 /**
- * A component symbol facing up: body, an open pad at each port and its signal pin.
+ * A component symbol facing up: body, an open pad at each of the pads' ports and its signal pin.
  * @param {CanvasRenderingContext2D} context
  * @param {ModRegistry} modRegistry
  * @param {ObjectType} type
+ * @param {PortPadEntry[]} pads
  * @param {boolean} isFlipped whether the pad codes are turned to read upright facing down
  */
-function drawSymbol(context, modRegistry, type, isFlipped) {
+function drawSymbol(context, modRegistry, type, pads, isFlipped) {
     const body = getBodyRect(type);
     const bodyWidth = body.right - body.left;
     const bodyHeight = body.bottom - body.top;
@@ -348,7 +403,7 @@ function drawSymbol(context, modRegistry, type, isFlipped) {
     context.fillStyle = BODY_FILL.css;
     context.fillRect(body.left, body.top, bodyWidth, bodyHeight);
     context.strokeRect(body.left, body.top, bodyWidth, bodyHeight);
-    for (const pad of getPortPads(type)) {
+    for (const pad of pads) {
         drawOpenPad(context, pad, getPortCode(modRegistry, type, pad.port), isFlipped);
     }
     if (type.signalPin !== null) {
@@ -392,13 +447,14 @@ function turnRect(rect, bounds, direction) {
  * clear of the pads there.
  * @param {CanvasRenderingContext2D} context
  * @param {ObjectType} type
+ * @param {PortPadEntry[]} pads
  * @param {SymbolIconEntry|null} icon
  * @param {Direction} direction
  */
-function drawFace(context, type, icon, direction) {
+function drawFace(context, type, pads, icon, direction) {
     const bounds = getFootprint(type);
     const body = getTurnedBodyRect(type, direction);
-    const padFrames = getPortPads(type).map(pad => turnRect(pad.frame, bounds, direction));
+    const padFrames = pads.map(pad => turnRect(pad.frame, bounds, direction));
     context.translate(-body.x, -body.y);
     let roomLeft = body.left;
     let roomRight = body.right;

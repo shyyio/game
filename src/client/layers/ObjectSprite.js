@@ -44,13 +44,31 @@ export class ObjectSprite extends Sprite {
             (tileX + sum.x / cells.length) * TILE_SIZE + TILE_SIZE / 2,
             (tileY + sum.y / cells.length) * TILE_SIZE + TILE_SIZE / 2,
         );
-        if (faceTexture !== null) {
-            const offset = getFaceOffset(type);
-            const face = this.addChild(new Sprite(faceTexture));
-            face.anchor.set(0.5);
-            face.position.set(offset.x, offset.y);
-            face.angle = -this.angle;
+        this._faceOffset = getFaceOffset(type);
+        /**
+         * @type {Sprite|null}
+         * @private
+         */
+        this._face = null;
+        this.faceTexture = faceTexture;
+    }
+
+    /**
+     * Shows the symbol's icon and label upright over it; null shows none.
+     * @param {Texture|null} faceTexture
+     */
+    set faceTexture(faceTexture) {
+        if (this._face !== null) {
+            this._face.destroy();
+            this._face = null;
         }
+        if (faceTexture === null) {
+            return;
+        }
+        this._face = this.addChild(new Sprite(faceTexture));
+        this._face.anchor.set(0.5);
+        this._face.position.set(this._faceOffset.x, this._faceOffset.y);
+        this._face.angle = -this.angle;
     }
 
     /**

@@ -111,6 +111,7 @@ export class MarketSimMod extends AbstractSimMod {
         book.removeBuy(eid);
         book.removeSell(eid);
         terminal.mode[row] = message.mode;
+        engine.sync.markDirty(terminals, eid);
         terminal.itemTypeId[row] = message.itemTypeId;
         if (isFixed) {
             terminal.price[row] = book.getFixedPriceByItemTypeIdOrNull(message.itemTypeId);

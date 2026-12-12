@@ -6,6 +6,7 @@ import {flattenBatches} from "@/test/EventCollector.js";
 import {
     EMPTY, Direction, CHUNK_SIZE, chunkKeyAt, CreateObjectMessage, ClaimChunkMessage,
     PlayerSettingsUpdateEvent, ModPackage, AbstractModDeclaration, MarketListingEntry, SetViewportMessage,
+    ObjectFieldsBatchEvent,
 } from "@spup/sdk";
 import {TradingTerminalType} from "./common/objectTypes.js";
 import {ConfigureTradingTerminalMessage, MarketSnapshotRequestMessage} from "./common/messages.js";
@@ -333,4 +334,19 @@ test("a chunk that buys and sells in the same tick sends one batch carrying both
             game.simEngine.placed.getObjectRefByEid(buyerEid),
         ].sort((a, b) => a - b),
     );
+});
+
+test("configuring a terminal syncs its mode to the chunk's viewers", async () => {
+    const {game, buyer} = await gameWithSessions();
+    game.dispatchMessage(new SetViewportMessage([chunkKeyAt(5, 5)]), buyer);
+    const eid = placeTerminal(game, buyer, 5, 5, MARKET_MODE_BUY, ITEM, PRICE);
+    const objectRef = game.simEngine.placed.getObjectRefByEid(eid);
+    const modeIndex = TradingTerminalType.behavior.syncedFields.fields.findIndex(field => field.name === "mode");
+    buyer.events.length = 0;
+
+    game.runTick();
+
+    const batch = buyer.events.find(event => event instanceof ObjectFieldsBatchEvent);
+    const change = batch.explode().find(event => event.objectRef === objectRef);
+    assert.equal(change.values[modeIndex], MARKET_MODE_BUY);
 });

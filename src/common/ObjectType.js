@@ -124,6 +124,21 @@ export class PlacementRule {
 export const CONVEYS_ITEM = 1;
 export const CONVEYS_FLUID = 2;
 
+/**
+ * An alternate symbol a type draws in some state: the same body, with pads on only some ports.
+ */
+export class SymbolVariantDefinition {
+
+    /**
+     * @param {string} name
+     * @param {string[]} portNames the ports whose pads it draws
+     */
+    constructor(name, portNames) {
+        this.name = name;
+        this.portNames = portNames;
+    }
+}
+
 export class ObjectType {
 
     /**
@@ -290,7 +305,36 @@ export class ObjectType {
      * @returns {string}
      */
     getTextureNameAt(objects, tileX, tileY, direction, data) {
-        return this.textureName;
+        const variant = this.getSymbolVariantOrNull(data);
+        if (variant === null) {
+            return this.textureName;
+        }
+        return this.getTextureNameBySymbolVariant(variant);
+    }
+
+    /**
+     * @param {SymbolVariantDefinition} variant
+     * @returns {string} the texture this type draws the variant with
+     */
+    getTextureNameBySymbolVariant(variant) {
+        return `${this.textureName}/${variant.name}`;
+    }
+
+    /**
+     * Client hook: every symbol variant getSymbolVariantOrNull can pick, each drawn at startup.
+     * @returns {SymbolVariantDefinition[]}
+     */
+    get symbolVariants() {
+        return [];
+    }
+
+    /**
+     * Client hook: the symbol variant a placed instance draws, or null for the full symbol.
+     * @param {ObjectClientEntry|null} data - null for a ghost
+     * @returns {SymbolVariantDefinition|null}
+     */
+    getSymbolVariantOrNull(data) {
+        return null;
     }
 
     /**

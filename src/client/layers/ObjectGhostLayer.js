@@ -57,14 +57,15 @@ export class ObjectGhostLayer extends AbstractDrawLayer {
         this._anchorTileY = tileY;
         this._direction = direction;
         this._snapKey = null;
+        const artTextureName = this._type.getTextureNameAt(this.cache, tileX, tileY, direction, null);
         const sprite = new ObjectSprite({
             id: 0,
             tileX,
             tileY,
             direction,
-            texture: this.textureCache.get(getUprightTextureName(this.textureCache, this._type.getTextureNameAt(this.cache, tileX, tileY, direction, null), direction)),
+            texture: this.textureCache.get(getUprightTextureName(this.textureCache, artTextureName, direction)),
             type: this._type,
-            faceTexture: getFaceTextureOrNull(this.textureCache, this._type, direction),
+            faceTexture: getFaceTextureOrNull(this.textureCache, artTextureName, direction),
         });
         let ghostTint;
         let ghostAlpha;

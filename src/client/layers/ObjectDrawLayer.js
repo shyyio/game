@@ -171,7 +171,7 @@ export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
                 direction: entry.data.direction,
                 texture: this.textureCache.get(this._getTextureName(entry)),
                 type: this._type,
-                faceTexture: getFaceTextureOrNull(this.textureCache, this._type, entry.data.direction),
+                faceTexture: this._getFaceTextureOrNull(entry),
             }));
         }
         this._rebuildAround(entry);
@@ -268,6 +268,7 @@ export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
             return;
         }
         sprite.texture = this.textureCache.get(this._getTextureName(entry));
+        sprite.faceTexture = this._getFaceTextureOrNull(entry);
         // The map line may follow the neighbors too.
         this._dirtyChunks.add(chunkKeyAt(sprite.tileX, sprite.tileY));
         this._rebuildBodyFill(entry, sprite);
@@ -333,12 +334,30 @@ export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
 
     /**
      * @param {CacheEntry} entry
+     * @returns {string} the art the object draws with, before turning its pad codes upright
+     * @private
+     */
+    _getArtTextureName(entry) {
+        return this._type.getTextureNameAt(this.cache, entry.tileX, entry.tileY, entry.data.direction, entry.data);
+    }
+
+    /**
+     * @param {CacheEntry} entry
+     * @returns {Texture|null}
+     * @private
+     */
+    _getFaceTextureOrNull(entry) {
+        return getFaceTextureOrNull(this.textureCache, this._getArtTextureName(entry), entry.data.direction);
+    }
+
+    /**
+     * @param {CacheEntry} entry
      * @returns {string}
      * @private
      */
     _getTextureName(entry) {
         const direction = entry.data.direction;
-        const textureName = getUprightTextureName(this.textureCache, this._type.getTextureNameAt(this.cache, entry.tileX, entry.tileY, direction, entry.data), direction);
+        const textureName = getUprightTextureName(this.textureCache, this._getArtTextureName(entry), direction);
         if (this._boldIds.has(entry.id)) {
             return getBoldTextureName(textureName);
         }
