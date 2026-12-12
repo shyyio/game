@@ -9,6 +9,7 @@ import {LAYER_SURFACE} from "@/common/constants.js";
 import {NodeSaveStore} from "@/server/NodeSaveStore.js";
 import {SetViewportMessage} from "@/common/CoreMessages.js";
 import {makeGameEngine, makeGame} from "@/test/ecsSim.js";
+import {GameAPI} from "@/sim/GameAPI.js";
 import {CapturingSession} from "@/test/CapturingSession.js";
 import {placeBelt, beltLaneAt} from "@/test/beltFixture.js";
 import {GateType, BeltType} from "@/mods/logistics/common/objectTypes.js";
@@ -115,6 +116,25 @@ test("a closed belt gate jams the upstream belt and releases on open", async () 
         arrived = engine.ports.getItemByPortEid(onward.outputPort) === RED;
     }
     assert.ok(arrived, "opening the gate released the jam");
+});
+
+test("closing a gate releases the item inside it and holds the next one at its input port", async () => {
+    const engine = await makeGameEngine();
+    placeBelt(engine, 5, 6, Direction.UP);
+    const gate = placeGate(engine, 5, 5, Direction.UP);
+    placeBelt(engine, 5, 4, Direction.UP);
+    const parent = beltLaneAt(engine, 5, 6);
+    engine.ports.setItem(parent.inputPort, RED);
+    while (engine.ports.getItemByPortEid(gate.inputPort) !== RED) {
+        engine.tick();
+    }
+    engine.tick();
+    engine.ports.setItem(gate.inputPort, RED);
+
+    gateBehavior(engine).setOpen(engine, gate.eid, false);
+    engine.tick();
+    assert.equal(engine.ports.getItemByPortEid(gate.outputPort), RED, "the item inside left");
+    assert.equal(engine.ports.getItemByPortEid(gate.inputPort), RED, "the next item waits outside");
 });
 
 test("a belt gate works across a chunk seam", async () => {
@@ -264,6 +284,20 @@ test("a toggle applies at the next tick, batches the change, and syncs to late j
     const syncedGate = synced[0].explode()[0];
     assert.equal(syncedGate.objectRef, objectRef);
     assert.deepEqual(syncedGate.values, [0, 0, EMPTY]);
+});
+
+test("a toggle sent through the game API closes the gate", async () => {
+    const game = await makeGame();
+    const player = new CapturingSession(1);
+    game.connect(player);
+    game.dispatchMessage(new ClaimChunkMessage(chunkKeyAt(5, 5)), player);
+    game.dispatchMessage(new CreateObjectMessage(GateType.objectTypeId, 5, 5, Direction.UP), player);
+    const def = game.simEngine.components.getComponentByName("Gate");
+    const eid = def.eids[def.count - 1];
+
+    new GameAPI(game).sendMessage(new SetGateOpenMessage(game.simEngine.placed.getObjectRefByEid(eid), false), player);
+    game.runTick();
+    assert.equal(def.store.open[def.getRowByEid(eid)], 0);
 });
 
 test("a toggle without build rights is refused with a corrective event", async () => {

@@ -27,7 +27,7 @@ export class SetGateOpenMessage extends AbstractMessage {
      * @returns {boolean}
      */
     validate(api, session) {
-        return Number.isInteger(this.objectRef) && (this.open === 0 || this.open === 1);
+        return Number.isInteger(this.objectRef) && typeof this.isOpen === "boolean";
     }
 }
 

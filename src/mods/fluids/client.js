@@ -115,19 +115,19 @@ export class FluidsClientMod extends AbstractClientMod {
     }
 
     /**
-     * The fluid an object's output port produces, or EMPTY: the product it last made, when that is
-     * a fluid at all.
+     * The fluid an object's output port produces, or EMPTY: the item it last handed on, when that
+     * is a fluid at all.
      * @private
      * @param {Client} client
      * @param {CacheEntry} entry
      * @returns {number}
      */
     _producedFluidType(client, entry) {
-        const product = entry.productItemTypeId;
-        if (!client.modRegistry.fluidTypes.has(product)) {
+        const output = entry.outputItemTypeId;
+        if (!client.modRegistry.fluidTypes.has(output)) {
             return EMPTY;
         }
-        return product;
+        return output;
     }
 
     /**

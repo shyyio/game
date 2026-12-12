@@ -356,11 +356,14 @@ export const GateType = new GateObjectType({
     toolId: 28,
     inputPorts: [new PortDefinition("inputPort", {x: 0, y: 0, direction: Direction.UP})],
     outputPorts: [new PortDefinition("outputPort", {x: 0, y: -1, direction: Direction.UP})],
+    internalPorts: [new PortDefinition("internalPort")],
     geometry: "1x1",
     label: "Gate",
     behavior: new GateBehavior(),
     tapAction: toggleGate,
     signalPin: new SignalPinDefinition(-1, 0),
+    shouldRouteItemsThroughCenter: true,
+    drawLayerIndex: DRAW_LAYER_BELT,
 });
 
 /**

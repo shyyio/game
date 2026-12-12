@@ -66,7 +66,7 @@ export * from "@/common/schematicPalette.js";
 export {AbstractBehavior} from "@/common/behaviors/AbstractBehavior.js";
 export {StaticBehavior} from "@/common/behaviors/StaticBehavior.js";
 // A behavior's `syncedFields`: component fields the engine mirrors into the client's object data.
-export {SyncedFieldSet, SyncedField, FIELD_ROLE_PRODUCT, FIELD_ROLE_STALL} from "@/common/SyncedFieldSet.js";
+export {SyncedFieldSet, SyncedField, FIELD_ROLE_PRODUCT, FIELD_ROLE_STALL, FIELD_ROLE_CARGO} from "@/common/SyncedFieldSet.js";
 export {MachineBehavior} from "@/sim/behaviors/MachineBehavior.js";
 export {ExtractorBehavior} from "@/sim/behaviors/ExtractorBehavior.js";
 export {GeneratorBehavior} from "@/sim/behaviors/GeneratorBehavior.js";

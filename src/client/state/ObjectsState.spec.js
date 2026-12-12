@@ -3,7 +3,7 @@ import assert from "node:assert";
 
 import {ObjectsView, ObjectClientEntry, ObjectPreviewEntry} from "@/client/state/ObjectsState.js";
 import {AbstractBehavior} from "@/common/behaviors/AbstractBehavior.js";
-import {SyncedFieldSet, SyncedField, FIELD_ROLE_PRODUCT} from "@/common/SyncedFieldSet.js";
+import {SyncedFieldSet, SyncedField, FIELD_ROLE_PRODUCT, FIELD_ROLE_CARGO} from "@/common/SyncedFieldSet.js";
 import {EMPTY} from "@/sim/AbstractComponent.js";
 import {ObjectType, PortDefinition} from "@/common/ObjectType.js";
 import {Direction, LAYER_SURFACE} from "@/common/constants.js";
@@ -204,6 +204,37 @@ test("an object whose behavior produces nothing reports no product", () => {
     const cache = new ObjectsView(null);
     cache.set(1, 2, 2, cell(2, 2), {}, new ObjectClientEntry(machineType, Direction.UP));
     assert.strictEqual(cache.get(1).productItemTypeId, EMPTY);
+});
+
+const CARRIER_SYNCED_FIELDS = new SyncedFieldSet("Carrier", [new SyncedField("lastOutput", EMPTY, FIELD_ROLE_CARGO)]);
+
+class CarrierBehavior extends AbstractBehavior {
+
+    get syncedFields() {
+        return CARRIER_SYNCED_FIELDS;
+    }
+}
+
+// A 1x1 object syncing the item it last passed on.
+const carrierType = new ObjectType({
+    name: "Carrier",
+    geometry: "1x1",
+    behavior: new CarrierBehavior(),
+});
+
+test("an entry outputs the cargo it passes on without reporting it as a product", () => {
+    const cache = new ObjectsView(null);
+    cache.set(1, 2, 2, cell(2, 2), {}, new ObjectClientEntry(carrierType, Direction.UP));
+    cache.apply(1, {lastOutput: ITEM_TYPE_ID});
+    assert.strictEqual(cache.get(1).productItemTypeId, EMPTY);
+    assert.strictEqual(cache.get(1).outputItemTypeId, ITEM_TYPE_ID);
+});
+
+test("an entry outputs the product it makes", () => {
+    const cache = new ObjectsView(null);
+    cache.set(1, 2, 2, cell(2, 2), {}, new ObjectClientEntry(producerType, Direction.UP));
+    cache.apply(1, {lastOutput: ITEM_TYPE_ID});
+    assert.strictEqual(cache.get(1).outputItemTypeId, ITEM_TYPE_ID);
 });
 
 test("a single-tile entry centers in the middle of its tile", () => {

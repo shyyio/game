@@ -351,13 +351,15 @@ export class ItemDrawLayer extends AbstractDrawLayer {
      * Glides a consumed item into the consumer and parks it there under a handoff key, until a move
      * naming that key carries it on; the item key frees immediately. A lone parked item waits on
      * the center, two or more each on their own side.
-     * @param {number|string} key
-     * @param {Point} center
-     * @param {Point} sidePoint
-     * @param {string} handoffKey
+     * @param {Object} handover
+     * @param {number|string} handover.key
+     * @param {Point} handover.center
+     * @param {Point} handover.sidePoint
+     * @param {string} handover.handoffKey
+     * @param {number} handover.capacity - how many items the consumer holds inside
      * @returns {void}
      */
-    handOverItem(key, center, sidePoint, handoffKey) {
+    handOverItem({key, center, sidePoint, handoffKey, capacity}) {
         const particle = this._items.detach(key);
         if (particle === undefined) {
             return;
@@ -367,7 +369,9 @@ export class ItemDrawLayer extends AbstractDrawLayer {
             return;
         }
         const entries = getOrAdd(this._handoffs, handoffKey, () => []);
-        entries.push(new ParkedItemEntry(particle, center, sidePoint));
+        // With this one, one past capacity may still leave this tick; anything older is stale.
+        this._releaseOldestParkedItems(entries, capacity);
+        entries.push(new ParkedItemEntry(particle, center, sidePoint, this._clock.tick(), capacity));
         this._layoutParkedItems(entries);
     }
 
@@ -389,6 +393,19 @@ export class ItemDrawLayer extends AbstractDrawLayer {
     }
 
     /**
+     * Releases the oldest parked items until at most `keepCount` remain.
+     * @private
+     * @param {ParkedItemEntry[]} entries
+     * @param {number} keepCount
+     * @returns {void}
+     */
+    _releaseOldestParkedItems(entries, keepCount) {
+        while (entries.length > keepCount) {
+            this._itemPool.release(entries.shift().particle);
+        }
+    }
+
+    /**
      * Drops the items parked under a handoff key.
      * @param {string} handoffKey
      * @returns {void}
@@ -405,8 +422,8 @@ export class ItemDrawLayer extends AbstractDrawLayer {
     }
 
     /**
-     * Binds the oldest item of a type parked under a handoff key to an item key, or the oldest of
-     * any type when none matches.
+     * Binds the oldest item of a type parked under a handoff key before this tick to an item key,
+     * or the oldest of any type when none matches; an item parked this tick is still inside.
      * @private
      * @param {string} handoffKey
      * @param {number|string} key
@@ -415,8 +432,18 @@ export class ItemDrawLayer extends AbstractDrawLayer {
      */
     _adoptHandoff(handoffKey, key, type) {
         const entries = this._handoffs.get(handoffKey);
-        const index = Math.max(0, entries.findIndex(entry => entry.particle.itemTypeId === type));
-        this._items.attach(key, entries.splice(index, 1)[0].particle);
+        const tick = this._clock.tick();
+        const waiting = entries.filter(entry => entry.parkedTick < tick);
+        if (waiting.length === 0) {
+            return;
+        }
+        let adopted = waiting.find(entry => entry.particle.itemTypeId === type);
+        if (adopted === undefined) {
+            adopted = waiting[0];
+        }
+        entries.splice(entries.indexOf(adopted), 1);
+        this._items.attach(key, adopted.particle);
+        this._releaseOldestParkedItems(entries, adopted.capacity);
         if (entries.length === 0) {
             this._handoffs.delete(handoffKey);
         } else {
@@ -443,11 +470,15 @@ class ParkedItemEntry {
      * @param {ItemParticle} particle
      * @param {Point} center
      * @param {Point} sidePoint
+     * @param {number} parkedTick - the last tick the client had seen when the item parked
+     * @param {number} capacity - how many items its consumer holds inside
      */
-    constructor(particle, center, sidePoint) {
+    constructor(particle, center, sidePoint, parkedTick, capacity) {
         this.particle = particle;
         this.center = center;
         this.sidePoint = sidePoint;
+        this.parkedTick = parkedTick;
+        this.capacity = capacity;
     }
 }
 

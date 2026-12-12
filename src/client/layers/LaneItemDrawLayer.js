@@ -341,9 +341,15 @@ export class LaneItemDrawLayer extends AbstractDrawLayer {
                 this._itemLayer.consumeItem(key, sourceDirection);
                 this._elevatedItemLayer.consumeItem(key, sourceDirection);
             } else {
-                const sidePoint = this._getSidePoint(consumer, tail);
-                this._itemLayer.handOverItem(key, consumer.center, sidePoint, CENTER_HANDOFF_KEY(consumer.id));
-                this._elevatedItemLayer.handOverItem(key, consumer.center, sidePoint, CENTER_HANDOFF_KEY(consumer.id));
+                const handover = {
+                    key,
+                    center: consumer.center,
+                    sidePoint: this._getSidePoint(consumer, tail),
+                    handoffKey: CENTER_HANDOFF_KEY(consumer.id),
+                    capacity: consumer.data.type.internalPorts.length,
+                };
+                this._itemLayer.handOverItem(handover);
+                this._elevatedItemLayer.handOverItem(handover);
             }
             return;
         }

@@ -3,6 +3,8 @@
 // What the client draws a synced field as.
 export const FIELD_ROLE_PRODUCT = "product";
 export const FIELD_ROLE_STALL = "stall";
+// The item an object passes on without making it.
+export const FIELD_ROLE_CARGO = "cargo";
 
 /**
  * One component field the engine mirrors into the client's object data under the same name.

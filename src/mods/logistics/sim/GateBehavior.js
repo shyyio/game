@@ -1,4 +1,4 @@
-import {AbstractBehavior, EMPTY, NO_EID, LAYER_SURFACE, CONVEYS_ITEM, CONVEYS_FLUID, SyncedFieldSet, SyncedField, FIELD_ROLE_PRODUCT, AbstractSystem, AbstractComponent, FieldDefinition} from "@spup/sdk";
+import {AbstractBehavior, EMPTY, NO_EID, LAYER_SURFACE, CONVEYS_ITEM, CONVEYS_FLUID, SyncedFieldSet, SyncedField, FIELD_ROLE_CARGO, AbstractSystem, AbstractComponent, FieldDefinition} from "@spup/sdk";
 import {LOGIC_KEY_OPEN} from "../common/constants.js";
 import {gateConnections, isPlacementBlockedByGate} from "../common/gateConnections.js";
 
@@ -32,7 +32,7 @@ class GateComponent extends AbstractComponent {
 const SYNCED_FIELDS = new SyncedFieldSet("Gate", [
     new SyncedField("open", 1),
     new SyncedField("fluid"),
-    new SyncedField("lastOutput", EMPTY, FIELD_ROLE_PRODUCT),
+    new SyncedField("lastOutput", EMPTY, FIELD_ROLE_CARGO),
 ]);
 
 /**
@@ -70,7 +70,7 @@ class GateSystem extends AbstractSystem {
 /**
  * A player-toggled flow stop that adopts the kind of the transport coupled to it: item mode
  * routes in -> int -> out, fluid mode buffers one unit between the neighboring pipe networks.
- * Closed, it submits nothing and the upstream side backs up on its own.
+ * Closed, it takes nothing in and the upstream side backs up on its own.
  */
 export class GateBehavior extends AbstractBehavior {
 
@@ -374,7 +374,8 @@ export class GateBehavior extends AbstractBehavior {
 
     /**
      * SUBMIT_INTENTS: item mode links in -> int -> out; fluid mode drains into the buffer and
-     * creates out of it. Closed gates submit nothing.
+     * creates out of it. A closed item gate only releases its internal item; a closed fluid gate
+     * submits nothing.
      * @private
      * @param {GameEngine} engine
      * @returns {void}
@@ -384,10 +385,10 @@ export class GateBehavior extends AbstractBehavior {
         const gates = engine.components.getComponentByName("Gate");
         const gate = gates.store;
         for (let row = 0; row < gates.count; row += 1) {
-            if (gate.open[row] === 0) {
-                continue;
-            }
             if (gate.fluid[row] === 1) {
+                if (gate.open[row] === 0) {
+                    continue;
+                }
                 const resting = item[gate.inputPort[row]];
                 if (resting !== EMPTY && gate.buffered[row] === EMPTY) {
                     engine.transfers.submitDrain(gate.inputPort[row]);
@@ -403,7 +404,7 @@ export class GateBehavior extends AbstractBehavior {
                 }
                 continue;
             }
-            if (item[gate.inputPort[row]] !== EMPTY) {
+            if (gate.open[row] === 1 && item[gate.inputPort[row]] !== EMPTY) {
                 engine.transfers.submitTransfer(gate.inputPort[row], gate.internalPort[row], item[gate.internalPort[row]] === EMPTY);
             }
             if (item[gate.internalPort[row]] !== EMPTY) {

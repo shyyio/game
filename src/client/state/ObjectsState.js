@@ -1,5 +1,5 @@
 import {EMPTY} from "@/sim/AbstractComponent.js";
-import {FIELD_ROLE_PRODUCT, FIELD_ROLE_STALL} from "@/common/SyncedFieldSet.js";
+import {FIELD_ROLE_PRODUCT, FIELD_ROLE_STALL, FIELD_ROLE_CARGO} from "@/common/SyncedFieldSet.js";
 import {ChunkUnsubscribeEvent} from "@/common/CoreEvents.js";
 import {ObjectInsertEvent, ObjectSyncEvent, ObjectDeleteEvent, ObjectFieldsEvent} from "@/common/ObjectEvents.js";
 import {TILE_VARIANT_LIMIT, chunkKeyAt, tileKeyAt, tileVariantKey} from "@/common/util.js";
@@ -281,6 +281,18 @@ export class CacheEntry {
         const field = this.getFieldByRoleOrNull(FIELD_ROLE_PRODUCT);
         if (field === null) {
             return EMPTY;
+        }
+        return this.data[field.name];
+    }
+
+    /**
+     * The item type this object's output port hands on, made or carried, or EMPTY while none.
+     * @returns {number}
+     */
+    get outputItemTypeId() {
+        const field = this.getFieldByRoleOrNull(FIELD_ROLE_CARGO);
+        if (field === null) {
+            return this.productItemTypeId;
         }
         return this.data[field.name];
     }
