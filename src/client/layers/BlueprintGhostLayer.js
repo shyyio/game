@@ -1,4 +1,5 @@
 import {Container} from "pixi.js";
+import {getFaceTextureOrNull, getUprightTextureName} from "@/client/schematic/objectSymbols.js";
 import {AbstractDrawLayer} from "@/client/layers/AbstractDrawLayer.js";
 import {ObjectSprite} from "@/client/layers/ObjectSprite.js";
 import {ObjectsView} from "@/client/state/ObjectsState.js";
@@ -76,8 +77,9 @@ export class BlueprintGhostLayer extends AbstractDrawLayer {
                 tileX: entry.tileX,
                 tileY: entry.tileY,
                 direction: entry.direction,
-                texture: this.textureCache.get(type.getTextureNameAt(objects, entry.tileX, entry.tileY, entry.direction, null)),
+                texture: this.textureCache.get(getUprightTextureName(this.textureCache, type.getTextureNameAt(objects, entry.tileX, entry.tileY, entry.direction, null), entry.direction)),
                 type,
+                faceTexture: getFaceTextureOrNull(this.textureCache, type, entry.direction),
             });
             sprite.setGhost(GHOST_TINT, GHOST_ALPHA);
             this._sprites.push(sprite);

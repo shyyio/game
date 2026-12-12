@@ -43,6 +43,7 @@ const PAD_GAP = 2;
 // A label sits down between the bottom pads when it fits there at this cap height or larger.
 const GAP_LABEL_MIN_CAP_HEIGHT = 6;
 const PAD_TEXTURE_PREFIX = "pad/";
+const FLIPPED_SUFFIX = "/flipped";
 
 /**
  * @typedef {Object} FootprintBounds
@@ -104,8 +105,8 @@ export class ConnectedPadEntry {
 }
 
 /**
- * A type's symbol, its tool icon when it has a symbol icon, and the connected overlay of each of its
- * ports, item- and fluid-fed.
+ * A type's symbol, its upright face for each facing, its tool icon when it has a symbol icon, and the
+ * connected overlay of each of its ports, item- and fluid-fed.
  * @param {ModRegistry} modRegistry
  * @param {ObjectType} type
  * @param {SymbolIconEntry|null} icon
@@ -113,12 +114,24 @@ export class ConnectedPadEntry {
  */
 export function collectSymbolTextures(modRegistry, type, icon) {
     const bounds = getFootprint(type);
-    const entries = [new DrawnTextureEntry(
-        type.textureName,
-        bounds.width * TILE_SIZE,
-        bounds.height * TILE_SIZE,
-        context => drawSymbol(context, modRegistry, type, icon),
-    )];
+    const entries = [];
+    for (const isFlipped of [false, true]) {
+        entries.push(new DrawnTextureEntry(
+            getSymbolTextureName(type, isFlipped),
+            bounds.width * TILE_SIZE,
+            bounds.height * TILE_SIZE,
+            context => drawSymbol(context, modRegistry, type, isFlipped),
+        ));
+    }
+    for (const direction of DIRECTIONS) {
+        const body = getTurnedBodyRect(type, direction);
+        entries.push(new DrawnTextureEntry(
+            getFaceTextureName(type, direction),
+            body.width,
+            body.height,
+            context => drawFace(context, type, icon, direction),
+        ));
+    }
     if (icon !== null) {
         entries.push(new DrawnTextureEntry(
             getToolIconTextureName(type),
@@ -130,15 +143,17 @@ export function collectSymbolTextures(modRegistry, type, icon) {
     for (const pad of getPortPads(type)) {
         const code = getPortCode(modRegistry, type, pad.port);
         for (const isFluid of [false, true]) {
-            entries.push(new DrawnTextureEntry(
-                getPadTextureName(type, pad.port, isFluid),
-                pad.frame.width,
-                pad.frame.height,
-                context => {
-                    context.translate(-pad.frame.x, -pad.frame.y);
-                    drawConnectedPad(context, pad, code, isFluid);
-                },
-            ));
+            for (const isFlipped of [false, true]) {
+                entries.push(new DrawnTextureEntry(
+                    getPadTextureName(type, pad.port, isFluid, isFlipped),
+                    pad.frame.width,
+                    pad.frame.height,
+                    context => {
+                        context.translate(-pad.frame.x, -pad.frame.y);
+                        drawConnectedPad(context, pad, code, isFluid, isFlipped);
+                    },
+                ));
+            }
         }
     }
     return entries;
@@ -171,6 +186,64 @@ export function collectConnectedPads(cache, entry) {
 }
 
 /**
+ * The type's icon and label, upright over its symbol turned to face the direction.
+ * @param {ObjectType} type
+ * @param {Direction} direction
+ * @returns {string}
+ */
+export function getFaceTextureName(type, direction) {
+    return `${type.textureName}/face/${direction}`;
+}
+
+/**
+ * @param {TextureCache} textureCache
+ * @param {ObjectType} type
+ * @param {Direction} direction
+ * @returns {Texture|null} the type's upright face for the facing; null for a type drawn without a symbol
+ */
+export function getFaceTextureOrNull(textureCache, type, direction) {
+    const faceTextureName = getFaceTextureName(type, direction);
+    if (!textureCache.hasTexture(faceTextureName)) {
+        return null;
+    }
+    return textureCache.get(faceTextureName);
+}
+
+/**
+ * @param {Direction} direction
+ * @returns {boolean} whether a symbol facing the direction turns its pad codes to read upright
+ */
+export function shouldFlipPadCodes(direction) {
+    return direction === Direction.DOWN;
+}
+
+/**
+ * @param {ObjectType} type
+ * @param {boolean} isFlipped whether its pad codes are turned to read upright facing down
+ * @returns {string}
+ */
+function getSymbolTextureName(type, isFlipped) {
+    if (isFlipped) {
+        return `${type.textureName}${FLIPPED_SUFFIX}`;
+    }
+    return type.textureName;
+}
+
+/**
+ * @param {TextureCache} textureCache
+ * @param {string} textureName the art an object draws with
+ * @param {Direction} direction its facing
+ * @returns {string} that art with its pad codes upright at the facing, where the art is a symbol
+ */
+export function getUprightTextureName(textureCache, textureName, direction) {
+    const flippedTextureName = `${textureName}${FLIPPED_SUFFIX}`;
+    if (shouldFlipPadCodes(direction) && textureCache.hasTexture(flippedTextureName)) {
+        return flippedTextureName;
+    }
+    return textureName;
+}
+
+/**
  * The type's symbol icon alone, drawn only for a type with one.
  * @param {ObjectType} type
  * @returns {string}
@@ -184,14 +257,19 @@ export function getToolIconTextureName(type) {
  * @param {ObjectType} type
  * @param {PortDefinition} port
  * @param {boolean} isFluid
+ * @param {boolean} isFlipped whether its code is turned to read upright on a symbol facing down
  * @returns {string}
  */
-export function getPadTextureName(type, port, isFluid) {
+export function getPadTextureName(type, port, isFluid, isFlipped) {
     let conveyor = "item";
     if (isFluid) {
         conveyor = "fluid";
     }
-    return `${PAD_TEXTURE_PREFIX}${type.name}/${port.name}/${conveyor}`;
+    let name = `${PAD_TEXTURE_PREFIX}${type.name}/${port.name}/${conveyor}`;
+    if (isFlipped) {
+        name = `${name}${FLIPPED_SUFFIX}`;
+    }
+    return name;
 }
 
 /**
@@ -202,6 +280,20 @@ export function getPadTextureName(type, port, isFluid) {
  */
 function isFluidConveyorAt(cache, tileX, tileY) {
     return cache.getAtTile(tileX, tileY).some(entry => entry.data.type.conveys === CONVEYS_FLUID);
+}
+
+/**
+ * Where the type's face sits on its symbol facing up: its body's center, from the symbol's center.
+ * @param {ObjectType} type
+ * @returns {Point}
+ */
+export function getFaceOffset(type) {
+    const bounds = getFootprint(type);
+    const body = getBodyRect(type);
+    return {
+        x: (body.left + body.right - bounds.width * TILE_SIZE) / 2,
+        y: (body.top + body.bottom - bounds.height * TILE_SIZE) / 2,
+    };
 }
 
 /**
@@ -241,13 +333,13 @@ function getFootprint(type) {
 }
 
 /**
- * A component symbol: body, an open pad at each port, icon, and its name in the stroke font.
+ * A component symbol facing up: body, an open pad at each port and its signal pin.
  * @param {CanvasRenderingContext2D} context
  * @param {ModRegistry} modRegistry
  * @param {ObjectType} type
- * @param {SymbolIconEntry|null} icon
+ * @param {boolean} isFlipped whether the pad codes are turned to read upright facing down
  */
-function drawSymbol(context, modRegistry, type, icon) {
+function drawSymbol(context, modRegistry, type, isFlipped) {
     const body = getBodyRect(type);
     const bodyWidth = body.right - body.left;
     const bodyHeight = body.bottom - body.top;
@@ -256,52 +348,108 @@ function drawSymbol(context, modRegistry, type, icon) {
     context.fillStyle = BODY_FILL.css;
     context.fillRect(body.left, body.top, bodyWidth, bodyHeight);
     context.strokeRect(body.left, body.top, bodyWidth, bodyHeight);
-    const pads = getPortPads(type);
-    for (const pad of pads) {
-        drawOpenPad(context, pad, getPortCode(modRegistry, type, pad.port));
+    for (const pad of getPortPads(type)) {
+        drawOpenPad(context, pad, getPortCode(modRegistry, type, pad.port), isFlipped);
     }
     if (type.signalPin !== null) {
         strokeSignalPin(context, type, BODY_INSET);
     }
-    const centerX = (body.left + body.right) / 2;
+}
+
+/**
+ * @param {ObjectType} type
+ * @param {Direction} direction
+ * @returns {Rectangle} the body of the symbol turned to face the direction, in its pixels
+ */
+function getTurnedBodyRect(type, direction) {
+    const body = getBodyRect(type);
+    return turnRect(new Rectangle(body.left, body.top, body.right - body.left, body.bottom - body.top), getFootprint(type), direction);
+}
+
+/**
+ * @param {Rectangle} rect in the symbol's pixels facing up
+ * @param {FootprintBounds} bounds the symbol's footprint
+ * @param {Direction} direction
+ * @returns {Rectangle} the rect in the symbol turned clockwise to face the direction, in its pixels
+ */
+function turnRect(rect, bounds, direction) {
+    let x = rect.x;
+    let y = rect.y;
+    let width = rect.width;
+    let height = rect.height;
+    let symbolWidth = bounds.width * TILE_SIZE;
+    let symbolHeight = bounds.height * TILE_SIZE;
+    for (let turn = 0; turn < direction; turn++) {
+        // A quarter turn clockwise: the left edge becomes the top.
+        [x, y, width, height] = [symbolHeight - (y + height), x, height, width];
+        [symbolWidth, symbolHeight] = [symbolHeight, symbolWidth];
+    }
+    return new Rectangle(x, y, width, height);
+}
+
+/**
+ * A symbol's icon and name in the stroke font, upright in its body turned to face the direction,
+ * clear of the pads there.
+ * @param {CanvasRenderingContext2D} context
+ * @param {ObjectType} type
+ * @param {SymbolIconEntry|null} icon
+ * @param {Direction} direction
+ */
+function drawFace(context, type, icon, direction) {
+    const bounds = getFootprint(type);
+    const body = getTurnedBodyRect(type, direction);
+    const padFrames = getPortPads(type).map(pad => turnRect(pad.frame, bounds, direction));
+    context.translate(-body.x, -body.y);
+    let roomLeft = body.left;
+    let roomRight = body.right;
+    for (const frame of padFrames) {
+        if (frame.left <= body.left && body.left <= frame.right) {
+            roomLeft = Math.max(roomLeft, frame.right + PAD_GAP);
+        }
+        if (frame.left <= body.right && body.right <= frame.right) {
+            roomRight = Math.min(roomRight, frame.left - PAD_GAP);
+        }
+    }
+    const roomWidth = Math.min(body.width - 12, roomRight - roomLeft);
+    const centerX = (roomLeft + roomRight) / 2;
     let maxCapHeight = LABEL_MAX_CAP_HEIGHT;
-    if (bodyWidth < TILE_SIZE) {
+    if (body.width < TILE_SIZE) {
         maxCapHeight = SMALL_LABEL_MAX_CAP_HEIGHT;
     }
-    const maxLabelHeight = bodyHeight * LABEL_MAX_HEIGHT_FRACTION;
-    const bottomGapWidth = 2 * (getFreeHalfWidthAt(pads, body.bottom, centerX) - PAD_GAP);
-    let fit = fitLabel(type.label, bodyWidth - 12, maxLabelHeight, maxCapHeight);
+    const maxLabelHeight = body.height * LABEL_MAX_HEIGHT_FRACTION;
+    const bottomGapWidth = 2 * (getFreeHalfWidthAt(padFrames, body.bottom, centerX) - PAD_GAP);
+    let fit = fitLabel(type.label, roomWidth, maxLabelHeight, maxCapHeight);
     let labelBottom = body.bottom - PAD_HALF_HEIGHT - LABEL_BOTTOM_MARGIN;
     if (bottomGapWidth >= measureStrokeText(type.label, GAP_LABEL_MIN_CAP_HEIGHT)) {
-        fit = fitLabel(type.label, Math.min(bodyWidth - 12, bottomGapWidth), maxLabelHeight, maxCapHeight);
+        fit = fitLabel(type.label, Math.min(roomWidth, bottomGapWidth), maxLabelHeight, maxCapHeight);
         labelBottom = body.bottom - BODY_LINE_WIDTH - LABEL_BOTTOM_MARGIN;
     }
     const labelTop = labelBottom - fit.inkHeight;
     strokeLabelLines(context, fit, centerX, labelTop + fit.capHeight / 2);
     const freeIconTop = body.top + BODY_LINE_WIDTH;
-    const freeIconSize = Math.min(bodyWidth - 12, labelTop - freeIconTop - PAD_HALF_HEIGHT);
+    const freeIconSize = Math.min(roomWidth, labelTop - freeIconTop - PAD_HALF_HEIGHT);
     let iconTop = body.top + PAD_HALF_HEIGHT;
-    if (getFreeHalfWidthAt(pads, body.top, centerX) - PAD_GAP >= freeIconSize / 2) {
+    if (getFreeHalfWidthAt(padFrames, body.top, centerX) - PAD_GAP >= freeIconSize / 2) {
         iconTop = freeIconTop;
     }
-    const iconSize = Math.min(bodyWidth - 12, labelTop - iconTop - PAD_HALF_HEIGHT);
+    const iconSize = Math.min(roomWidth, labelTop - iconTop - PAD_HALF_HEIGHT);
     drawIcon(context, icon, centerX, (iconTop + labelTop) / 2, iconSize);
 }
 
 /**
  * How far either side of `centerX` the edge at `edgeY` runs before it meets a pad.
- * @param {PortPadEntry[]} pads
+ * @param {Rectangle[]} padFrames
  * @param {number} edgeY
  * @param {number} centerX
  * @returns {number} 0 when a pad covers `centerX`, Infinity when the edge has no pads
  */
-function getFreeHalfWidthAt(pads, edgeY, centerX) {
+function getFreeHalfWidthAt(padFrames, edgeY, centerX) {
     let freeHalfWidth = Infinity;
-    for (const pad of pads) {
-        const isOnEdge = pad.frame.y <= edgeY && edgeY <= pad.frame.y + pad.frame.height;
+    for (const frame of padFrames) {
+        const isOnEdge = frame.top <= edgeY && edgeY <= frame.bottom;
         if (isOnEdge) {
-            const gapBefore = centerX - (pad.frame.x + pad.frame.width);
-            const gapAfter = pad.frame.x - centerX;
+            const gapBefore = centerX - frame.right;
+            const gapAfter = frame.left - centerX;
             freeHalfWidth = Math.min(freeHalfWidth, Math.max(0, gapBefore, gapAfter));
         }
     }
@@ -490,8 +638,9 @@ function tracePad(context, pad) {
  * @param {PortPadEntry} pad
  * @param {string} code
  * @param {ThemedColor} color
+ * @param {boolean} isFlipped whether the code is turned to read upright on a symbol facing down
  */
-function strokePadCode(context, pad, code, color) {
+function strokePadCode(context, pad, code, color, isFlipped) {
     if (code.length === 0) {
         return;
     }
@@ -501,7 +650,13 @@ function strokePadCode(context, pad, code, color) {
     }
     context.strokeStyle = color.css;
     context.lineWidth = 1.1;
-    strokeText(context, code, pad.centerX, pad.centerY, capHeight, TextAlign.CENTER);
+    context.save();
+    context.translate(pad.centerX, pad.centerY);
+    if (isFlipped) {
+        context.rotate(Math.PI);
+    }
+    strokeText(context, code, 0, 0, capHeight, TextAlign.CENTER);
+    context.restore();
 }
 
 /**
@@ -509,8 +664,9 @@ function strokePadCode(context, pad, code, color) {
  * @param {CanvasRenderingContext2D} context
  * @param {PortPadEntry} pad
  * @param {string} code
+ * @param {boolean} isFlipped
  */
-function drawOpenPad(context, pad, code) {
+function drawOpenPad(context, pad, code, isFlipped) {
     let color = BODY_STROKE;
     if (pad.port.fluid) {
         color = BUS;
@@ -521,7 +677,7 @@ function drawOpenPad(context, pad, code) {
     context.strokeStyle = color.css;
     context.lineWidth = PAD_LINE_WIDTH;
     context.stroke();
-    strokePadCode(context, pad, code, color);
+    strokePadCode(context, pad, code, color, isFlipped);
 }
 
 /**
@@ -530,8 +686,9 @@ function drawOpenPad(context, pad, code) {
  * @param {PortPadEntry} pad
  * @param {string} code
  * @param {boolean} isFluid
+ * @param {boolean} isFlipped
  */
-function drawConnectedPad(context, pad, code, isFluid) {
+function drawConnectedPad(context, pad, code, isFluid, isFlipped) {
     let color = WIRE;
     if (isFluid) {
         color = BUS;
@@ -542,5 +699,5 @@ function drawConnectedPad(context, pad, code, isFluid) {
     context.fill();
     context.lineWidth = PAD_LINE_WIDTH;
     context.stroke();
-    strokePadCode(context, pad, code, WHITE);
+    strokePadCode(context, pad, code, WHITE, isFlipped);
 }

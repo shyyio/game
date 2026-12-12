@@ -1,4 +1,5 @@
 import {Container} from "pixi.js";
+import {getFaceTextureOrNull, getUprightTextureName} from "@/client/schematic/objectSymbols.js";
 import {AbstractDrawLayer} from "@/client/layers/AbstractDrawLayer.js";
 import {ObjectSprite} from "@/client/layers/ObjectSprite.js";
 import Mouse from "@/client/input/Mouse.js";
@@ -61,8 +62,9 @@ export class ObjectGhostLayer extends AbstractDrawLayer {
             tileX,
             tileY,
             direction,
-            texture: this.textureCache.get(this._type.getTextureNameAt(this.cache, tileX, tileY, direction, null)),
+            texture: this.textureCache.get(getUprightTextureName(this.textureCache, this._type.getTextureNameAt(this.cache, tileX, tileY, direction, null), direction)),
             type: this._type,
+            faceTexture: getFaceTextureOrNull(this.textureCache, this._type, direction),
         });
         let ghostTint;
         let ghostAlpha;

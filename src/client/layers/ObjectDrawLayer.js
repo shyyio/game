@@ -7,7 +7,7 @@ import {BODY_STROKE} from "@/common/schematicPalette.js";
 import {ObjectClientEntry} from "@/client/state/ObjectsState.js";
 import {ObjectSprite} from "@/client/layers/ObjectSprite.js";
 import {Sprite, Graphics} from "pixi.js";
-import {collectConnectedPads, getPadTextureName, getBodyRect} from "@/client/schematic/objectSymbols.js";
+import {collectConnectedPads, getPadTextureName, getBodyRect, getFaceTextureOrNull, getUprightTextureName, shouldFlipPadCodes} from "@/client/schematic/objectSymbols.js";
 
 // A tile and the four beside it.
 const NEIGHBORHOOD_OFFSETS = [[0, 0], [0, -1], [1, 0], [0, 1], [-1, 0]];
@@ -171,6 +171,7 @@ export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
                 direction: entry.data.direction,
                 texture: this.textureCache.get(this._getTextureName(entry)),
                 type: this._type,
+                faceTexture: getFaceTextureOrNull(this.textureCache, this._type, entry.data.direction),
             }));
         }
         this._rebuildAround(entry);
@@ -282,7 +283,7 @@ export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
         const padSprites = [];
         for (const connected of collectConnectedPads(this.cache, entry)) {
             const pad = connected.pad;
-            const padSprite = new Sprite(this.textureCache.get(getPadTextureName(this._type, pad.port, connected.isFluid)));
+            const padSprite = new Sprite(this.textureCache.get(getPadTextureName(this._type, pad.port, connected.isFluid, shouldFlipPadCodes(entry.data.direction))));
             padSprite.position.set(pad.frame.x - sprite.texture.width / 2, pad.frame.y - sprite.texture.height / 2);
             sprite.addChild(padSprite);
             padSprites.push(padSprite);
@@ -309,7 +310,8 @@ export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
         if (graphics === undefined) {
             graphics = new Graphics();
             graphics.blendMode = "multiply";
-            sprite.addChild(graphics);
+            // Under the face and pads, so their strokes stay on top.
+            sprite.addChildAt(graphics, 0);
             this._bodyFills.set(entry.id, graphics);
         }
         const body = getBodyRect(this._type);
@@ -326,7 +328,7 @@ export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
      */
     _hasPads() {
         const ports = this._type.inputPorts.concat(this._type.outputPorts);
-        return ports.length > 0 && this.textureCache.hasTexture(getPadTextureName(this._type, ports[0], false));
+        return ports.length > 0 && this.textureCache.hasTexture(getPadTextureName(this._type, ports[0], false, false));
     }
 
     /**
@@ -335,7 +337,8 @@ export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
      * @private
      */
     _getTextureName(entry) {
-        const textureName = this._type.getTextureNameAt(this.cache, entry.tileX, entry.tileY, entry.data.direction, entry.data);
+        const direction = entry.data.direction;
+        const textureName = getUprightTextureName(this.textureCache, this._type.getTextureNameAt(this.cache, entry.tileX, entry.tileY, direction, entry.data), direction);
         if (this._boldIds.has(entry.id)) {
             return getBoldTextureName(textureName);
         }

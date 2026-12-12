@@ -1,10 +1,11 @@
 import {Sprite} from "pixi.js";
 import {TILE_SIZE} from "@/client/constants.js";
 import {Direction} from "@/common/constants.js";
+import {getFaceOffset} from "@/client/schematic/objectSymbols.js";
 
 /**
- * Object sprite, centered on its type's geometry and rotated to its facing. The derived Object
- * layers build it from a type + texture.
+ * Object sprite, centered on its type's geometry and rotated to its facing, with its symbol's face
+ * kept upright over it. The derived Object layers build it from a type + texture.
  */
 export class ObjectSprite extends Sprite {
 
@@ -16,6 +17,7 @@ export class ObjectSprite extends Sprite {
      * @param config.direction {Direction}
      * @param config.texture {Texture} already resolved
      * @param config.type {ObjectType} for the geometry the sprite centers on
+     * @param [config.faceTexture] {Texture|null} the symbol's icon and label for this facing
      */
     constructor({
         id,
@@ -24,6 +26,7 @@ export class ObjectSprite extends Sprite {
         direction,
         texture,
         type,
+        faceTexture = null,
     }) {
         super(texture);
 
@@ -41,6 +44,13 @@ export class ObjectSprite extends Sprite {
             (tileX + sum.x / cells.length) * TILE_SIZE + TILE_SIZE / 2,
             (tileY + sum.y / cells.length) * TILE_SIZE + TILE_SIZE / 2,
         );
+        if (faceTexture !== null) {
+            const offset = getFaceOffset(type);
+            const face = this.addChild(new Sprite(faceTexture));
+            face.anchor.set(0.5);
+            face.position.set(offset.x, offset.y);
+            face.angle = -this.angle;
+        }
     }
 
     /**
