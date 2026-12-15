@@ -1,5 +1,4 @@
-import {CanvasTextMetrics, Container, Graphics, NineSliceSprite} from "pixi.js";
-import {PANEL_FILL, PANEL_FILL_ALPHA, PANEL_BORDER, PANEL_HOVER_FILL} from "@/client/Theme.js";
+import {Container, Graphics, NineSliceSprite} from "pixi.js";
 import {TapRecognizer} from "@/client/input/TapRecognizer.js";
 
 /**
@@ -48,45 +47,6 @@ export function fitIcon(icon, size, inset) {
  */
 export function fitIconScale(texture, box) {
     return Math.min(box / texture.width, box / texture.height);
-}
-
-/**
- * Centers a single-glyph Text's drawn ink on (0, 0), instead of its text box.
- * The box carries the font's full ascent/descent, which for a glyph the game font lacks (drawn
- * from an unknown system fallback) sits visibly off-center.
- * @param {Text} text
- * @returns {void}
- */
-export function centerGlyph(text) {
-    const style = text.style;
-    const font = `${style.fontWeight} ${style.fontSize}px ${style.fontFamily}`;
-    const context = document.createElement("canvas").getContext("2d");
-    context.font = font;
-    const ink = context.measureText(text.text);
-    // The text box's top is the baseline less the font ascent; the ink's center is offset from
-    // that same baseline by its own half-height.
-    const baseline = CanvasTextMetrics.measureFont(font).ascent;
-    const inkCenter = (ink.actualBoundingBoxDescent - ink.actualBoundingBoxAscent) / 2;
-    text.anchor.set(0.5, 0);
-    text.y = -baseline - inkCenter;
-}
-
-/**
- * Draws a circular button's idle/hover face — filled circle with a border stroke, centered on (0, 0).
- * @param {Graphics} face
- * @param {number} radius
- * @param {boolean} isHovered
- * @returns {void}
- */
-export function drawCircleButtonFace(face, radius, isHovered) {
-    let fill = PANEL_FILL;
-    if (isHovered) {
-        fill = PANEL_HOVER_FILL;
-    }
-    face
-        .circle(0, 0, radius)
-        .fill({color: fill, alpha: PANEL_FILL_ALPHA})
-        .stroke({color: PANEL_BORDER, width: 1});
 }
 
 /**

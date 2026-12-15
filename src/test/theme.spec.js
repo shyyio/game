@@ -17,13 +17,6 @@ test("applying a theme swaps every color to that palette", () => {
     }
 });
 
-test("textOn follows the palette in force", () => {
-    Theme.applyTheme(THEME_DEFAULT);
-    // The default accent is light enough to carry dark text; the high-contrast one is not.
-    assert.equal(Theme.textOn(Theme.palette(THEME_DEFAULT).ACTIVE_ACCENT), Theme.PANEL_TINT_TEXT);
-    assert.equal(Theme.textOn(Theme.palette(THEME_HIGH_CONTRAST).ACTIVE_ACCENT), Theme.PANEL_TEXT);
-});
-
 test("listeners fire on every apply until they are removed", () => {
     const seen = [];
     const stop = Theme.onThemeChange(themeId => seen.push(themeId));

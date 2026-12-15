@@ -1,13 +1,12 @@
-import {Container, Graphics, Text} from "pixi.js";
+import {Container} from "pixi.js";
 import Haptics from "@/client/Haptics.js";
-import {GAME_FONT, HUD_BOTTOM_OFFSET} from "@/client/constants.js";
-import {PANEL_TEXT} from "@/client/Theme.js";
-import {centerGlyph, drawCircleButtonFace, trackTap} from "@/client/layers/pixiUtils.js";
+import {HUD_BOTTOM_OFFSET} from "@/client/constants.js";
 import {HudLayer} from "@/client/hud/HudLayer.js";
+import {CircleButtonSprite} from "@/client/hud/CircleButtonSprite.js";
+import {ROTATE_GLYPH_TEXTURE_NAME} from "@/client/schematic/hudGlyphs.js";
 import {CIRCLE_BUTTON_RADIUS as BUTTON_RADIUS} from "@/client/hud/UiScale.js";
 
 const MARGIN_RIGHT = 16;
-const ICON_SIZE = 28;
 
 /**
  * On-screen pixi button that rotates the active tool clockwise, toggled with the tool selection.
@@ -24,19 +23,28 @@ export class RotateButtonsLayer extends Container {
         this._app = app;
         this._viewport = viewport;
         this._onRotate = null;
-        this._hovered = false;
-        // Set by _createButton; restyle re-applies its fill.
-        this._icon = null;
         this.visible = false;
         this.zIndex = HudLayer.ROTATE_CONTROL;
 
-        this._button = this._createButton();
+        // stopNativePropagation: the press must not reach the viewport (pan) or be read as a
+        // tap-to-place on the world beneath.
+        this._button = new CircleButtonSprite(ROTATE_GLYPH_TEXTURE_NAME, () => {
+            Haptics.tap();
+            this._invoke(this._onRotate);
+        }, {stopNativePropagation: true});
         this.addChild(this._button);
 
         // Re-anchor every frame so the button tracks the game area through window
         // resizes and changes to the canvas inset (which don't fire a renderer resize).
         this._layout();
         this._app.ticker.add(() => this._layout());
+    }
+
+    /**
+     * @param {TextureCache} textureCache
+     */
+    set textureCache(textureCache) {
+        this._button.textureCache = textureCache;
     }
 
     /**
@@ -67,42 +75,7 @@ export class RotateButtonsLayer extends Container {
      * @returns {void}
      */
     restyle() {
-        this._icon.style.fill = PANEL_TEXT;
-        this._draw();
-    }
-
-    /**
-     * Builds the circular button with a hover highlight, matching the map buttons.
-     * @private
-     * @returns {Container}
-     */
-    _createButton() {
-        const button = new Container();
-        button.cursor = "pointer";
-        this._face = new Graphics();
-        button.addChild(this._face);
-        this._icon = new Text({
-            text: "↻",
-            style: {fontFamily: GAME_FONT, fontSize: ICON_SIZE, fontWeight: "bold", fill: PANEL_TEXT},
-        });
-        centerGlyph(this._icon);
-        button.addChild(this._icon);
-        // stopNativePropagation: the press must not reach the viewport (pan) or be read as a
-        // tap-to-place on the world beneath.
-        trackTap(button, () => {
-            Haptics.tap();
-            this._invoke(this._onRotate);
-        }, {stopNativePropagation: true});
-        button.on("pointerover", () => {
-            this._hovered = true;
-            this._draw();
-        });
-        button.on("pointerout", () => {
-            this._hovered = false;
-            this._draw();
-        });
-        this._draw();
-        return button;
+        this._button.restyle();
     }
 
     /**
@@ -113,15 +86,6 @@ export class RotateButtonsLayer extends Container {
         if (callback != null) {
             callback();
         }
-    }
-
-    /**
-     * @private
-     * @returns {void}
-     */
-    _draw() {
-        this._face.clear();
-        drawCircleButtonFace(this._face, BUTTON_RADIUS, this._hovered);
     }
 
     /**

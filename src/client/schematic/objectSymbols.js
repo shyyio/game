@@ -40,8 +40,6 @@ const SMALL_LABEL_MAX_CAP_HEIGHT = 4;
 const LABEL_BOTTOM_MARGIN = 3;
 // The least room kept between a pad and the label or icon beside it.
 const PAD_GAP = 2;
-// A label sits down between the bottom pads when it fits there at this cap height or larger.
-const GAP_LABEL_MIN_CAP_HEIGHT = 6;
 const PAD_TEXTURE_PREFIX = "pad/";
 const FLIPPED_SUFFIX = "/flipped";
 
@@ -137,7 +135,7 @@ export function collectSymbolTextures(modRegistry, type, icon) {
             getToolIconTextureName(type),
             TOOL_ICON_SIZE,
             TOOL_ICON_SIZE,
-            context => drawIcon(context, icon, TOOL_ICON_SIZE / 2, TOOL_ICON_SIZE / 2, TOOL_ICON_SIZE - 2 * TOOL_ICON_MARGIN),
+            context => drawFittedToolIcon(context, icon),
         ));
     }
     for (const pad of getPortPads(type)) {
@@ -307,6 +305,20 @@ export function getToolIconTextureName(type) {
 }
 
 /**
+ * The type's symbol icon, or its whole art for a type drawn without one.
+ * @param {TextureCache} textureCache
+ * @param {ObjectType} type
+ * @returns {string}
+ */
+export function getIconTextureNameByType(textureCache, type) {
+    const toolIconTextureName = getToolIconTextureName(type);
+    if (textureCache.hasTexture(toolIconTextureName)) {
+        return toolIconTextureName;
+    }
+    return type.textureName;
+}
+
+/**
  * The connected overlay for a type's port, in the conveyor's color.
  * @param {ObjectType} type
  * @param {PortDefinition} port
@@ -473,11 +485,9 @@ function drawFace(context, type, pads, icon, direction) {
         maxCapHeight = SMALL_LABEL_MAX_CAP_HEIGHT;
     }
     const maxLabelHeight = body.height * LABEL_MAX_HEIGHT_FRACTION;
-    const bottomGapWidth = 2 * (getFreeHalfWidthAt(padFrames, body.bottom, centerX) - PAD_GAP);
-    let fit = fitLabel(type.label, roomWidth, maxLabelHeight, maxCapHeight);
+    const fit = fitLabel(type.label, roomWidth, maxLabelHeight, maxCapHeight);
     let labelBottom = body.bottom - PAD_HALF_HEIGHT - LABEL_BOTTOM_MARGIN;
-    if (bottomGapWidth >= measureStrokeText(type.label, GAP_LABEL_MIN_CAP_HEIGHT)) {
-        fit = fitLabel(type.label, Math.min(roomWidth, bottomGapWidth), maxLabelHeight, maxCapHeight);
+    if (!hasPadOnEdge(padFrames, body.bottom)) {
         labelBottom = body.bottom - BODY_LINE_WIDTH - LABEL_BOTTOM_MARGIN;
     }
     const labelTop = labelBottom - fit.inkHeight;
@@ -490,6 +500,15 @@ function drawFace(context, type, pads, icon, direction) {
     }
     const iconSize = Math.min(roomWidth, labelTop - iconTop - PAD_HALF_HEIGHT);
     drawIcon(context, icon, centerX, (iconTop + labelTop) / 2, iconSize);
+}
+
+/**
+ * @param {Rectangle[]} padFrames
+ * @param {number} edgeY
+ * @returns {boolean}
+ */
+function hasPadOnEdge(padFrames, edgeY) {
+    return padFrames.some(frame => frame.top <= edgeY && edgeY <= frame.bottom);
 }
 
 /**
@@ -532,13 +551,92 @@ function drawIcon(context, icon, centerX, centerY, iconSize) {
     if (icon === null || iconSize < MIN_ICON_SIZE) {
         return;
     }
+    strokeIconAt(context, icon.draw, centerX, centerY, iconSize, BODY_STROKE);
+}
+
+/**
+ * The icon scaled and centered so its ink fills the tool icon's box, whatever room its drawing leaves.
+ * @param {CanvasRenderingContext2D} context
+ * @param {SymbolIconEntry} icon
+ */
+function drawFittedToolIcon(context, icon) {
+    const box = TOOL_ICON_SIZE - 2 * TOOL_ICON_MARGIN;
+    const center = TOOL_ICON_SIZE / 2;
+    const ink = measureIconInk(icon, box);
+    const scale = box / Math.max(ink.width, ink.height);
+    strokeIconAt(context, icon.draw, center - ink.offsetX * scale, center - ink.offsetY * scale, box * scale, BODY_STROKE);
+}
+
+/**
+ * @typedef {Object} IconInkBounds
+ * @property {number} width
+ * @property {number} height
+ * @property {number} offsetX - the ink's center right of the drawing's
+ * @property {number} offsetY - the ink's center below the drawing's
+ */
+
+/**
+ * The bounds of the pixels an icon strokes at `iconSize`.
+ * @param {SymbolIconEntry} icon
+ * @param {number} iconSize
+ * @returns {IconInkBounds}
+ */
+function measureIconInk(icon, iconSize) {
+    const canvasSize = TOOL_ICON_SIZE;
+    const context = new OffscreenCanvas(canvasSize, canvasSize).getContext("2d");
+    strokeIconAt(context, icon.draw, canvasSize / 2, canvasSize / 2, iconSize, BODY_STROKE);
+    const alpha = context.getImageData(0, 0, canvasSize, canvasSize).data;
+    let minX = canvasSize;
+    let minY = canvasSize;
+    let maxX = 0;
+    let maxY = 0;
+    for (let y = 0; y < canvasSize; y++) {
+        for (let x = 0; x < canvasSize; x++) {
+            if (alpha[(y * canvasSize + x) * 4 + 3] > 0) {
+                minX = Math.min(minX, x);
+                minY = Math.min(minY, y);
+                maxX = Math.max(maxX, x + 1);
+                maxY = Math.max(maxY, y + 1);
+            }
+        }
+    }
+    return {
+        width: maxX - minX,
+        height: maxY - minY,
+        offsetX: (minX + maxX - canvasSize) / 2,
+        offsetY: (minY + maxY - canvasSize) / 2,
+    };
+}
+
+/**
+ * Strokes an icon centered on a point in `color`, at its size's line width.
+ * @param {CanvasRenderingContext2D} context
+ * @param {function(CanvasRenderingContext2D, number): void} draw - strokes it centered on the origin within a `size` box
+ * @param {number} centerX
+ * @param {number} centerY
+ * @param {number} iconSize
+ * @param {ThemedColor} color
+ */
+function strokeIconAt(context, draw, centerX, centerY, iconSize, color) {
     context.save();
     context.translate(centerX, centerY);
-    context.strokeStyle = BODY_STROKE.css;
-    context.fillStyle = BODY_STROKE.css;
+    context.strokeStyle = color.css;
+    context.fillStyle = color.css;
     context.lineWidth = getIconLineWidth(iconSize);
-    icon.draw(context, iconSize);
+    draw(context, iconSize);
     context.restore();
+}
+
+/**
+ * A HUD glyph drawn the way a tool shows its machine's icon.
+ * @param {string} name
+ * @param {function(CanvasRenderingContext2D, number): void} draw - strokes it centered on the origin within a `size` box
+ * @param {ThemedColor} color
+ * @returns {DrawnTextureEntry}
+ */
+export function createGlyphTextureEntry(name, draw, color) {
+    return new DrawnTextureEntry(name, TOOL_ICON_SIZE, TOOL_ICON_SIZE,
+        context => strokeIconAt(context, draw, TOOL_ICON_SIZE / 2, TOOL_ICON_SIZE / 2, TOOL_ICON_SIZE - 2 * TOOL_ICON_MARGIN, color));
 }
 
 /**

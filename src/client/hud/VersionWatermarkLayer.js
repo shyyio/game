@@ -9,8 +9,8 @@ import SafeArea from "@/client/SafeArea.js";
 const MARGIN = 12;
 
 // A watermark, not a readable label: it must not compete with the world behind it.
-const WATERMARK_ALPHA = 0.5;
-const WATERMARK_COLOR = 0x000000;
+export const WATERMARK_ALPHA = 0.7;
+export const WATERMARK_COLOR = 0x000000;
 
 const DATE_FORMAT = new Intl.DateTimeFormat("en-US", {month: "short", day: "numeric", year: "numeric"});
 

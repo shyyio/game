@@ -6,32 +6,27 @@ import {
     IconPickerEntry,
     PanelStack,
     PanelRowDescriptor,
+    ButtonStyle,
+    TooltipContent,
+    TooltipRowEntry,
     ScrollView,
     buildPanelButton,
     buildToggleRow,
     panelText,
     TextRole,
-    PANEL_TINT,
     PANEL_TITLE_TEXT,
-    PANEL_BORDER,
-    ACTIVE_ACCENT,
-    SUCCESS_TEXT,
-    scaleColor,
     formatCount,
     formatExactCount,
+    getHollowTextureNameByTextureName,
 } from "@spup/sdk/client";
 import {LEADERBOARD_PAGE_SIZE} from "../common/constants.js";
 import {LogView, ItemBoardView} from "./views.js";
 
 const PANEL_WIDTH = 460;
-const ICON_CELL_SIZE = 60;
 const PICKER_VISIBLE_ROWS = 3;
 const BOARD_VISIBLE_ROWS = 10;
 // The categories scroll past this share of the screen, keeping the whole panel on a short one.
 const CATEGORIES_HEIGHT_FRACTION = 0.5;
-const TOGGLE_GAP = 4;
-// Unproduced items keep their shape at a fraction of their brightness.
-const UNPRODUCED_TINT = scaleColor(0xFFFFFF, 0.3);
 
 /**
  * @typedef {Object} ProductionCounts
@@ -216,7 +211,6 @@ export class ProductionLogPanelLayer extends Container {
             textureCache: this.textureCache,
             title: this._title(),
             titleColor: PANEL_TITLE_TEXT,
-            tint: PANEL_TINT,
             width,
             onClose: () => this.hide(),
         }, UIPanel.anchoredPosition(this._app, this.anchorButton, width), (stack) => {
@@ -235,7 +229,7 @@ export class ProductionLogPanelLayer extends Container {
      * @returns {Container}
      */
     _buildBackButton() {
-        return buildPanelButton(this.textureCache, "Back", PANEL_BORDER, () => this._back(), this._history.length === 1);
+        return buildPanelButton("Back", ButtonStyle.PLAIN, () => this._back(), this._history.length === 1);
     }
 
     /**
@@ -249,31 +243,29 @@ export class ProductionLogPanelLayer extends Container {
         const total = this._categories.reduce((sum, category) => sum + Object.keys(category.items).length, 0);
         stack.row((row) => {
             row.pushLeft(this._buildBackButton());
-            row.pushRight(buildToggleRow(
-                this.textureCache,
-                [{value: false, label: "Count"}, {value: true, label: "Rank"}],
+            row.pushLeft(panelText(`${counts.size}/${total} items`, TextRole.NUMBER));
+            row.pushRight(buildToggleRow([{value: false, label: "Count"}, {value: true, label: "Rank"}],
                 this._showRank,
                 (value) => {
                     this._showRank = value;
                     this._build();
                 },
-                {activeTint: ACTIVE_ACCENT, inactiveTint: PANEL_BORDER, gap: TOGGLE_GAP},
             ));
         });
-        stack.text(`${counts.size}/${total} items`);
-        stack.gap();
-        const categories = new PanelStack(this.textureCache, ScrollView.getContentWidth(stack.contentWidth));
-        for (const category of this._categories) {
-            this._buildCategoryHeader(categories, category, counts);
-            const picker = this._buildPicker(categories.contentWidth, category, counts, ranks);
-            categories.block(picker, picker.pickerHeight);
-            categories.gap();
-        }
-        const visibleHeight = Math.min(categories.contentHeight, this._app.screen.height * CATEGORIES_HEIGHT_FRACTION);
-        const scrollView = new ScrollView(this.textureCache, stack.contentWidth, visibleHeight);
-        scrollView.content.addChild(categories);
-        scrollView.setContentHeight(categories.contentHeight);
-        stack.block(scrollView, visibleHeight);
+        stack.well((well) => {
+            const categories = new PanelStack(this.textureCache, ScrollView.getContentWidth(well.contentWidth));
+            for (const category of this._categories) {
+                this._buildCategoryHeader(categories, category, counts);
+                const picker = this._buildPicker(categories.contentWidth, category, counts, ranks);
+                categories.block(picker, picker.pickerHeight);
+                categories.gap();
+            }
+            const visibleHeight = Math.min(categories.contentHeight, this._app.screen.height * CATEGORIES_HEIGHT_FRACTION);
+            const scrollView = new ScrollView(this.textureCache, well.contentWidth, visibleHeight);
+            scrollView.content.addChild(categories);
+            scrollView.setContentHeight(categories.contentHeight);
+            well.block(scrollView, visibleHeight);
+        });
     }
 
     /**
@@ -296,7 +288,7 @@ export class ProductionLogPanelLayer extends Container {
     }
 
     /**
-     * The category's name and discovered count, both green once every item is.
+     * The category's name and its discovered count.
      * @private
      * @param {PanelStack} stack
      * @param {ItemCategory} category
@@ -306,15 +298,27 @@ export class ProductionLogPanelLayer extends Container {
     _buildCategoryHeader(stack, category, counts) {
         const itemTypeIds = Object.keys(category.items).map(key => Number(key));
         const discovered = itemTypeIds.filter((itemTypeId) => counts.has(itemTypeId)).length;
-        const caption = panelText(`${discovered}/${itemTypeIds.length}`, TextRole.CAPTION);
-        const header = stack.headerRow(category.name, (row) => {
-            row.pushLeft(caption);
-        });
-        if (discovered === itemTypeIds.length) {
-            header.style.fill = SUCCESS_TEXT;
-            caption.style.fill = SUCCESS_TEXT;
-            caption.alpha = 1;
+        stack.subheader(category.name, `${discovered}/${itemTypeIds.length}`);
+    }
+
+    /**
+     * An item cell's tooltip: its category, whether it was made, and how many.
+     * @private
+     * @param {number} itemTypeId
+     * @param {ItemCategory} category
+     * @param {number|null} count - null for an item never made
+     * @returns {TooltipContent}
+     */
+    _getTooltipContentByItem(itemTypeId, category, count) {
+        const itemType = this._items.getItemTypeByTypeId(itemTypeId);
+        const rows = [new TooltipRowEntry("Category", category.name)];
+        if (count === null) {
+            rows.push(new TooltipRowEntry("Status", "Not discovered"));
+        } else {
+            rows.push(new TooltipRowEntry("Status", "Discovered"));
+            rows.push(new TooltipRowEntry("Produced", formatExactCount(count)));
         }
+        return new TooltipContent(itemType.name, {code: itemType.code, rows, hintKey: "Click", hintText: "Leaderboard"});
     }
 
     /**
@@ -331,14 +335,14 @@ export class ProductionLogPanelLayer extends Container {
             const itemTypeId = Number(key);
             const count = counts.get(itemTypeId);
             if (count === undefined) {
-                entries.push(new IconPickerEntry(itemTypeId, definition.textureName, {
-                    tint: UNPRODUCED_TINT,
-                    tooltipText: definition.name,
+                entries.push(new IconPickerEntry(itemTypeId, getHollowTextureNameByTextureName(definition.textureName), {
+                    tooltipContent: this._getTooltipContentByItem(itemTypeId, category, null),
                 }));
             } else {
                 entries.push(new IconPickerEntry(itemTypeId, definition.textureName, {
+                    isDiscovered: true,
                     label: this._cellLabel(count, ranks.get(itemTypeId)),
-                    tooltipText: `${definition.name}\n${formatExactCount(count)}`,
+                    tooltipContent: this._getTooltipContentByItem(itemTypeId, category, count),
                 }));
             }
         }
@@ -349,9 +353,8 @@ export class ProductionLogPanelLayer extends Container {
             }
             this._push(new ItemBoardView(itemTypeId, rank));
         }, {
-            columns: IconPicker.getColumnCount(width, ICON_CELL_SIZE),
+            columns: IconPicker.getColumnCount(width),
             visibleRows: PICKER_VISIBLE_ROWS,
-            cellSize: ICON_CELL_SIZE,
             onHover: (itemTypeId, cell) => this._hover(itemTypeId, cell),
         });
     }
@@ -394,7 +397,6 @@ export class ProductionLogPanelLayer extends Container {
         stack.row((row) => {
             row.pushLeft(this._buildBackButton());
         });
-        stack.header(this._items.getItemTypeByTypeId(view.itemTypeId).name);
         const ownPlayerRef = this._claims.ownPlayerRef;
         const rows = [];
         if (board !== null) {
@@ -402,18 +404,19 @@ export class ProductionLogPanelLayer extends Container {
                 rows.push({rank: view.offset + i + 1, playerRef: board.playerRefs[i], score: board.scores[i]});
             }
         }
-        stack.scrollSection(rows, (row) => new PanelRowDescriptor({
-            label: `#${row.rank} ${this._players.getUsernameByPlayerRef(row.playerRef)}`,
-            rightLabel: formatExactCount(row.score),
-            isSelected: row.playerRef === ownPlayerRef,
-            onRowClick: () => this._push(new LogView(row.playerRef)),
-        }), "Nobody ranked yet", {visibleRows: BOARD_VISIBLE_ROWS, centerRow: view.focusRow});
-        stack.gap();
+        stack.section(this._items.getItemTypeByTypeId(view.itemTypeId).name, "Produced", (section) => {
+            section.scrollSection(rows, (row) => new PanelRowDescriptor({
+                label: `#${row.rank} ${this._players.getUsernameByPlayerRef(row.playerRef)}`,
+                rightLabel: formatExactCount(row.score),
+                isSelected: row.playerRef === ownPlayerRef,
+                onRowClick: () => this._push(new LogView(row.playerRef)),
+            }), "Nobody ranked yet", {visibleRows: BOARD_VISIBLE_ROWS, centerRow: view.focusRow});
+        });
         stack.text(this._rankLabel(board));
         const lastPage = board === null || view.offset + LEADERBOARD_PAGE_SIZE >= board.total;
         stack.row((row) => {
-            row.pushLeft(buildPanelButton(this.textureCache, "Previous", PANEL_BORDER, () => this._turnPage(view, -LEADERBOARD_PAGE_SIZE), view.offset === 0));
-            row.pushRight(buildPanelButton(this.textureCache, "Next", PANEL_BORDER, () => this._turnPage(view, LEADERBOARD_PAGE_SIZE), lastPage));
+            row.pushLeft(buildPanelButton("Previous", ButtonStyle.PLAIN, () => this._turnPage(view, -LEADERBOARD_PAGE_SIZE), view.offset === 0));
+            row.pushRight(buildPanelButton("Next", ButtonStyle.PLAIN, () => this._turnPage(view, LEADERBOARD_PAGE_SIZE), lastPage));
         });
     }
 

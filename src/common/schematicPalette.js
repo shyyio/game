@@ -21,4 +21,6 @@ export const ROAD_EDGE = new ThemedColor([0x8A8170, 0x505050]);
 export const ITEM_STROKE = new ThemedColor([0x7E3A86, 0x500050]);
 export const ITEM_TEXT = new ThemedColor([0x29261F, 0x000000]);
 export const WHITE = new ThemedColor([0xFFFDF5, 0xFFFFFF]);
+// A hollow item, one not yet made: its ring and code without the disc.
+export const HOLLOW_ITEM = new ThemedColor([0x4A4234, 0x000000]);
 export const WORKER = new ThemedColor([0x35312B, 0x000000]);

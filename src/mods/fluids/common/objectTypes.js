@@ -15,6 +15,9 @@ import {DRAW_LAYER_PIPE, TANK_CAPACITY, fluidColor} from "./constants.js";
 import {PipeBehavior} from "../sim/PipeBehavior.js";
 import {TankBehavior} from "../sim/TankBehavior.js";
 
+// The toolbar sections this mod's tools sit in.
+const TOOL_SECTION_LOGISTICS = "Logistics";
+
 // Draws an arm toward each neighbor it joins, on the map too: one bit per direction in its texture name.
 class PipeObjectType extends ObjectType {
 
@@ -89,6 +92,7 @@ function hasPortOnEdge(entry, tileX, tileY, side) {
 export const PipeType = new PipeObjectType({
     name: "Pipe",
     toolId: 7,
+    toolSection: TOOL_SECTION_LOGISTICS,
     geometry: "1x1",
     drawLayerIndex: DRAW_LAYER_PIPE,
     mapColor: BUS,
@@ -124,6 +128,7 @@ class TankObjectType extends ObjectType {
 export const TankType = new TankObjectType({
     name: "Tank",
     toolId: 8,
+    toolSection: TOOL_SECTION_LOGISTICS,
     inputPorts: [
         new PortDefinition("inputPort", {x: 0, y: 1, direction: Direction.UP}),
     ],

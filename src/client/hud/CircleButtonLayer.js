@@ -1,5 +1,5 @@
-import {Container, Graphics} from "pixi.js";
-import {drawCircleButtonFace, trackTap} from "@/client/layers/pixiUtils.js";
+import {Container} from "pixi.js";
+import {CircleButtonSprite} from "@/client/hud/CircleButtonSprite.js";
 import SafeArea from "@/client/SafeArea.js";
 import {HudLayer} from "@/client/hud/HudLayer.js";
 import {CIRCLE_BUTTON_RADIUS} from "@/client/hud/UiScale.js";
@@ -15,36 +15,21 @@ export class CircleButtonLayer extends Container {
 
     /**
      * @param {Application} app
-     * @param {function(Graphics): void} drawIcon
+     * @param {string} glyphTextureName
      */
-    constructor(app, drawIcon) {
+    constructor(app, glyphTextureName) {
         super();
         this._app = app;
-        this._drawIcon = drawIcon;
         this.zIndex = HudLayer.OVERLAY_BUTTON;
         this._topOffset = 0;
-        this._hovered = false;
         this._onPress = null;
-
-        this.cursor = "pointer";
-        this._face = new Graphics();
-        this.addChild(this._face);
         // suppressTouchGhostClick: avoids the dialog's click-outside directive seeing the ghost click.
-        trackTap(this, () => {
+        this._button = new CircleButtonSprite(glyphTextureName, () => {
             if (this._onPress !== null) {
                 this._onPress();
             }
         }, {suppressTouchGhostClick: true});
-        this.on("pointerover", () => {
-            this._hovered = true;
-            this._draw();
-        });
-        this.on("pointerout", () => {
-            this._hovered = false;
-            this._draw();
-        });
-
-        this._draw();
+        this.addChild(this._button);
         this._layout();
         app.renderer.on("resize", () => this._layout());
     }
@@ -55,6 +40,13 @@ export class CircleButtonLayer extends Container {
      */
     onPress(callback) {
         this._onPress = callback;
+    }
+
+    /**
+     * @param {TextureCache} textureCache
+     */
+    set textureCache(textureCache) {
+        this._button.textureCache = textureCache;
     }
 
     /**
@@ -102,18 +94,7 @@ export class CircleButtonLayer extends Container {
      * @returns {void}
      */
     restyle() {
-        this._draw();
-    }
-
-    /**
-     * @private
-     * @returns {void}
-     */
-    _draw() {
-        const face = this._face;
-        face.clear();
-        drawCircleButtonFace(face, CIRCLE_BUTTON_RADIUS, this._hovered);
-        this._drawIcon(face);
+        this._button.restyle();
     }
 
     /**

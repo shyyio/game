@@ -8,6 +8,16 @@ import {THEME_DEFAULT, THEME_HIGH_CONTRAST, THEME_NAMES} from "@/common/ThemedCo
 import * as TextInput from "@/client/hud/TextInput.js";
 import * as Schematic from "@/common/schematicPalette.js";
 import {BURIED_CHEVRON} from "@/mods/logistics/client/beltArt.js";
+import * as MetricsLineChart from "@/client/hud/MetricsLineChart.js";
+import * as PanelButton from "@/client/hud/panelButton.js";
+import * as IconPicker from "@/client/hud/IconPicker.js";
+import * as PanelText from "@/client/hud/PanelText.js";
+import * as HoverTooltip from "@/client/hud/HoverTooltip.js";
+import * as Toolbar from "@/client/hud/ToolbarLayer.js";
+import * as Notice from "@/client/hud/NoticeLayer.js";
+import {HUD_GLYPH_STROKE} from "@/client/schematic/hudGlyphs.js";
+import * as VersionWatermark from "@/client/hud/VersionWatermarkLayer.js";
+import * as CounterList from "@/client/hud/CounterListLayer.js";
 
 const UI_SPRITES = "src/client/CoreTextures/sprites/ui/";
 const PALETTE_SOURCE = "src/common/schematicPalette.js";
@@ -46,18 +56,74 @@ function themedArt() {
 // ThemedColor constructions per file, so a new one has to be classified before this suite passes.
 // All are checked in themedArt but the surfaces (paper, body fill, item white), the ground grid
 // dots, the road fill inside its checked edge, the buried wire faded on purpose (its via and
-// chevron mark it), and the item age frames, which are identity colors.
+// chevron mark it), the item age frames, which are identity colors, and the hollow item, which sits
+// on a HUD well and is checked with the HUD texts.
 const ART_COLORS = {
+    "src/client/schematic/hudGlyphs.js": 1,
     "src/client/schematic/itemGlyphs.js": 1,
-    "src/common/schematicPalette.js": 16,
+    "src/common/schematicPalette.js": 17,
     "src/mods/logistics/client/beltArt.js": 2,
     "src/mods/logistics/client/objectArt.js": 1,
 };
 
 /**
+ * @param {string} css - a `#rrggbb` color
+ * @returns {number}
+ */
+function cssColor(css) {
+    return Number.parseInt(css.slice(1), 16);
+}
+
+/**
+ * Every icon and line the HUD draws and the surface it sits on, in the palette currently applied.
+ * @param {number} themeId - the applied theme, for the schematic colors
+ * @returns {object[]}
+ */
+function themedGraphics(themeId) {
+    const slot = Theme.SLOT_TINT;
+    const well = Theme.WELL_TINT;
+    const selectedTile = Theme.ACTIVE_ACCENT;
+    const entries = [
+        {where: "item ring on a slot", color: Schematic.ITEM_STROKE.getColorByThemeId(themeId), background: slot},
+        {where: "item ring on a discovered cell", color: Schematic.ITEM_STROKE.getColorByThemeId(themeId), background: Theme.ITEM_FOUND_TINT},
+        {where: "discovered cell border on the tray", color: Theme.ITEM_FOUND, background: Theme.TRAY_TINT},
+        {where: "round button icon", color: Theme.FRAME_LINE, background: Theme.PANEL_TINT},
+        {where: "round button icon (hover)", color: Theme.FRAME_LINE, background: Theme.FRAME_HIGHLIGHT},
+        {where: "selected row bar", color: Theme.FRAME_LINE, background: slot},
+        {where: "selected tool tile bar", color: Theme.FRAME_LINE, background: selectedTile},
+        {where: "icon on the selected tool tile", color: Theme.ON_ACCENT, background: selectedTile},
+        {where: "dragged tile border", color: Theme.ACCENT_EDGE, background: well},
+        {where: "drawer chevron", color: Theme.FRAME_LINE, background: well},
+        {where: "text input rule", color: Theme.MUTED_TEXT, background: TextInput.BOX_FILL},
+        {where: "text input focus ring", color: Theme.ACCENT_EDGE, background: TextInput.BOX_FILL},
+        {where: "drop marker edge", color: Theme.ACCENT_EDGE, background: well},
+        {where: "snackbar marker", color: Theme.ACTIVE_ACCENT, background: Theme.FRAME_LINE},
+        {where: "chart axis", color: cssColor(MetricsLineChart.CHART_AXIS_COLOR), background: Theme.CHART_TINT},
+    ];
+    // A selected tile inks its icon like its label, so only resting and hovered tiles show type colors.
+    const icons = [
+        ["machine icon", Schematic.BODY_STROKE],
+        ["belt icon", Schematic.WIRE],
+        ["pipe icon", Schematic.BUS],
+        ["signal icon", Schematic.SIGNAL],
+        ["edit tool icon", HUD_GLYPH_STROKE],
+    ];
+    for (const [where, color] of icons) {
+        for (const [tile, background] of [["resting", slot], ["hovered", well]]) {
+            entries.push({where: `${where} on a ${tile} tile`, color: color.getColorByThemeId(themeId), background});
+        }
+    }
+    for (const [index, css] of MetricsLineChart.CHART_SERIES_COLORS.entries()) {
+        entries.push({where: `chart series ${index}`, color: cssColor(css), background: Theme.CHART_TINT});
+        entries.push({where: `legend line ${index}`, color: cssColor(css), background: slot});
+    }
+    return entries;
+}
+
+/**
  * @param {string} name - a sprite in {@link UI_SPRITES}
  * @param {number} tint
- * @returns {number} what the eye sees where that 9-slice stretches
+ * @returns {number} what the eye sees where that sprite stretches
  */
 function surface(name, tint) {
     return tinted(centerPixel(`${UI_SPRITES}${name}.png`), tint);
@@ -70,55 +136,66 @@ function surface(name, tint) {
  * @returns {object[]}
  */
 function themedTexts() {
-    // Panels are tinted 9-slices: the color is the sprite's own pixel times the tint.
-    const frame = surface("Frame02a", Theme.PANEL_TINT);
-    const inset = surface("Frame02a_inset2", Theme.PANEL_TINT);
-    const slot = surface("Frame02a_inset4", Theme.PANEL_TINT);
-    const buttonActive = surface("Frame02a_inset4", Theme.ACTIVE_ACCENT);
-    const buttonInactive = surface("Frame02a_inset4", Theme.PANEL_BORDER);
+    const face = Theme.PANEL_TINT;
+    const well = Theme.WELL_TINT;
+    const slot = Theme.SLOT_TINT;
+    const dark = Theme.FRAME_LINE;
     const progressBar = surface("barfill", Theme.PROGRESS_BAR_TINT);
-    // Circular buttons are a translucent dark fill over the world; a white backdrop is the worst
-    // case, lightening the fill most under light text.
-    const circleButton = composited(Theme.PANEL_FILL, Theme.PANEL_FILL_ALPHA, 0xffffff);
-    // A text input's box is its own near-opaque fill over the inset it sits in.
-    const inputBox = composited(TextInput.BOX_FILL, TextInput.BOX_FILL_ALPHA, inset);
-    return [
-        {where: "UIPanel title", fill: Theme.PANEL_TITLE_TEXT, background: frame, fontSize: 18, isBold: true},
-        {where: "ConfirmDialogLayer title", fill: Theme.PANEL_TINT_TEXT, background: inset, fontSize: 18, isBold: true},
-        {where: "ConfirmDialogLayer message", fill: Theme.PANEL_TINT_TEXT, background: inset, fontSize: 15, isBold: false},
-        {where: "NoticeLayer text", fill: Theme.PANEL_TINT_TEXT, background: inset, fontSize: 15, isBold: false},
-        {where: "StatusMessageLayer text", fill: Theme.PANEL_TINT_TEXT, background: inset, fontSize: 15, isBold: false},
-        {where: "AbstractEdgeBarLayer text", fill: Theme.PANEL_TINT_TEXT, background: inset, fontSize: 20, isBold: false},
-        {where: "PanelText header", fill: Theme.PANEL_TINT_TEXT, background: inset, fontSize: 15, isBold: true},
-        {where: "PanelText body", fill: Theme.PANEL_TINT_TEXT, background: inset, fontSize: 15, isBold: false},
-        {where: "PanelText muted", fill: Theme.PANEL_TINT_TEXT, alpha: 0.7, background: inset, fontSize: 15, isBold: false},
-        {where: "PanelText caption", fill: Theme.PANEL_TINT_TEXT, alpha: 0.7, background: inset, fontSize: 12, isBold: false},
-        {where: "ProductionLogPanelLayer category header (complete)", fill: Theme.SUCCESS_TEXT, background: inset, fontSize: 15, isBold: true},
-        {where: "ProductionLogPanelLayer category caption (complete)", fill: Theme.SUCCESS_TEXT, background: inset, fontSize: 12, isBold: false},
-        {where: "ToolbarLayer slot label", fill: Theme.PANEL_TINT_TEXT, background: slot, fontSize: 15, isBold: false},
-        {where: "ToolbarLayer shortcut badge", fill: Theme.PANEL_TINT_TEXT, alpha: 0.6, background: slot, fontSize: 45, isBold: false},
-        {where: "ToolbarLayer limit text", fill: Theme.PANEL_TINT_TEXT, background: slot, fontSize: 13, isBold: false},
-        {where: "ToolbarLayer limit text (reached)", fill: Theme.LIMIT_REACHED_TEXT, background: slot, fontSize: 13, isBold: false},
-        // textOn picks each label from its tint. A disabled button fades whole and is AA-exempt,
-        // so only the enabled tints are checked.
-        {where: "panelButton label (accent)", fill: Theme.textOn(Theme.ACTIVE_ACCENT), background: buttonActive, fontSize: 15, isBold: true},
-        {where: "toggle segment label (inactive)", fill: Theme.textOn(Theme.PANEL_BORDER), background: buttonInactive, fontSize: 15, isBold: true},
-        {where: "RotateButtonsLayer icon", fill: Theme.PANEL_TEXT, background: circleButton, fontSize: 28, isBold: true},
+    const inputBox = composited(TextInput.BOX_FILL, TextInput.BOX_FILL_ALPHA, well);
+    const body = PanelText.PANEL_TEXT_SIZE;
+    const entries = [
+        {where: "UIPanel title", fill: Theme.PANEL_TITLE_TEXT, background: face, fontSize: 16, isBold: true},
+        {where: "UIPanel title (selected building)", fill: Theme.SELECTION_TEAL, background: face, fontSize: 16, isBold: true},
+        {where: "ConfirmDialogLayer title", fill: Theme.PANEL_TINT_TEXT, background: face, fontSize: 16, isBold: true},
+        {where: "ConfirmDialogLayer message", fill: Theme.PANEL_TINT_TEXT, background: face, fontSize: body, isBold: false},
+        {where: "NoticeLayer text", fill: well, background: dark, fontSize: Notice.NOTICE_FONT_SIZE, isBold: false},
+        {where: "StatusMessageLayer text", fill: Theme.PANEL_TINT_TEXT, background: face, fontSize: 15, isBold: false},
+        {where: "AbstractEdgeBarLayer text", fill: Theme.PANEL_TINT_TEXT, background: face, fontSize: 20, isBold: false},
+        {where: "PanelText subheader", fill: Theme.SUBHEADER_TEXT, background: well, fontSize: 11, isBold: false},
+        // An unproduced item is drawn hollow: its ring and code straight on its slot.
+        {where: "ProductionLogPanelLayer unproduced item letter", fill: Schematic.HOLLOW_ITEM.color, background: slot, fontSize: 12, isBold: false},
+        {where: "ToolbarLayer label (selected)", fill: Theme.ON_ACCENT, background: Theme.ACTIVE_ACCENT, fontSize: Toolbar.TOOL_LABEL_SIZE, isBold: false},
+        {where: "ToolbarLayer keycap", fill: Theme.PANEL_TINT_TEXT, background: well, fontSize: Toolbar.KEYCAP_SIZE, isBold: true},
+        {where: "ToolbarLayer stock", fill: Theme.PANEL_TINT_TEXT, background: face, fontSize: Toolbar.TOOL_COUNT_SIZE, isBold: true},
+        {where: "ToolbarLayer stock (selected)", fill: well, background: dark, fontSize: Toolbar.TOOL_COUNT_SIZE, isBold: true},
+        {where: "ToolbarLayer section title", fill: Theme.PANEL_TINT_TEXT, background: well, fontSize: Toolbar.SECTION_TITLE_SIZE, isBold: true},
+        {where: "IconPicker cell label", fill: Theme.PANEL_TINT_TEXT, background: well, fontSize: IconPicker.LABEL_SIZE, isBold: true},
+        // The corner readouts float over bare ground.
+        {where: "CounterListLayer text", fill: CounterList.COUNTER_TEXT_COLOR, background: Schematic.PAPER.color, fontSize: 15, isBold: false},
+        {where: "VersionWatermarkLayer text", fill: VersionWatermark.WATERMARK_COLOR, alpha: VersionWatermark.WATERMARK_ALPHA, background: Schematic.PAPER.color, fontSize: 13, isBold: false},
         // The label is centered over the whole bar, so it sits on filled blocks or bare bar, by progress.
         {where: "InspectProgressBar label (filled)", fill: Theme.PROGRESS_TEXT_COLOR, background: progressBar, fontSize: 15, isBold: true},
         {where: "InspectProgressBar label (empty)", fill: Theme.PROGRESS_TEXT_COLOR, background: slot, fontSize: 15, isBold: true},
-        {where: "InspectContent worker row (staffed)", fill: Theme.WORKER_OK_TEXT, background: slot, fontSize: 15, isBold: true},
-        {where: "InspectContent worker row (missing)", fill: Theme.WORKER_MISSING_TEXT, background: slot, fontSize: 15, isBold: true},
-        // A text input's own near-opaque white box, whatever panel surface it sits on.
-        {where: "TextInput value", fill: TextInput.TEXT_COLOR, background: inputBox, fontSize: TextInput.FONT_SIZE, isBold: false},
+        {where: "TextInput value", fill: Theme.PANEL_TINT_TEXT, background: inputBox, fontSize: TextInput.FONT_SIZE, isBold: false},
         {where: "TextInput placeholder", fill: TextInput.PLACEHOLDER_COLOR, background: inputBox, fontSize: TextInput.FONT_SIZE, isBold: false},
-        // The slot and note tooltips are flat filled boxes, not tinted 9-slices.
-        {where: "SlotTooltip name", fill: Theme.PANEL_TINT_TEXT, background: Theme.PANEL_TINT, fontSize: 15, isBold: false},
-        {where: "HoverTooltip text", fill: Theme.PANEL_TINT_TEXT, background: Theme.PANEL_TINT, fontSize: 15, isBold: false},
-        {where: "InspectTooltipLayer text", fill: Theme.PANEL_TINT_TEXT, background: Theme.PANEL_TINT, fontSize: 15, isBold: false},
-        {where: "NoteTooltipLayer text", fill: Theme.PANEL_TINT_TEXT, background: Theme.PANEL_TINT, fontSize: 15, isBold: false},
-        {where: "NoteTooltipLayer author", fill: Theme.PANEL_BORDER, background: Theme.PANEL_TINT, fontSize: 15, isBold: false},
+        {where: "HoverTooltip title", fill: well, background: dark, fontSize: HoverTooltip.TOOLTIP_TITLE_SIZE, isBold: true},
+        {where: "HoverTooltip row label", fill: Theme.MUTED_TEXT, background: well, fontSize: HoverTooltip.TOOLTIP_ROW_SIZE, isBold: false},
+        {where: "HoverTooltip row value", fill: Theme.PANEL_TINT_TEXT, background: well, fontSize: HoverTooltip.TOOLTIP_ROW_SIZE, isBold: false},
+        {where: "HoverTooltip hint", fill: Theme.DISABLED_TEXT, background: face, fontSize: HoverTooltip.TOOLTIP_HINT_SIZE, isBold: false},
+        {where: "SlotTooltip name", fill: Theme.PANEL_TINT_TEXT, background: face, fontSize: body, isBold: false},
+        {where: "InspectTooltipLayer text", fill: Theme.PANEL_TINT_TEXT, background: face, fontSize: body, isBold: false},
+        {where: "NoteTooltipLayer text", fill: Theme.PANEL_TINT_TEXT, background: face, fontSize: body, isBold: false},
+        {where: "NoteTooltipLayer author", fill: Theme.PANEL_BORDER, background: face, fontSize: body, isBold: false},
+        {where: "panelButton add slot label", fill: Theme.MUTED_TEXT, background: well, fontSize: PanelButton.BUTTON_FONT_SIZE, isBold: true},
+        {where: "panelButton label (disabled)", fill: Theme.DISABLED_TEXT, background: Theme.DISABLED_FILL, fontSize: PanelButton.BUTTON_FONT_SIZE, isBold: true},
     ];
+    // Body text sits on every surface a panel nests: frame, well and slot.
+    for (const [surfaceName, background] of [["frame", face], ["well", well], ["slot", slot]]) {
+        entries.push({where: `PanelText body on a ${surfaceName}`, fill: Theme.PANEL_TINT_TEXT, background, fontSize: body, isBold: false});
+        entries.push({where: `PanelText muted on a ${surfaceName}`, fill: Theme.MUTED_TEXT, background, fontSize: body, isBold: false});
+        entries.push({where: `PanelText caption on a ${surfaceName}`, fill: Theme.MUTED_TEXT, background, fontSize: 12, isBold: false});
+        entries.push({where: `InspectContent worker row (staffed) on a ${surfaceName}`, fill: Theme.WORKER_OK_TEXT, background, fontSize: 15, isBold: true});
+        entries.push({where: `InspectContent worker row (missing) on a ${surfaceName}`, fill: Theme.WORKER_MISSING_TEXT, background, fontSize: 15, isBold: true});
+    }
+    for (const [tile, background] of [["resting", slot], ["hovered", well]]) {
+        entries.push({where: `ToolbarLayer label (${tile})`, fill: Theme.PANEL_TINT_TEXT, background, fontSize: Toolbar.TOOL_LABEL_SIZE, isBold: false});
+    }
+    for (const style of Object.values(PanelButton.ButtonStyle)) {
+        const colors = PanelButton.getButtonColorsByStyle(style);
+        entries.push({where: `panelButton label (style ${style})`, fill: colors.text, background: colors.face, fontSize: PanelButton.BUTTON_FONT_SIZE, isBold: true});
+        entries.push({where: `panelButton label (style ${style}, hovered)`, fill: colors.text, background: colors.hoverFace, fontSize: PanelButton.BUTTON_FONT_SIZE, isBold: true});
+    }
+    return entries;
 }
 
 // pixi Text constructions per file, so a new one has to be classified before this suite passes:
@@ -126,23 +203,22 @@ function themedTexts() {
 const CHECKED_TEXTS = {
     "src/client/hud/AbstractEdgeBarLayer.js": 1,
     "src/client/hud/ConfirmDialogLayer.js": 2,
+    "src/client/hud/CounterListLayer.js": 1,
+    "src/client/hud/HoverTooltip.js": 1,
+    "src/client/hud/IconPicker.js": 1,
     "src/client/hud/InspectContent.js": 1,
     "src/client/hud/InspectProgressBar.js": 1,
     "src/client/hud/NoticeLayer.js": 1,
-    "src/client/hud/PanelText.js": 1,
-    "src/client/hud/RotateButtonsLayer.js": 1,
+    "src/client/hud/PanelText.js": 2,
     "src/client/hud/StatusMessageLayer.js": 1,
     "src/client/hud/TextInput.js": 2,
-    "src/client/hud/ToolbarLayer.js": 3,
+    "src/client/hud/ToolbarLayer.js": 4,
     "src/client/hud/UIPanel.js": 1,
-    "src/client/hud/panelButton.js": 1,
+    "src/client/hud/VersionWatermarkLayer.js": 1,
+    "src/client/hud/panelButton.js": 2,
     "src/mods/notes/client/NoteTooltipLayer.js": 2,
 };
 const UNCHECKED_TEXTS = {
-    "src/client/hud/CounterListLayer.js": 1,
-    // The cell label sits over whatever tinted icon the cell holds.
-    "src/client/hud/IconPicker.js": 1,
-    "src/client/hud/VersionWatermarkLayer.js": 1,
     "src/client/layers/ChunkClaimsDrawLayer.js": 1,
     // A splat floats over whatever the player built under it, and carries its own black outline.
     "src/client/layers/HitsplatLayer.js": 1,
@@ -199,6 +275,21 @@ for (const {themeId, level, graphicRatio} of THEME_LEVELS) {
                 failures.push(`${entry.where}: is ${ratio.toFixed(2)}:1, needs ${required}:1`);
             }
         }
+        assert.deepEqual(failures, [], `\n${failures.join("\n")}\n`);
+    });
+}
+
+for (const {themeId, graphicRatio} of THEME_LEVELS) {
+    test(`every HUD icon and line meets ${graphicRatio}:1 in the ${THEME_NAMES[themeId]} theme`, () => {
+        Theme.applyTheme(themeId);
+        const failures = [];
+        for (const entry of themedGraphics(themeId)) {
+            const ratio = contrastRatio(entry.color, entry.background);
+            if (ratio < graphicRatio) {
+                failures.push(`${entry.where}: is ${ratio.toFixed(2)}:1, needs ${graphicRatio}:1`);
+            }
+        }
+        Theme.applyTheme(THEME_DEFAULT);
         assert.deepEqual(failures, [], `\n${failures.join("\n")}\n`);
     });
 }

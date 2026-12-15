@@ -7,7 +7,6 @@ import {
     BUS,
     BUS_LINE_WIDTH,
     getBoldTextureName,
-    strokePolyline,
 } from "@spup/sdk/client";
 import {PipeType, TankType} from "../common/objectTypes.js";
 
@@ -16,6 +15,10 @@ const BOLD_WEIGHT = 1.6;
 const PLAIN_WEIGHT = 1;
 // A pipe joined up and down: the still its tool shows.
 const PIPE_MASK_STRAIGHT = (1 << Direction.UP) | (1 << Direction.DOWN);
+const DRUM_HALF_WIDTH = 0.6;
+const DRUM_RIM_HALF_HEIGHT = 0.2;
+const DRUM_TOP_Y = -0.6;
+const DRUM_BOTTOM_Y = 0.6;
 
 /**
  * The pipe's join masks, each also bold, and its still.
@@ -33,18 +36,25 @@ export function collectPipeTextures() {
 }
 
 /**
- * The tank symbol's icon: a capacitor.
+ * The tank symbol's icon: a cylinder.
  * @returns {SymbolIconEntry[]}
  */
 export function collectSymbolIcons() {
     return [new SymbolIconEntry(TankType, (context, size) => {
         const half = size / 2;
-        strokePolyline(context, [0, -0.9, 0, -0.2], half);
-        strokePolyline(context, [-0.7, -0.2, 0.7, -0.2], half);
+        const radiusX = DRUM_HALF_WIDTH * half;
+        const radiusY = DRUM_RIM_HALF_HEIGHT * half;
+        const topY = DRUM_TOP_Y * half;
+        const bottomY = DRUM_BOTTOM_Y * half;
         context.beginPath();
-        context.arc(0, half * 0.75, half * 0.85, -Math.PI * 0.8, -Math.PI * 0.2);
+        context.ellipse(0, topY, radiusX, radiusY, 0, 0, 2 * Math.PI);
         context.stroke();
-        strokePolyline(context, [0, 0.1, 0, 0.9], half);
+        context.beginPath();
+        context.moveTo(-radiusX, topY);
+        context.lineTo(-radiusX, bottomY);
+        context.ellipse(0, bottomY, radiusX, radiusY, 0, Math.PI, 0, true);
+        context.lineTo(radiusX, topY);
+        context.stroke();
     })];
 }
 

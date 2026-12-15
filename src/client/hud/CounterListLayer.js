@@ -5,6 +5,7 @@ import {THEME_HIGH_CONTRAST} from "@/common/ThemedColor.js";
 import {formatCount, formatExactCount} from "@/common/util.js";
 import SafeArea from "@/client/SafeArea.js";
 import {HudLayer} from "@/client/hud/HudLayer.js";
+import {TooltipContent, TooltipRowEntry} from "@/client/hud/HoverTooltip.js";
 
 // Screen-pixel inset of the list from the left edge, and from whatever sits above it.
 const MARGIN = 16;
@@ -17,7 +18,7 @@ const ICON_STROKE = 2;
 
 // Dark: the list floats over the world, with no panel behind it. Each counter picks its own
 // icon color.
-const COUNTER_TEXT_COLOR = 0x000000;
+export const COUNTER_TEXT_COLOR = 0x000000;
 // The high-contrast theme backs the glyphs with a halo; the default one leaves them bare.
 const TEXT_STROKE_WIDTH = 3;
 
@@ -85,10 +86,10 @@ class CounterRow extends Container {
     }
 
     /**
-     * @returns {string} the tooltip's wording, e.g. "10,000 × Credits"
+     * @returns {TooltipContent} the counter's name and exact amount
      */
-    get tooltipText() {
-        return `${formatExactCount(this._count)} × ${this.entry.label}`;
+    get tooltipContent() {
+        return new TooltipContent(this.entry.label, {rows: [new TooltipRowEntry("Amount", formatExactCount(this._count))]});
     }
 
     /**

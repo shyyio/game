@@ -1,5 +1,5 @@
-import {ManagedPanel, UIPanel, ConnectedPanelLayer, TextRole, TILE_SIZE, buildPanelButton, buildIconButton, panelText, PanelStack, SWATCH_SIZE, ScrollView, IconPicker, IconPickerEntry, ROW_HEIGHT, Graphics, TextInput} from "@spup/sdk/client";
-import {PANEL_TINT, PANEL_TITLE_TEXT, ACTIVE_ACCENT} from "@spup/sdk/client";
+import {ManagedPanel, UIPanel, ButtonStyle, TooltipContent, TooltipRowEntry, ConnectedPanelLayer, TextRole, TILE_SIZE, buildPanelButton, buildIconButton, buildDeleteButton, buildAddSlotButton, panelText, PanelStack, SWATCH_SIZE, ScrollView, IconPicker, IconPickerEntry, ROW_HEIGHT, Graphics, Container, TextInput, getIconTextureNameByType} from "@spup/sdk/client";
+import {PANEL_TITLE_TEXT} from "@spup/sdk/client";
 import {
     LOGIC_RULE_CAP,
     LOGIC_CONDITION_CAP,
@@ -10,7 +10,7 @@ import {
 import {LogicRule, LogicCondition, deviceCondition, storedCondition} from "../sim/LogicRuleCache.js";
 import {LogicTerminalType} from "../common/objectTypes.js";
 
-const PANEL_WIDTH = 400;
+const PANEL_WIDTH = 440;
 const MAX_DEVICE_ROWS = 4;
 const DROPDOWN_WIDTH = 300;
 const DROPDOWN_ROWS = 8;
@@ -20,7 +20,8 @@ const CONJUNCTION_COLUMN_WIDTH = 50;
 const COMPARATOR_LABELS = ["≥", "≤", "=", "≠"];
 // Suspended rules mark red (blocked).
 const SUSPENDED_TINT = 0xcc4444;
-const INACTIVE_TINT = 0x777777;
+// Clearance between a rule's card and the rows inside it, and between the rules' well and the cards.
+const RULE_CARD_PADDING = 8;
 // New stored/numeric conditions start here; the number box adjusts.
 const DEFAULT_STORED_VALUE = 1;
 const VALUE_INPUT_WIDTH = 80;
@@ -100,11 +101,13 @@ export class LogicTerminalConfigLayer extends ConnectedPanelLayer {
      * @param {Application} app
      * @param {ClientCache} cache
      * @param {ModRegistry} modRegistry
+     * @param {HoverTooltip} tooltip - names what a hovered device or item button holds
      */
-    constructor(app, cache, modRegistry) {
+    constructor(app, cache, modRegistry, tooltip) {
         super(app);
         this._cache = cache;
         this._modRegistry = modRegistry;
+        this._tooltip = tooltip;
         this._objects = cache.view("objects");
         this.textureCache = null;
         this.visible = false;
@@ -266,7 +269,6 @@ export class LogicTerminalConfigLayer extends ConnectedPanelLayer {
             textureCache: this.textureCache,
             title: "Logic Terminal",
             titleColor: PANEL_TITLE_TEXT,
-            tint: PANEL_TINT,
             width: PANEL_WIDTH,
             onClose: () => this._cache.writer("logistics").closeTerminalConfig(),
         }, UIPanel.centerPosition(this._app, PANEL_WIDTH), (stack) => this._buildBody(stack, snapshot));
@@ -288,23 +290,23 @@ export class LogicTerminalConfigLayer extends ConnectedPanelLayer {
             stack.text("No trace on its pin.", TextRole.MUTED);
             return;
         }
-        stack.header(`Devices (${snapshot.deviceObjectRefs.length})`);
-        stack.scrollSection(this._pickerDevices(snapshot), (device) => ({
-            label: device.label,
-            rightLabel: `${device.tileX}, ${device.tileY}`,
-            onRowClick: () => this._glideToDevice(device.tileX, device.tileY),
-        }), "No devices on this network.", {visibleRows: MAX_DEVICE_ROWS});
-        stack.gap();
-
-        stack.header(`Rules (${this._rules.length}/${LOGIC_RULE_CAP})`);
-        this._buildRulesBox(stack, snapshot);
-        stack.gap();
-        stack.row((row) => {
-            const actions = this._getAddActionOptionsBySnapshot(snapshot);
-            const add = buildPanelButton(this.textureCache, "Add action", ACTIVE_ACCENT, () => {
-                this._openDropdown(actions, add);
-            }, this._rules.length >= LOGIC_RULE_CAP || actions.length === 0);
-            row.pushLeft(add);
+        stack.section("Devices", `${snapshot.deviceObjectRefs.length}`, (section) => {
+            section.scrollSection(this._pickerDevices(snapshot), (device) => ({
+                label: device.label,
+                rightLabel: `${device.tileX}, ${device.tileY}`,
+                onRowClick: () => this._glideToDevice(device.tileX, device.tileY),
+            }), "No devices on this network.", {visibleRows: MAX_DEVICE_ROWS});
+        });
+        stack.section("Rules", `${this._rules.length}/${LOGIC_RULE_CAP}`, (section) => {
+            this._buildRulesBox(section, snapshot);
+            section.gap();
+            section.row((row) => {
+                const actions = this._getAddActionOptionsBySnapshot(snapshot);
+                const add = buildAddSlotButton("+ Add action", section.contentWidth, () => {
+                    this._openDropdown(actions, add);
+                }, this._rules.length >= LOGIC_RULE_CAP || actions.length === 0);
+                row.pushLeft(add);
+            });
         });
     }
 
@@ -316,20 +318,17 @@ export class LogicTerminalConfigLayer extends ConnectedPanelLayer {
      * @returns {void}
      */
     _buildRulesBox(stack, snapshot) {
-        this._valueInputs = [];
-        const rulesStack = new PanelStack(this.textureCache, ScrollView.getContentWidth(stack.contentWidth));
-        if (this._rules.length === 0) {
-            rulesStack.text("No rules yet.", TextRole.MUTED);
-        }
-        for (const [index, rule] of this._rules.entries()) {
-            this._buildRuleRows(rulesStack, snapshot, rule, index);
-        }
-        const height = rulesStack.contentHeight;
-        if (height <= RULES_VIEWPORT_HEIGHT) {
-            stack.block(rulesStack, height);
+        const viewWidth = stack.contentWidth;
+        const fullStack = this._buildRulesStack(snapshot, viewWidth);
+        if (fullStack.contentHeight <= RULES_VIEWPORT_HEIGHT) {
+            stack.block(fullStack, fullStack.contentHeight);
             return;
         }
-        const scrollView = new ScrollView(this.textureCache, stack.contentWidth, RULES_VIEWPORT_HEIGHT);
+        // Too tall to show whole: rebuilt narrower, clear of the scrollbar.
+        fullStack.destroy({children: true});
+        const rulesStack = this._buildRulesStack(snapshot, ScrollView.getContentWidth(viewWidth));
+        const height = rulesStack.contentHeight;
+        const scrollView = new ScrollView(this.textureCache, viewWidth, RULES_VIEWPORT_HEIGHT);
         scrollView.content.addChild(rulesStack);
         scrollView.setContentHeight(height);
         scrollView.scrollY = this._rulesScrollY;
@@ -380,7 +379,82 @@ export class LogicTerminalConfigLayer extends ConnectedPanelLayer {
     }
 
     /**
-     * One rule's inline block: the action dropdown row, a row per condition, and "+ condition".
+     * Shows `content` in the tooltip while the pointer rests on `button`.
+     * @private
+     * @param {Container} button
+     * @param {TooltipContent} content
+     * @returns {void}
+     */
+    _addTooltip(button, content) {
+        button.tooltipContent = content;
+        button.on("pointerover", () => this._tooltip.setTarget(button));
+        button.on("pointerout", () => this._tooltip.clearTarget(button));
+    }
+
+    /**
+     * A device button's tooltip: the device and where it stands.
+     * @private
+     * @param {PickerDevice|undefined} device
+     * @returns {TooltipContent}
+     */
+    _getTooltipContentByDevice(device) {
+        if (device === undefined) {
+            return new TooltipContent("No device", {hintKey: "Click", hintText: "Pick a device"});
+        }
+        return new TooltipContent(device.label, {
+            rows: [new TooltipRowEntry("Position", `${device.tileX}, ${device.tileY}`)],
+            hintKey: "Click",
+            hintText: "Pick another",
+        });
+    }
+
+    /**
+     * Every rule's card, stacked `width` wide.
+     * @private
+     * @param {LogicSnapshotEvent} snapshot
+     * @param {number} width
+     * @returns {PanelStack}
+     */
+    _buildRulesStack(snapshot, width) {
+        this._valueInputs = [];
+        const rulesStack = new PanelStack(this.textureCache, width);
+        if (this._rules.length === 0) {
+            rulesStack.text("No rules yet.", TextRole.MUTED);
+        }
+        for (const [index, rule] of this._rules.entries()) {
+            if (index > 0) {
+                rulesStack.gap();
+            }
+            this._buildRuleCard(rulesStack, snapshot, rule, index);
+        }
+        return rulesStack;
+    }
+
+    /**
+     * One rule on its own slot.
+     * @private
+     * @param {PanelStack} stack
+     * @param {LogicSnapshotEvent} snapshot
+     * @param {LogicRule} rule
+     * @param {number} index
+     * @returns {void}
+     */
+    _buildRuleCard(stack, snapshot, rule, index) {
+        const ruleStack = new PanelStack(this.textureCache, stack.contentWidth - RULE_CARD_PADDING * 2);
+        this._buildRuleRows(ruleStack, snapshot, rule, index);
+        if (ruleStack.overflow > 0) {
+            throw new Error(`Logic rule ${index} has a row overflowing by ${ruleStack.overflow}px`);
+        }
+        const cardHeight = ruleStack.contentHeight + RULE_CARD_PADDING * 2;
+        const card = new Container();
+        card.addChild(UIPanel.slotSprite(stack.contentWidth, cardHeight));
+        ruleStack.position.set(RULE_CARD_PADDING, RULE_CARD_PADDING);
+        card.addChild(ruleStack);
+        stack.block(card, cardHeight);
+    }
+
+    /**
+     * One rule's rows: the action dropdown row, a row per condition, and the add-condition slot.
      * @private
      * @param {PanelStack} stack
      * @param {LogicSnapshotEvent} snapshot
@@ -395,27 +469,22 @@ export class LogicTerminalConfigLayer extends ConnectedPanelLayer {
                     .roundRect(0, 0, SWATCH_SIZE, SWATCH_SIZE, 3)
                     .fill(SUSPENDED_TINT));
             }
-            const verb = buildPanelButton(
-                this.textureCache,
-                `${this._actionVerb(rule)} ▾`,
-                ACTIVE_ACCENT,
+            const verb = buildPanelButton(`${this._actionVerb(rule)} ▾`,
+                ButtonStyle.PLAIN,
                 () => this._openDropdown(this._getActionVerbOptionsByRule(snapshot, rule), verb),
             );
             row.pushLeft(verb);
-            const device = this._deviceById(snapshot, rule.actionDeviceId);
-            let deviceTexture = LogicTerminalType.textureName;
-            if (device !== undefined) {
-                deviceTexture = device.type.textureName;
-            }
+            const deviceTexture = this._getIconTextureNameByDevice(this._deviceById(snapshot, rule.actionDeviceId));
             // Only devices holding the rule's own key: the verb stays true of whatever is picked.
-            const target = buildIconButton(this.textureCache, deviceTexture, ACTIVE_ACCENT,
+            const target = buildIconButton(this.textureCache, deviceTexture,
                 () => this._openDropdown(
                     this._devicesWithWriteKey(snapshot, rule.actionKey).map(held => new DropdownOption(held.label, () => {
                         rule.actionDeviceId = held.objectRef;
                         this._sendConfigureLogicRules();
                     })), target));
+            this._addTooltip(target, this._getTooltipContentByDevice(this._deviceById(snapshot, rule.actionDeviceId)));
             row.pushLeft(target);
-            row.pushRight(this._removeButton(() => {
+            row.pushRight(buildDeleteButton(this.textureCache, () => {
                 this._rules.splice(index, 1);
                 this._sendConfigureLogicRules();
             }));
@@ -425,10 +494,9 @@ export class LogicTerminalConfigLayer extends ConnectedPanelLayer {
         }
         stack.row((row) => {
             const conditionTypes = this._getConditionTypeOptionsByRule(snapshot, rule);
-            const add = buildPanelButton(this.textureCache, "+ condition", INACTIVE_TINT, () => {
+            const add = buildAddSlotButton("+ Add condition", stack.contentWidth, () => {
                 this._openDropdown(conditionTypes, add);
             }, rule.conditions.length >= LOGIC_CONDITION_CAP || conditionTypes.length === 0);
-            row.indent();
             row.pushLeft(add);
         });
     }
@@ -458,10 +526,8 @@ export class LogicTerminalConfigLayer extends ConnectedPanelLayer {
                 row.pushLeft(button);
             }
             if (this._isConditionNumeric(condition)) {
-                const comparator = buildPanelButton(
-                    this.textureCache,
-                    COMPARATOR_LABELS[condition.comparator],
-                    ACTIVE_ACCENT,
+                const comparator = buildPanelButton(COMPARATOR_LABELS[condition.comparator],
+                    ButtonStyle.PLAIN,
                     () => this._openDropdown(COMPARATOR_LABELS.map((label, value) => new DropdownOption(label, () => {
                         condition.comparator = value;
                         this._sendConfigureLogicRules();
@@ -470,7 +536,7 @@ export class LogicTerminalConfigLayer extends ConnectedPanelLayer {
                 row.pushLeft(comparator);
                 row.pushLeft(this._buildValueInput(condition));
             }
-            row.pushRight(this._removeButton(() => {
+            row.pushRight(buildDeleteButton(this.textureCache, () => {
                 rule.conditions.splice(conditionIndex, 1);
                 this._sendConfigureLogicRules();
             }));
@@ -505,7 +571,7 @@ export class LogicTerminalConfigLayer extends ConnectedPanelLayer {
     }
 
     /**
-     * Stored condition: an optional container icon (its type sprite), then the item icon; tapping
+     * Stored condition: an optional container icon (its type icon), then the item icon; tapping
      * either opens its picker.
      * @private
      * @param {LogicSnapshotEvent} snapshot
@@ -516,30 +582,28 @@ export class LogicTerminalConfigLayer extends ConnectedPanelLayer {
         const buttons = [];
         if (condition.deviceId !== 0) {
             const containers = this._pickerDevices(snapshot).filter(device => this._isContainer(device));
-            const container = this._deviceById(snapshot, condition.deviceId);
-            let containerTexture = LogicTerminalType.textureName;
-            if (container !== undefined) {
-                containerTexture = container.type.textureName;
-            }
-            const containerButton = buildIconButton(this.textureCache, containerTexture, ACTIVE_ACCENT,
+            const containerTexture = this._getIconTextureNameByDevice(this._deviceById(snapshot, condition.deviceId));
+            const containerButton = buildIconButton(this.textureCache, containerTexture,
                 () => this._openDropdown(containers.map(device => new DropdownOption(device.label, () => {
                     condition.deviceId = device.objectRef;
                     this._sendConfigureLogicRules();
                 })), containerButton));
+            this._addTooltip(containerButton, this._getTooltipContentByDevice(this._deviceById(snapshot, condition.deviceId)));
             buttons.push(containerButton);
         }
         const item = this._modRegistry.items.getItemTypeOrDefaultByTypeId(condition.itemTypeId);
-        const itemButton = buildIconButton(this.textureCache, item.textureName, ACTIVE_ACCENT,
+        const itemButton = buildIconButton(this.textureCache, item.textureName,
             () => this._openIconPicker(this._storableEntries(), condition.itemTypeId, (itemTypeId) => {
                 condition.itemTypeId = itemTypeId;
                 this._sendConfigureLogicRules();
             }, itemButton));
+        this._addTooltip(itemButton, new TooltipContent(item.name, {code: item.code, hintKey: "Click", hintText: "Pick another"}));
         buttons.push(itemButton);
         return buttons;
     }
 
     /**
-     * Stated device condition: the device icon (its type sprite, tap picks another), then the
+     * Stated device condition: the device icon (its type icon, tap picks another), then the
      * state dropdown.
      * @private
      * @param {LogicSnapshotEvent} snapshot
@@ -549,16 +613,13 @@ export class LogicTerminalConfigLayer extends ConnectedPanelLayer {
     _deviceConditionButtons(snapshot, condition) {
         const buttons = [];
         const devices = this._devicesWithReadKey(snapshot, condition.key);
-        const device = this._deviceById(snapshot, condition.deviceId);
-        let deviceTexture = LogicTerminalType.textureName;
-        if (device !== undefined) {
-            deviceTexture = device.type.textureName;
-        }
-        const deviceButton = buildIconButton(this.textureCache, deviceTexture, ACTIVE_ACCENT,
+        const deviceTexture = this._getIconTextureNameByDevice(this._deviceById(snapshot, condition.deviceId));
+        const deviceButton = buildIconButton(this.textureCache, deviceTexture,
             () => this._openDropdown(devices.map(held => new DropdownOption(held.label, () => {
                 condition.deviceId = held.objectRef;
                 this._sendConfigureLogicRules();
             })), deviceButton));
+        this._addTooltip(deviceButton, this._getTooltipContentByDevice(this._deviceById(snapshot, condition.deviceId)));
         buttons.push(deviceButton);
         const entry = this._modRegistry.getLogicKeyEntryByKey(condition.key);
         if (entry.states === null) {
@@ -569,7 +630,7 @@ export class LogicTerminalConfigLayer extends ConnectedPanelLayer {
         if (stateLabel === null) {
             stateLabel = "?";
         }
-        const stateButton = buildPanelButton(this.textureCache, `${stateLabel} ▾`, ACTIVE_ACCENT,
+        const stateButton = buildPanelButton(`${stateLabel} ▾`, ButtonStyle.PLAIN,
             () => this._openDropdown(entry.states.map(state => new DropdownOption(state.state, () => {
                 condition.comparator = LOGIC_COMPARATOR_EXACTLY;
                 condition.value = state.value;
@@ -601,15 +662,6 @@ export class LogicTerminalConfigLayer extends ConnectedPanelLayer {
         input.onSubmit(commit);
         input.onBlur(commit);
         return input;
-    }
-
-    /**
-     * @private
-     * @param {function(): void} onClick
-     * @returns {Container}
-     */
-    _removeButton(onClick) {
-        return buildPanelButton(this.textureCache, "X", INACTIVE_TINT, onClick);
     }
 
     /**
@@ -865,6 +917,19 @@ export class LogicTerminalConfigLayer extends ConnectedPanelLayer {
                 ordinal,
             );
         });
+    }
+
+    /**
+     * The device's type icon; the terminal's while no device is picked.
+     * @private
+     * @param {PickerDevice|undefined} device
+     * @returns {string}
+     */
+    _getIconTextureNameByDevice(device) {
+        if (device === undefined) {
+            return getIconTextureNameByType(this.textureCache, LogicTerminalType);
+        }
+        return getIconTextureNameByType(this.textureCache, device.type);
     }
 
     /**

@@ -17,6 +17,7 @@ import {
     strokeSignalPin,
     SIGNAL_PIN_DOT_RADIUS,
     ThemedColor,
+    getToolIconTextureName,
 } from "@spup/sdk/client";
 import {GateType, RoadType, SplitterType, TraceType, LogicTerminalType, HousingType} from "../common/objectTypes.js";
 import {BOLD_WEIGHT, PLAIN_WEIGHT} from "./beltArt.js";
@@ -25,6 +26,8 @@ const ROAD_FILL = new ThemedColor([0xDDD6C6, 0xC8C8C8]);
 const ROAD_WIDTH = 26;
 const ROAD_EDGE_WIDTH = 2;
 const ROAD_DASH = [6, 6];
+// The tool icon draws the road's edges and center line alone, so a selected tile can ink it.
+const ROAD_ICON_LINE_WIDTH = 4;
 const TRACE_JUNCTION_RADIUS = 5;
 // A trace with no more than one arm ends in a pad.
 const TRACE_PAD_RADIUS = 6;
@@ -36,6 +39,9 @@ const GATE_SWITCH_WIDTH = 4;
 const GATE_BAR_HALF_LENGTH = 18;
 // The gap between the closed gate's bar and its contacts.
 const GATE_BAR_RELEASED_GAP = 6;
+// The gate's ink runs from its pin at the tile's left edge to its contacts' right edge; its icon is
+// shifted right to center that span.
+const GATE_ICON_SHIFT = (TILE_SIZE / 2 - GATE_CONTACT_RADIUS) / 2;
 const SPLITTER_NODE_RADIUS = 8;
 // One side's arms: its first port's, its second's, or both.
 const SPLITTER_SIDE_MASKS = [1, 2, 3];
@@ -47,7 +53,7 @@ const SPLITTER_MASK_ALL = 15;
 const MASK_STRAIGHT = (1 << Direction.UP) | (1 << Direction.DOWN);
 
 /**
- * The road's and trace's join masks, the gate's four states, and the splitter.
+ * The road's and trace's join masks, the gate's four states and its icon, and the splitter.
  * @returns {DrawnTextureEntry[]}
  */
 export function collectObjectTextures() {
@@ -56,6 +62,7 @@ export function collectObjectTextures() {
         entries.push(new DrawnTextureEntry(`${RoadType.textureName}/${mask}`, TILE_SIZE, TILE_SIZE, context => drawRoad(context, mask)));
     }
     entries.push(new DrawnTextureEntry(RoadType.textureName, TILE_SIZE, TILE_SIZE, context => drawRoad(context, MASK_STRAIGHT)));
+    entries.push(new DrawnTextureEntry(getToolIconTextureName(RoadType), TILE_SIZE, TILE_SIZE, context => drawRoadIcon(context)));
     for (let mask = 0; mask < 1 << DIRECTIONS.length; mask += 1) {
         const name = `${TraceType.textureName}/${mask}`;
         entries.push(new DrawnTextureEntry(name, TILE_SIZE, TILE_SIZE, context => drawTrace(context, mask, PLAIN_WEIGHT)));
@@ -63,6 +70,10 @@ export function collectObjectTextures() {
     }
     entries.push(new DrawnTextureEntry(TraceType.textureName, TILE_SIZE, TILE_SIZE, context => drawTrace(context, MASK_STRAIGHT, PLAIN_WEIGHT)));
     entries.push(new DrawnTextureEntry(GateType.textureName, TILE_SIZE, TILE_SIZE, context => drawGate(context, WIRE, WIRE_LINE_WIDTH, true)));
+    entries.push(new DrawnTextureEntry(getToolIconTextureName(GateType), TILE_SIZE, TILE_SIZE, context => {
+        context.translate(GATE_ICON_SHIFT, 0);
+        drawGate(context, WIRE, WIRE_LINE_WIDTH, true);
+    }));
     entries.push(new DrawnTextureEntry(`${GateType.textureName}/closed`, TILE_SIZE, TILE_SIZE, context => drawGate(context, WIRE, WIRE_LINE_WIDTH, false)));
     entries.push(new DrawnTextureEntry(`${GateType.textureName}/fluid`, TILE_SIZE, TILE_SIZE, context => drawGate(context, BUS, BUS_LINE_WIDTH, true)));
     entries.push(new DrawnTextureEntry(`${GateType.textureName}/fluid-closed`, TILE_SIZE, TILE_SIZE, context => drawGate(context, BUS, BUS_LINE_WIDTH, false)));
@@ -114,13 +125,16 @@ function drawSplitter(context, mask, weight) {
  */
 export function collectSymbolIcons() {
     return [
-        // An AND gate.
+        // An AND gate with two inputs and an output.
         new SymbolIconEntry(LogicTerminalType, (context, size) => {
             const half = size / 2;
-            strokePolyline(context, [0, -0.7, -0.7, -0.7, -0.7, 0.7, 0, 0.7], half);
+            strokePolyline(context, [0.05, -0.65, -0.45, -0.65, -0.45, 0.65, 0.05, 0.65], half);
             context.beginPath();
-            context.arc(0, 0, half * 0.7, -Math.PI / 2, Math.PI / 2);
+            context.arc(0.05 * half, 0, half * 0.65, -Math.PI / 2, Math.PI / 2);
             context.stroke();
+            strokePolyline(context, [-0.9, -0.32, -0.45, -0.32], half);
+            strokePolyline(context, [-0.9, 0.32, -0.45, 0.32], half);
+            strokePolyline(context, [0.7, 0, 0.95, 0], half);
         }),
         // A house.
         new SymbolIconEntry(HousingType, (context, size) => {
@@ -152,6 +166,30 @@ function drawRoad(context, mask) {
     context.lineWidth = ROAD_EDGE_WIDTH;
     context.setLineDash(ROAD_DASH);
     strokeArms(context, arms);
+    context.setLineDash([]);
+}
+
+/**
+ * A straight road in outline: its two edges and its dashed center line.
+ * @param {CanvasRenderingContext2D} context
+ */
+function drawRoadIcon(context) {
+    const center = TILE_SIZE / 2;
+    const edgeOffset = (ROAD_WIDTH + ROAD_ICON_LINE_WIDTH) / 2;
+    context.strokeStyle = ROAD_EDGE.css;
+    context.lineWidth = ROAD_ICON_LINE_WIDTH;
+    context.lineCap = "butt";
+    context.beginPath();
+    for (const x of [center - edgeOffset, center + edgeOffset]) {
+        context.moveTo(x, 0);
+        context.lineTo(x, TILE_SIZE);
+    }
+    context.stroke();
+    context.setLineDash(ROAD_DASH);
+    context.beginPath();
+    context.moveTo(center, 0);
+    context.lineTo(center, TILE_SIZE);
+    context.stroke();
     context.setLineDash([]);
 }
 

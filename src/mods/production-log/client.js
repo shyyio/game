@@ -1,6 +1,6 @@
 import {AbstractClientMod, PlayerAction, HoverTooltip, TooltipSide, HudLayer} from "@spup/sdk/client";
 import {PRODUCTION_LOG_SCHEMA, ProductionLogWriter} from "./client/ProductionLogState.js";
-import {ProductionLogButtonLayer} from "./client/ProductionLogButtonLayer.js";
+import {ProductionLogButtonLayer, createLogGlyphTextureEntry} from "./client/ProductionLogButtonLayer.js";
 import {ProductionLogPanelLayer} from "./client/ProductionLogPanelLayer.js";
 import {ItemsDiscoveredEvent} from "./common/events.js";
 
@@ -29,6 +29,13 @@ export class ProductionLogClientMod extends AbstractClientMod {
         this._logPanel = new ProductionLogPanelLayer(client.app, client.cache, client.modRegistry, this._tooltip);
         this._logPanel.anchorButton = this._button;
         this._button.onPress(() => this._logPanel.toggle());
+    }
+
+    /**
+     * @returns {DrawnTextureEntry[]}
+     */
+    drawnTextures() {
+        return [createLogGlyphTextureEntry()];
     }
 
     /**

@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {Container, Graphics} from "pixi.js";
-import {HoverTooltip, TooltipSide, TARGET_CLEARANCE} from "@/client/hud/HoverTooltip.js";
+import {HoverTooltip, TooltipSide, TooltipContent, TARGET_CLEARANCE} from "@/client/hud/HoverTooltip.js";
 import {TOOLTIP_HOVER_DELAY_MS} from "@/client/hud/AbstractTooltipLayer.js";
 import {HudLayer} from "@/client/hud/HudLayer.js";
 
@@ -30,22 +30,26 @@ function stubApp() {
 }
 
 /**
- * The tooltip without its box: sizing the box measures text, which needs a canvas.
+ * The tooltip without its box, remembering what it would draw: sizing the box measures text, which
+ * needs a canvas.
  */
 class Probe extends HoverTooltip {
 
-    _draw() {}
+    _draw(content) {
+        this._content = content;
+        this.drawnTitle = content.title;
+    }
 }
 
 /**
- * A hoverable target of a known size, carrying tooltip text.
+ * A hoverable target of a known size, carrying tooltip content.
  * @returns {Container}
  */
 function target() {
     const container = new Container();
     container.addChild(new Graphics().rect(0, 0, TARGET_WIDTH, TARGET_HEIGHT).fill(0xffffff));
     container.position.set(TARGET_X, TARGET_Y);
-    container.tooltipText = "Cabbage Seed";
+    container.tooltipContent = new TooltipContent("Cabbage Seed");
     return container;
 }
 
@@ -58,7 +62,7 @@ test("shows the target's text after the dwell, below the target", () => {
     assert.equal(tooltip.visible, false);
     tick(TOOLTIP_HOVER_DELAY_MS);
     assert.equal(tooltip.visible, true);
-    assert.equal(tooltip._label.text, "Cabbage Seed");
+    assert.equal(tooltip.drawnTitle, "Cabbage Seed");
     assert.equal(tooltip.x, TARGET_X);
     assert.equal(tooltip.y, TARGET_Y + TARGET_HEIGHT + TARGET_CLEARANCE);
 });

@@ -1,13 +1,11 @@
-import {ManagedPanel, UIPanel, buildPanelButton, buildToggleRow, ConnectedPanelLayer, ROW_GAP, panelText, TextRole} from "@spup/sdk/client";
-import {PANEL_TINT, PANEL_TITLE_TEXT, ACTIVE_ACCENT} from "@spup/sdk/client";
+import {ManagedPanel, UIPanel, ButtonStyle, buildPanelButton, buildToggleRow, ConnectedPanelLayer, panelText, TextRole} from "@spup/sdk/client";
+import {PANEL_TITLE_TEXT} from "@spup/sdk/client";
 import {ConfigureTradingTerminalMessage} from "../common/messages.js";
 import {MARKET_SNAPSHOT_NONE} from "../common/events.js";
 import {MARKET_MODE_SELL, MARKET_MODE_BUY} from "../common/constants.js";
 
 const PANEL_WIDTH = 340;
 const MAX_ITEM_ROWS = 6;
-// Neutral tint for a toggle's inactive side.
-const INACTIVE_TINT = 0x777777;
 
 /**
  * Configures a placed Trading Terminal (mode, item, price); framed-panel HUD layer like FriendsPanelLayer.
@@ -189,7 +187,6 @@ export class TradingTerminalConfigLayer extends ConnectedPanelLayer {
             textureCache: this.textureCache,
             title: "Trading Terminal",
             titleColor: PANEL_TITLE_TEXT,
-            tint: PANEL_TINT,
             width: PANEL_WIDTH,
             onClose: () => this._cache.writer("market").closeConfig(),
         }, UIPanel.centerPosition(this._app, PANEL_WIDTH), (stack) => this._buildBody(stack, objectRef, snapshot));
@@ -209,22 +206,20 @@ export class TradingTerminalConfigLayer extends ConnectedPanelLayer {
             return;
         }
 
-        stack.header("Mode");
-        stack.row((row) => this._buildModeRow(row));
-        stack.gap();
-
-        stack.header("Item");
-        stack.scrollSection(snapshot.itemTypeIds, (itemTypeId, i) => ({
-            label: `${this._items.getItemTypeByTypeId(itemTypeId).name} (${this._itemDetail(snapshot, i)})`,
-            buttonLabel: i === this._itemIndex ? "Selected" : "Select",
-            buttonTint: i === this._itemIndex ? ACTIVE_ACCENT : INACTIVE_TINT,
-            onClick: () => this._selectAndReset(() => this._itemIndex = i),
-        }), "No tradable items configured.", {visibleRows: MAX_ITEM_ROWS});
-        stack.gap();
-
-        stack.header("Price");
-        stack.row((row) => this._buildPriceRow(row, snapshot));
-        stack.gap();
+        stack.section("Mode", "", (section) => {
+            section.row((row) => this._buildModeRow(row));
+        });
+        stack.section("Item", "", (section) => {
+            section.scrollSection(snapshot.itemTypeIds, (itemTypeId, i) => ({
+                label: `${this._items.getItemTypeByTypeId(itemTypeId).name} (${this._itemDetail(snapshot, i)})`,
+                buttonLabel: i === this._itemIndex ? "Selected" : "Select",
+                buttonStyle: i === this._itemIndex ? ButtonStyle.PRIMARY : ButtonStyle.PLAIN,
+                onClick: () => this._selectAndReset(() => this._itemIndex = i),
+            }), "No tradable items configured.", {visibleRows: MAX_ITEM_ROWS});
+        });
+        stack.section("Price", "", (section) => {
+            section.row((row) => this._buildPriceRow(row, snapshot));
+        });
 
         stack.row((row) => this._buildConfirmRow(row, objectRef, snapshot));
     }
@@ -253,11 +248,11 @@ export class TradingTerminalConfigLayer extends ConnectedPanelLayer {
             {value: MARKET_MODE_SELL, label: "Sell"},
             {value: MARKET_MODE_BUY, label: "Buy"},
         ];
-        const toggle = buildToggleRow(this.textureCache, options, this._mode, mode => {
+        const toggle = buildToggleRow(options, this._mode, mode => {
             this._selectAndReset(() => {
                 this._mode = mode;
             });
-        }, {activeTint: ACTIVE_ACCENT, inactiveTint: INACTIVE_TINT, gap: ROW_GAP});
+        });
         row.pushLeft(toggle);
     }
 
@@ -300,8 +295,8 @@ export class TradingTerminalConfigLayer extends ConnectedPanelLayer {
         this._priceText = panelText(this._priceLabel(isNpcSelected), TextRole.BODY);
         row.pushLeft(this._priceText);
         if (!isNpcSelected) {
-            row.pushRight(buildPanelButton(this.textureCache, "+", ACTIVE_ACCENT, () => this._stepPrice(1)));
-            row.pushRight(buildPanelButton(this.textureCache, "-", ACTIVE_ACCENT, () => this._stepPrice(-1)));
+            row.pushRight(buildPanelButton("+", ButtonStyle.PLAIN, () => this._stepPrice(1)));
+            row.pushRight(buildPanelButton("-", ButtonStyle.PLAIN, () => this._stepPrice(-1)));
         }
     }
 
@@ -338,7 +333,7 @@ export class TradingTerminalConfigLayer extends ConnectedPanelLayer {
      */
     _buildConfirmRow(row, objectRef, snapshot) {
         const canConfirm = snapshot.itemTypeIds.length > 0;
-        const confirm = buildPanelButton(this.textureCache, "Confirm", ACTIVE_ACCENT, () => {
+        const confirm = buildPanelButton("Confirm", ButtonStyle.PRIMARY, () => {
             const itemTypeId = snapshot.itemTypeIds[this._itemIndex];
             this._session.sendMessage(new ConfigureTradingTerminalMessage(objectRef, this._mode, itemTypeId, this._price));
             this._cache.writer("market").closeConfig();

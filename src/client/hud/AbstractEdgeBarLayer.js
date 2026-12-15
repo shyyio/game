@@ -1,15 +1,11 @@
 import {Container, Text} from "pixi.js";
 import {GAME_FONT} from "@/client/constants.js";
-import {PANEL_TINT, PANEL_TINT_TEXT} from "@/client/Theme.js";
+import {PANEL_TINT_TEXT} from "@/client/Theme.js";
 import {UIPanel} from "@/client/hud/UIPanel.js";
 import {swallowClicks} from "@/client/layers/pixiUtils.js";
 import {NotImplementedError} from "@/common/error.js";
 import {HudLayer} from "@/client/hud/HudLayer.js";
 
-// Width of the decorative pattern strip flanking the buttons; deliberately thin.
-export const THIN_PATTERN_WIDTH = 14;
-// Gap around each decorative pattern strip.
-export const PATTERN_GAP = 10;
 // How far the frame sprite bleeds past the screen edges, so only the inner border reads.
 export const EDGE_BLEED = 24;
 // Gap between the text and its inset's edges, kept clear of the wrap width.
@@ -20,7 +16,7 @@ export const MIN_TEXT_WIDTH = 80;
 const BAR_FONT_SIZE = 20;
 
 /**
- * A full-width bar docked to a screen edge: the frame, inset, pattern and wrapping text every bar
+ * A full-width bar docked to a screen edge: the frame and wrapping text every bar
  * shares. Subclasses decide when they have content and lay it out (docs/ux-conventions.md puts
  * Back leftmost in the top bar, Confirm rightmost in the bottom one).
  */
@@ -153,10 +149,8 @@ export class AbstractEdgeBarLayer extends Container {
         this._frame = UIPanel.rebuildFrame({
             container: this._panel,
             previous: this._frame,
-            textureCache: this.textureCache,
             width: width + EDGE_BLEED * 2,
             height: height + EDGE_BLEED,
-            tint: PANEL_TINT,
             position: {x: -EDGE_BLEED, y: -bleedTop},
         });
     }

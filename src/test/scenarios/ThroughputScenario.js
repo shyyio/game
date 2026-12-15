@@ -62,6 +62,7 @@ function press(name, label, toolId, input, output) {
     return new ObjectType({
         name,
         toolId,
+        toolSection: "Scenario",
         inputPorts: [IN],
         outputPorts: [OUT],
         geometry: "1x1",

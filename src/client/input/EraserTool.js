@@ -1,10 +1,11 @@
-import {AbstractTool} from "@/client/input/AbstractTool.js";
+import {AbstractTool, TOOL_SECTION_TOOLS} from "@/client/input/AbstractTool.js";
 import {KEYBINDING_ERASER} from "@/common/KeybindingEntry.js";
 import {Direction} from "@/common/constants.js";
 import {LANE_LAYERS_HIGHEST_FIRST} from "@/sim/LaneIndex.js";
 import {DeleteObjectMessage} from "@/common/CoreMessages.js";
 import Haptics from "@/client/Haptics.js";
 import {NOTHING_PLACED} from "@/client/state/UndoCache.js";
+import {ERASER_GLYPH_TEXTURE_NAME} from "@/client/schematic/hudGlyphs.js";
 
 /**
  * Paint-eraser: a tap or drag deletes, on each tile touched, every object on the highest layer
@@ -27,6 +28,10 @@ export class EraserTool extends AbstractTool {
         return "Eraser";
     }
 
+    get toolSection() {
+        return TOOL_SECTION_TOOLS;
+    }
+
     get id() {
         return 1;
     }
@@ -36,8 +41,7 @@ export class EraserTool extends AbstractTool {
     }
 
     get textureName() {
-        // Placeholder
-        return "inspect/1x1";
+        return ERASER_GLYPH_TEXTURE_NAME;
     }
 
     get usesCenterLock() {

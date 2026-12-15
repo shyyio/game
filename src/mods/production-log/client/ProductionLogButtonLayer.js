@@ -1,25 +1,19 @@
-import {CircleButtonLayer, PANEL_TEXT, ICON_STROKE} from "@spup/sdk/client";
+import {CircleButtonLayer, createButtonGlyphTextureEntry, strokePolyline} from "@spup/sdk/client";
 
 const BUTTON_SLOT = 3;
+export const LOG_GLYPH_TEXTURE_NAME = "production-log/log";
 
 /**
- * The production log icon: a checklist, three ticked rows.
- * @param {Graphics} face
- * @returns {void}
+ * The production log glyph: a checklist, three ticked rows.
+ * @returns {DrawnTextureEntry}
  */
-function drawLogIcon(face) {
-    const rows = [-8, 0, 8];
-    for (const y of rows) {
-        face
-            .moveTo(-10, y)
-            .lineTo(-6, y + 3)
-            .lineTo(-2, y - 3)
-            .stroke({color: PANEL_TEXT, width: ICON_STROKE, join: "round", cap: "round"});
-        face
-            .moveTo(3, y)
-            .lineTo(10, y)
-            .stroke({color: PANEL_TEXT, width: ICON_STROKE, cap: "round"});
-    }
+export function createLogGlyphTextureEntry() {
+    return createButtonGlyphTextureEntry(LOG_GLYPH_TEXTURE_NAME, (context, half) => {
+        for (const y of [-0.8, 0, 0.8]) {
+            strokePolyline(context, [-1, y, -0.6, y + 0.3, -0.2, y - 0.3], half);
+            strokePolyline(context, [0.3, y, 1, y], half);
+        }
+    });
 }
 
 /**
@@ -31,7 +25,7 @@ export class ProductionLogButtonLayer extends CircleButtonLayer {
      * @param {Application} app
      */
     constructor(app) {
-        super(app, drawLogIcon);
+        super(app, LOG_GLYPH_TEXTURE_NAME);
     }
 
     /**

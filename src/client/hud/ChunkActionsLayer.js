@@ -3,8 +3,7 @@ import {TILE_SIZE} from "@/client/constants.js";
 import {CHUNK_SIZE, PLAYER_REF_NONE} from "@/common/constants.js";
 import {chunkOrigin} from "@/common/util.js";
 import {ClaimResult, ChunkPermission} from "@/common/ClaimEvents.js";
-import {ACTIVE_ACCENT, PANEL_BORDER} from "@/client/Theme.js";
-import {buildPanelButton, buildToggleRow, hotkeyLabel} from "@/client/hud/panelButton.js";
+import {ButtonStyle, buildPanelButton, buildToggleRow, hotkeyLabel} from "@/client/hud/panelButton.js";
 import {swallowClicks} from "@/client/layers/pixiUtils.js";
 import {PANEL_SCREEN_MARGIN} from "@/client/hud/UIPanel.js";
 
@@ -13,7 +12,6 @@ const CLAIM_SHORTCUT_HINT = "Shift+🖰";
 // Vertical gap between stacked rows.
 const ROW_GAP = 8;
 // Gap between the permission row's segments.
-const SEGMENT_GAP = 4;
 
 // Left to right, the own-chunk permission row's segments.
 const PERMISSION_ORDER = [
@@ -247,14 +245,14 @@ export class ChunkActionsLayer extends Container {
     }
 
     /**
-     * A rounded accent-bordered button firing `action` on tap.
+     * A framed button firing `action` on tap.
      * @private
      * @param {string} label
      * @param {function(): void} action
      * @returns {Container}
      */
     _buildButton(label, action) {
-        return buildPanelButton(this.textureCache, label, ACTIVE_ACCENT, action);
+        return buildPanelButton(label, ButtonStyle.PLAIN, action);
     }
 
     /**
@@ -266,9 +264,8 @@ export class ChunkActionsLayer extends Container {
      */
     _buildPermissionRow(current) {
         const options = PERMISSION_ORDER.map(value => ({value, label: PERMISSION_LABELS[value]}));
-        return buildToggleRow(this.textureCache, options, current,
-            value => this._onSetPermission(this._chunk, value),
-            {activeTint: ACTIVE_ACCENT, inactiveTint: PANEL_BORDER, gap: SEGMENT_GAP});
+        return buildToggleRow(options, current,
+            value => this._onSetPermission(this._chunk, value));
     }
 
     /**

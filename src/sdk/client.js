@@ -16,9 +16,11 @@ export {AbstractClientMod} from "@/client/AbstractClientMod.js";
 export {DrawnTextureEntry} from "@/client/schematic/DrawnTextureEntry.js";
 export {SymbolIconEntry} from "@/client/schematic/SymbolIconEntry.js";
 export {ResourceIconEntry} from "@/client/schematic/ResourceIconEntry.js";
-export {strokeSignalPin, SIGNAL_PIN_DOT_RADIUS} from "@/client/schematic/objectSymbols.js";
+export {strokeSignalPin, SIGNAL_PIN_DOT_RADIUS, getIconTextureNameByType, getToolIconTextureName} from "@/client/schematic/objectSymbols.js";
 export {strokePolyline, strokeCircle, strokeZigzag} from "@/client/schematic/iconStrokes.js";
+export {createButtonGlyphTextureEntry} from "@/client/schematic/hudGlyphs.js";
 export {strokeText, measureStrokeText, TextAlign} from "@/client/schematic/strokeFont.js";
+export {getHollowTextureNameByTextureName} from "@/client/schematic/itemGlyphs.js";
 export * from "@/client/schematic/schematicStyle.js";
 export {getLaneOffsetBySide, LANE_LIFT} from "@/client/layers/LanePath.js";
 
@@ -57,11 +59,10 @@ export {ToolPreviewCache, SelectionPreviewEntry} from "@/client/state/ToolPrevie
 
 // Same framed-panel toolkit the core Friends/Inspect panels use, for a mod-contributed HUD panel.
 export {UIPanel, ManagedPanel, PANEL_SCREEN_MARGIN} from "@/client/hud/UIPanel.js";
-export {buildPanelButton, buildIconButton, buildToggleRow} from "@/client/hud/panelButton.js";
+export {buildPanelButton, buildIconButton, buildToggleRow, buildDeleteButton, buildAddSlotButton, ButtonStyle} from "@/client/hud/panelButton.js";
 export {BUTTON_HEIGHT} from "@/client/hud/UiScale.js";
 export {PANEL_TINT, PANEL_TITLE_TEXT, PANEL_TEXT, ACTIVE_ACCENT, PANEL_TINT_TEXT, PANEL_BORDER, SUCCESS_TEXT, scaleColor} from "@/client/Theme.js";
 // The stroke width of the core HUD glyphs, for a mod's own button icon.
-export {ICON_STROKE} from "@/client/hud/icons.js";
 // An always-visible top-right circular button; a subclass paints its glyph and picks its slot.
 export {CircleButtonLayer} from "@/client/hud/CircleButtonLayer.js";
 // A curved line from a HUD panel to the tile it targets (used by the core Inspect panel).
@@ -78,8 +79,8 @@ export {panelText, TextRole, PANEL_TEXT_SIZE} from "@/client/hud/PanelText.js";
 export {PlayerAction} from "@/client/hud/PlayerAction.js";
 // One counter's look in the core top-left counter list (client.hud.counterListLayer).
 export {CounterEntry} from "@/client/hud/CounterListLayer.js";
-// A hovered target's `tooltipText` beside it after a dwell (the core counter list's tooltip).
-export {HoverTooltip, TooltipSide} from "@/client/hud/HoverTooltip.js";
+// A hovered target's `tooltipContent` beside it after a dwell (the core counter list's tooltip).
+export {HoverTooltip, TooltipSide, TooltipContent, TooltipRowEntry} from "@/client/hud/HoverTooltip.js";
 // Base for a tooltip box anchored beside a world point, with its shared metrics.
 export {
     AbstractTooltipLayer,

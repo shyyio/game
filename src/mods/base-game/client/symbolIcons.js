@@ -47,6 +47,8 @@ const FURNACE_WAVE_CENTER_Y = 0.6;
 const FURNACE_WAVE_SCALE = 0.24;
 const BREW_FLASK_CENTER_Y = -0.32;
 const BREW_FLASK_SCALE = 0.7;
+// The flask's width over its height scale.
+const BREW_FLASK_WIDTH = 1.15;
 const BREW_WAVE_CENTER_Y = 0.6;
 const BREW_WAVE_SCALE = 0.25;
 
@@ -248,20 +250,21 @@ export function collectSymbolIcons() {
     icons.push(new SymbolIconEntry(BrewType, (context, size) => {
         const half = size / 2;
         const flaskHalf = BREW_FLASK_SCALE * half;
+        const flaskHalfWidth = BREW_FLASK_WIDTH * flaskHalf;
         context.save();
         context.translate(0, BREW_FLASK_CENTER_Y * half);
         context.beginPath();
-        context.moveTo(-0.18 * flaskHalf, -0.9 * flaskHalf);
-        context.lineTo(-0.18 * flaskHalf, -0.35 * flaskHalf);
-        context.lineTo(-0.65 * flaskHalf, 0.55 * flaskHalf);
-        context.bezierCurveTo(-0.7 * flaskHalf, 0.65 * flaskHalf, -0.65 * flaskHalf, 0.72 * flaskHalf, -0.55 * flaskHalf, 0.72 * flaskHalf);
-        context.lineTo(0.55 * flaskHalf, 0.72 * flaskHalf);
-        context.bezierCurveTo(0.65 * flaskHalf, 0.72 * flaskHalf, 0.7 * flaskHalf, 0.65 * flaskHalf, 0.65 * flaskHalf, 0.55 * flaskHalf);
-        context.lineTo(0.18 * flaskHalf, -0.35 * flaskHalf);
-        context.lineTo(0.18 * flaskHalf, -0.9 * flaskHalf);
+        context.moveTo(-0.18 * flaskHalfWidth, -0.9 * flaskHalf);
+        context.lineTo(-0.18 * flaskHalfWidth, -0.35 * flaskHalf);
+        context.lineTo(-0.65 * flaskHalfWidth, 0.55 * flaskHalf);
+        context.bezierCurveTo(-0.7 * flaskHalfWidth, 0.65 * flaskHalf, -0.65 * flaskHalfWidth, 0.72 * flaskHalf, -0.55 * flaskHalfWidth, 0.72 * flaskHalf);
+        context.lineTo(0.55 * flaskHalfWidth, 0.72 * flaskHalf);
+        context.bezierCurveTo(0.65 * flaskHalfWidth, 0.72 * flaskHalf, 0.7 * flaskHalfWidth, 0.65 * flaskHalf, 0.65 * flaskHalfWidth, 0.55 * flaskHalf);
+        context.lineTo(0.18 * flaskHalfWidth, -0.35 * flaskHalf);
+        context.lineTo(0.18 * flaskHalfWidth, -0.9 * flaskHalf);
         context.stroke();
-        strokePolyline(context, [-0.3, -0.9, 0.3, -0.9], flaskHalf);
-        strokePolyline(context, [-0.5, 0.3, 0.5, 0.3], flaskHalf);
+        strokePolyline(context, [-0.3 * BREW_FLASK_WIDTH, -0.9, 0.3 * BREW_FLASK_WIDTH, -0.9], flaskHalf);
+        strokePolyline(context, [-0.5 * BREW_FLASK_WIDTH, 0.3, 0.5 * BREW_FLASK_WIDTH, 0.3], flaskHalf);
         context.restore();
         strokeHeatWaves(context, BREW_WAVE_CENTER_Y * half, BREW_WAVE_SCALE * half);
     }));

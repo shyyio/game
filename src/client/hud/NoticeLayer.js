@@ -1,18 +1,32 @@
-import {Container, Text} from "pixi.js";
+import {Container, Graphics, Text} from "pixi.js";
 import {GAME_FONT} from "@/client/constants.js";
-import {PANEL_TINT_TEXT, PANEL_TINT} from "@/client/Theme.js";
-import {FRAME_MARGIN, UIPanel} from "@/client/hud/UIPanel.js";
+import {FRAME_LINE, WELL_TINT, ACTIVE_ACCENT} from "@/client/Theme.js";
 import {HudLayer} from "@/client/hud/HudLayer.js";
+import {hardShadowSprite} from "@/client/hud/slotFrame.js";
+import {LIFTED_SHADOW_ALPHA} from "@/client/hud/UIPanel.js";
+import {Tween, easeOutBack} from "@/client/layers/Tween.js";
+import ReducedMotion from "@/client/ReducedMotion.js";
+import SafeArea from "@/client/SafeArea.js";
 
-const MARGIN = 24;
-const PADDING_X = 16;
-const PADDING_Y = 12;
+const MARGIN_TOP = 16;
+const HEIGHT = 40;
+const RADIUS = 3;
+const PADDING_LEFT = 14;
+const PADDING_RIGHT = 16;
+const MARKER_SIZE = 8;
+const MARKER_GAP = 12;
+const SHADOW_OFFSET = 4;
+export const NOTICE_FONT_SIZE = 13;
+// The snackbar drops in from above the screen's top edge.
+const DROP_DURATION_MS = 400;
+const DROP_DISTANCE = 70;
 
 // How long a notice stays up; a new notify() call restarts this from the current message.
 const NOTICE_DURATION_MS = 3000;
 
 /**
- * Bottom-center toast notice (claim rejections, session disconnects); host drives it via {@link NoticeLayer#notify}.
+ * Top-center snackbar (discoveries, claim rejections, session disconnects); host drives it via
+ * {@link NoticeLayer#notify}.
  */
 export class NoticeLayer extends Container {
 
@@ -22,43 +36,25 @@ export class NoticeLayer extends Container {
     constructor(app) {
         super();
         this._app = app;
-        this._textureCache = null;
-        // A notify() before textureCache is assigned queues here; fires once the registry lands.
-        this._pendingText = null;
         // Display-only: never a hit target (the stage is interactive for mobile pinch).
         this.eventMode = "none";
         this.zIndex = HudLayer.NOTICE;
         this.visible = false;
         this._timer = null;
+        this._drop = new Tween(0, DROP_DURATION_MS);
+        this._width = 0;
 
         this._panel = new Container();
-        this._box = {frame: null, inset: null};
+        this._background = new Container();
+        this._panel.addChild(this._background);
         this._text = new Text({
             text: "",
-            style: {fontFamily: GAME_FONT, fontSize: 15, fill: PANEL_TINT_TEXT},
+            style: {fontFamily: GAME_FONT, fontSize: NOTICE_FONT_SIZE, fill: WELL_TINT, fontWeight: "500"},
         });
         this._panel.addChild(this._text);
         this.addChild(this._panel);
         app.renderer.on("resize", () => this._center());
-    }
-
-    /**
-     * @returns {TextureCache|null}
-     */
-    get textureCache() {
-        return this._textureCache;
-    }
-
-    /**
-     * @param {TextureCache} registry
-     */
-    set textureCache(registry) {
-        this._textureCache = registry;
-        if (this._pendingText !== null) {
-            const text = this._pendingText;
-            this._pendingText = null;
-            this.notify(text);
-        }
+        app.ticker.add(() => this._advance(app.ticker.deltaMS));
     }
 
     /**
@@ -68,16 +64,12 @@ export class NoticeLayer extends Container {
      * @returns {void}
      */
     notify(text) {
-        if (this._textureCache === null) {
-            this._pendingText = text;
-            return;
-        }
         this._text.text = text;
-        const width = this._text.width + (PADDING_X + FRAME_MARGIN) * 2;
-        const height = this._text.height + (PADDING_Y + FRAME_MARGIN) * 2;
-        this._rebuildBackground(width, height);
-        this._text.x = FRAME_MARGIN + PADDING_X;
-        this._text.y = FRAME_MARGIN + PADDING_Y;
+        this._draw();
+        if (!this.visible && !ReducedMotion.isEnabled) {
+            this._drop.reset(-DROP_DISTANCE);
+            this._drop.to(0, easeOutBack);
+        }
         this._center();
         this.visible = true;
         if (this._timer !== null) {
@@ -90,31 +82,46 @@ export class NoticeLayer extends Container {
     }
 
     /**
-     * @private
-     * @param {number} width
-     * @param {number} height
-     * @returns {void}
-     */
-    _rebuildBackground(width, height) {
-        this._box = UIPanel.rebuildFramedBox({
-            container: this._panel,
-            previous: this._box,
-            textureCache: this.textureCache,
-            width,
-            height,
-            tint: PANEL_TINT,
-        });
-    }
-
-    /**
      * Repaints for the current theme.
      * @returns {void}
      */
     restyle() {
-        this._text.style.fill = PANEL_TINT_TEXT;
-        if (this.visible && this.textureCache !== null) {
-            this._rebuildBackground(this._panel.width, this._panel.height);
+        this._text.style.fill = WELL_TINT;
+        this._draw();
+    }
+
+    /**
+     * Draws the dark bar and its amber marker around the text.
+     * @private
+     * @returns {void}
+     */
+    _draw() {
+        for (const child of this._background.removeChildren()) {
+            child.destroy();
         }
+        const textX = PADDING_LEFT + MARKER_SIZE + MARKER_GAP;
+        const width = Math.ceil(textX + this._text.width + PADDING_RIGHT);
+        this._background.addChild(hardShadowSprite(width, HEIGHT, SHADOW_OFFSET, LIFTED_SHADOW_ALPHA));
+        this._background.addChild(new Graphics()
+            .roundRect(0, 0, width, HEIGHT, RADIUS)
+            .fill(FRAME_LINE)
+            .rect(PADDING_LEFT, (HEIGHT - MARKER_SIZE) / 2, MARKER_SIZE, MARKER_SIZE)
+            .fill(ACTIVE_ACCENT));
+        this._text.position.set(textX, Math.round((HEIGHT - this._text.height) / 2));
+        this._width = width;
+    }
+
+    /**
+     * @private
+     * @param {number} deltaMS
+     * @returns {void}
+     */
+    _advance(deltaMS) {
+        if (!this.visible) {
+            return;
+        }
+        this._drop.advance(deltaMS);
+        this._center();
     }
 
     /**
@@ -122,7 +129,7 @@ export class NoticeLayer extends Container {
      * @returns {void}
      */
     _center() {
-        this._panel.x = Math.round((this._app.screen.width - this._panel.width) / 2);
-        this._panel.y = this._app.screen.height - this._panel.height - MARGIN;
+        this._panel.x = Math.round((this._app.screen.width - this._width) / 2);
+        this._panel.y = SafeArea.insets().top + MARGIN_TOP + this._drop.value;
     }
 }

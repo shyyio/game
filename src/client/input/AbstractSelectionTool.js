@@ -29,11 +29,6 @@ export class AbstractSelectionTool extends AbstractTool {
         this._startY = null;
     }
 
-    get textureName() {
-        // Placeholder
-        return "inspect/1x1";
-    }
-
     /**
      * The status line before the first corner is set.
      * @abstract

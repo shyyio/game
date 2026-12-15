@@ -158,7 +158,16 @@ test("a row whose items exceed its width reports the excess", () => {
     row.pushRight(block(150));
     row.layout();
 
-    assert.equal(row.overflow, 300 + 150 - ROW_WIDTH);
+    assert.equal(row.overflow, 300 + ROW_GAP + 150 - ROW_WIDTH);
+});
+
+test("left and right items closer than a gap report the shortfall as overflow", () => {
+    const row = new PanelRow(ROW_WIDTH);
+    row.pushLeft(block(300));
+    row.pushRight(block(ROW_WIDTH - 300));
+    row.layout();
+
+    assert.equal(row.overflow, ROW_GAP);
 });
 
 test("a fill squeezed to nothing claims no width or gaps", () => {

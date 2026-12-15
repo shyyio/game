@@ -122,7 +122,11 @@ export class PanelRow extends Container {
                 fillWidth = child.width + gaps;
             }
         }
-        this._overflow = Math.max(leftWidth + fillWidth + rightWidth - this.rowWidth, 0);
+        let middleGap = 0;
+        if (this._fill === null && this._isSpanningBothSides()) {
+            middleGap = this._right[this._right.length - 1].gap;
+        }
+        this._overflow = Math.max(leftWidth + fillWidth + middleGap + rightWidth - this.rowWidth, 0);
         for (const item of this._left.concat(this._right)) {
             this._overflow += item.overrun;
         }
@@ -137,6 +141,15 @@ export class PanelRow extends Container {
             item.placeAt(right - item.width, this.rowHeight);
             right -= item.width + item.gap;
         }
+    }
+
+    /**
+     * Whether items sit on both the left and the right, and so need a gap between them.
+     * @private
+     * @returns {boolean}
+     */
+    _isSpanningBothSides() {
+        return this._left.length > 0 && this._right.length > 0;
     }
 
     /**

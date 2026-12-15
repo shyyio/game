@@ -37,11 +37,15 @@ import {
     BLENDER_WORKER_COST,
 } from "./constants.js";
 
+// The toolbar sections this mod's tools sit in.
+const TOOL_SECTION_PRODUCTION = "Production";
+
 // Shared Extractor type: the "Primary Extraction" agent, placed on any resource patch.
 
 export const ExtractorType = new ObjectType({
     name: "Extractor",
     toolId: 15,
+    toolSection: TOOL_SECTION_PRODUCTION,
     outputPorts: [new PortDefinition("outputPort", {x: 0, y: -1, direction: Direction.UP})],
     geometry: "1x1",
     label: "Extractor",
@@ -80,6 +84,7 @@ function machine(name, label, {toolId, inputPorts, outputPorts, recipes, process
     return new ObjectType({
         name,
         toolId,
+        toolSection: TOOL_SECTION_PRODUCTION,
         inputPorts,
         outputPorts,
         geometry,
@@ -204,6 +209,7 @@ export const FillType = machine("Fill", "Fill", {
 export const AirFilterType = new ObjectType({
     name: "AirFilter",
     toolId: 26,
+    toolSection: TOOL_SECTION_PRODUCTION,
     outputPorts: [OUT2_A, OUT2_B],
     geometry: "2x2",
     label: "Air Filter",

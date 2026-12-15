@@ -2,17 +2,17 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {ToolReorderMode} from "@/client/hud/ToolReorderMode.js";
 
-const ICON_BASE_SCALE = 2;
+const TILE_BASE_SCALE = 2;
 // Past any lift duration, so the tween has settled.
 const SETTLED_MS = 10000;
 
 /**
- * A stand-in for the detached icon sprite, recording what the drag does to it.
+ * A stand-in for the lifted tile, recording what the drag does to it.
  * @returns {object}
  */
-function stubIcon() {
+function stubTile() {
     return {
-        scale: {x: ICON_BASE_SCALE, set(value) {
+        scale: {x: TILE_BASE_SCALE, set(value) {
             this.x = value;
         }},
         destroyed: false,
@@ -24,13 +24,13 @@ function stubIcon() {
 
 /**
  * A drag of `order[1]` over a three-tool order.
- * @param {object} [icon]
+ * @param {object} [tile]
  * @param {function(): void} [detachTracking]
  * @returns {{drag: ToolReorderMode, order: string[]}}
  */
-function build(icon = stubIcon(), detachTracking = () => {}) {
+function build(tile = stubTile(), detachTracking = () => {}) {
     const order = ["a", "b", "c"];
-    return {drag: new ToolReorderMode(order[1], icon, order, detachTracking), order};
+    return {drag: new ToolReorderMode(order[1], tile, order, detachTracking), order};
 }
 
 test("the working order starts as a copy, leaving the picked-up order untouched", () => {
@@ -71,30 +71,22 @@ test("a move past the end of the order throws", () => {
     assert.throws(() => drag.moveTo(3));
 });
 
-test("the lift grows the icon from its base scale", () => {
-    const icon = stubIcon();
-    const {drag} = build(icon);
+test("the lift grows the tile from its base scale", () => {
+    const tile = stubTile();
+    const {drag} = build(tile);
     drag.advanceLift(0);
-    assert.equal(icon.scale.x, ICON_BASE_SCALE);
+    assert.equal(tile.scale.x, TILE_BASE_SCALE);
     drag.advanceLift(SETTLED_MS);
-    assert.ok(icon.scale.x > ICON_BASE_SCALE);
+    assert.ok(tile.scale.x > TILE_BASE_SCALE);
 });
 
-test("settling returns the icon to its base scale", () => {
-    const icon = stubIcon();
-    const {drag} = build(icon);
-    drag.advanceLift(SETTLED_MS);
-    drag.settleIcon();
-    assert.equal(icon.scale.x, ICON_BASE_SCALE);
-});
-
-test("canceling releases the pointer tracking and destroys the lifted icon", () => {
-    const icon = stubIcon();
+test("canceling releases the pointer tracking and destroys the lifted tile", () => {
+    const tile = stubTile();
     let detached = false;
-    const {drag} = build(icon, () => {
+    const {drag} = build(tile, () => {
         detached = true;
     });
     drag.cancel();
     assert.equal(detached, true);
-    assert.equal(icon.destroyed, true);
+    assert.equal(tile.destroyed, true);
 });

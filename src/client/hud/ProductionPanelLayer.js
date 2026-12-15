@@ -1,8 +1,9 @@
 import {Container} from "pixi.js";
 import {format} from "d3-format";
 import {ManagedPanel, UIPanel} from "@/client/hud/UIPanel.js";
-import {PanelRowDescriptor} from "@/client/hud/PanelStack.js";
-import {PANEL_TINT, PANEL_TITLE_TEXT} from "@/client/Theme.js";
+import {PanelRowDescriptor, WELL_PADDING} from "@/client/hud/PanelStack.js";
+import {PANEL_TITLE_TEXT, CHART_TINT, WELL_BORDER} from "@/client/Theme.js";
+import {slotSprite} from "@/client/hud/slotFrame.js";
 import {MetricsLineChart} from "@/client/hud/MetricsLineChart.js";
 import {CHART_METRIC_COUNT, seriesRates} from "@/client/hud/MetricsChartData.js";
 import {metricsRollupKey} from "@/common/MetricsEntry.js";
@@ -15,7 +16,7 @@ const CHART_HEIGHT = 280;
 const formatRate = format(",.1f");
 
 /**
- * Production-rate panel: a draggable {@link UIPanel} with a sunken inset placeholder that a real
+ * Production-rate panel: a draggable {@link UIPanel} with a white slot placeholder that a real
  * DOM/SVG {@link MetricsLineChart} overlays every tick, plus a scrollable per-item rate list
  * whose rows toggle a series highlight on the chart.
  */
@@ -140,24 +141,27 @@ export class ProductionPanelLayer extends Container {
     _build() {
         const width = this._panelWidth();
         const contentWidth = UIPanel.getContentWidth(width);
+        const chartWidth = contentWidth - WELL_PADDING * 2;
 
         // Placeholder the real DOM/SVG chart overlay sits on top of every frame (see _positionChartRoot()).
-        this._chartInset = UIPanel.insetSprite(this.textureCache, contentWidth, CHART_HEIGHT, PANEL_TINT);
+        this._chartInset = slotSprite(chartWidth, CHART_HEIGHT, CHART_TINT, WELL_BORDER);
 
         const panel = this._managed.show({
             app: this._app,
             textureCache: this.textureCache,
             title: "Production",
             titleColor: PANEL_TITLE_TEXT,
-            tint: PANEL_TINT,
             width,
             onClose: () => this.hide(),
         }, UIPanel.anchoredPosition(this._app, this.anchorButton, width), (stack) => {
-            stack.block(this._chartInset, CHART_HEIGHT);
-            stack.gap();
-            // Fixed-height list section, so pushes can swap the row set without resizing the panel.
-            this._listHandle = stack.scrollSection([], entry => this._describeEntry(entry),
-                "No production yet", {hasFixedHeight: true});
+            stack.section("Rate / min", "Live", (section) => {
+                section.block(this._chartInset, CHART_HEIGHT);
+            });
+            stack.section("Items", "", (section) => {
+                // Fixed-height list section, so pushes can swap the row set without resizing the panel.
+                this._listHandle = section.scrollSection([], entry => this._describeEntry(entry),
+                    "No production yet", {hasFixedHeight: true});
+            });
         });
         this.addChild(panel);
 
@@ -167,7 +171,7 @@ export class ProductionPanelLayer extends Container {
 
         this._chart = new MetricsLineChart(this._chartRoot, {
             metric: CHART_METRIC_COUNT,
-            width: contentWidth,
+            width: chartWidth,
             height: CHART_HEIGHT,
             onWindowChange: (tier, windowTicks) => {
                 if (this._onSubscribe !== null) {
@@ -239,7 +243,8 @@ export class ProductionPanelLayer extends Container {
     _describeEntry(entry) {
         return new PanelRowDescriptor({
             label: this._itemName(entry.category),
-            swatchColor: this._chart.getColorByKey(entry.key),
+            lineColor: this._chart.getColorByKey(entry.key),
+            lineDash: this._chart.getDashByKey(entry.key),
             rightLabel: this._rateLabel(entry.ratePerTick),
             isSelected: entry.key === this._selectedKey,
             onRowClick: () => this._toggleSelect(entry.key),

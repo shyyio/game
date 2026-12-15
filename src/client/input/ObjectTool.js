@@ -4,7 +4,7 @@ import {DeleteObjectMessage, CreateObjectMessage} from "@/common/CoreMessages.js
 import Haptics from "@/client/Haptics.js";
 import {Blueprint, BlueprintEntry} from "@/common/Blueprint.js";
 import {evaluatePlacement} from "@/client/input/placementEvaluation.js";
-import {getToolIconTextureName} from "@/client/schematic/objectSymbols.js";
+import {getIconTextureNameByType} from "@/client/schematic/objectSymbols.js";
 import {ObjectClientEntry, ObjectPreviewEntry} from "@/client/state/ObjectsState.js";
 
 /**
@@ -47,6 +47,10 @@ export class ObjectTool extends AbstractTool {
         return this._type.label;
     }
 
+    get toolSection() {
+        return this._type.toolSection;
+    }
+
     get id() {
         return this._type.toolId;
     }
@@ -56,11 +60,7 @@ export class ObjectTool extends AbstractTool {
      * @returns {string}
      */
     get textureName() {
-        const toolIconTextureName = getToolIconTextureName(this._type);
-        if (this._client.textureCache.hasTexture(toolIconTextureName)) {
-            return toolIconTextureName;
-        }
-        return this._type.textureName;
+        return getIconTextureNameByType(this._client.textureCache, this._type);
     }
 
     get remainingPlacements() {

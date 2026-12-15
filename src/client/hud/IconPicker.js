@@ -1,23 +1,22 @@
 import {Container, Graphics, Rectangle, Sprite, Text} from "pixi.js";
 import {ScrollView} from "@/client/hud/ScrollView.js";
-import {UIPanel} from "@/client/hud/UIPanel.js";
-import {PANEL_TINT, ACTIVE_ACCENT} from "@/client/Theme.js";
+import {PANEL_TINT_TEXT, WELL_TINT, FRAME_LINE, MUTED_TEXT, TRAY_TINT, ITEM_FOUND, ITEM_FOUND_TINT} from "@/client/Theme.js";
 import {fitIcon, trackTap} from "@/client/layers/pixiUtils.js";
 import {ICON_CELL_SIZE as CELL_SIZE} from "@/client/hud/UiScale.js";
 import {GAME_FONT} from "@/client/constants.js";
+import {SLOT_ICON_INSET, RULE_WIDTH, slotSprite} from "@/client/hud/slotFrame.js";
 
 const CELL_GAP = 4;
-const ICON_INSET = 6;
-const PADDING = 6;
-const SELECTED_ALPHA = 0.35;
-const HOVER_ALPHA = 0.15;
+const PADDING = 4;
 const DEFAULT_COLUMNS = 6;
 const DEFAULT_VISIBLE_ROWS = 4;
-const LABEL_SIZE = 15;
-const LABEL_INSET = 2;
-// The label reads over any icon: white on a black outline, rounded so glyph corners stay flat.
-const LABEL_COLOR = 0xFFFFFF;
-const LABEL_STROKE = {color: 0x000000, width: 2, join: "round"};
+export const LABEL_SIZE = 10;
+const LABEL_PADDING_X = 3;
+// A picked cell is ruled in ink this wide.
+const SELECTED_RULE_WIDTH = 2;
+// A discovered cell carries a flag in its top-right corner.
+const FOUND_FLAG_SIZE = 10;
+const HOVER_SCALE = 1.1;
 
 /**
  * One pickable icon.
@@ -28,21 +27,21 @@ export class IconPickerEntry {
      * @param {number} id
      * @param {string} textureName
      * @param {object} [options]
-     * @param {number} [options.tint]
      * @param {string} [options.label] short text in the cell's bottom-right corner, e.g. a count
-     * @param {string} [options.tooltipText] what a HoverTooltip pointed at the cell shows
+     * @param {TooltipContent|null} [options.tooltipContent] what a HoverTooltip pointed at the cell shows
+     * @param {boolean} [options.isDiscovered] tints the cell and flags its corner
      */
-    constructor(id, textureName, {tint = 0xffffff, label = "", tooltipText = ""} = {}) {
+    constructor(id, textureName, {label = "", tooltipContent = null, isDiscovered = false} = {}) {
         this.id = id;
         this.textureName = textureName;
-        this.tint = tint;
         this.label = label;
-        this.tooltipText = tooltipText;
+        this.tooltipContent = tooltipContent;
+        this.isDiscovered = isDiscovered;
     }
 }
 
 /**
- * A scrollable grid of tappable icons over an inset background; scales to hundreds of entries.
+ * A scrollable grid of tappable icon slots on a shared tray; scales to hundreds of entries.
  * Generic: item choosers, marker-icon choosers, anything picked by sight.
  */
 export class IconPicker extends Container {
@@ -58,7 +57,7 @@ export class IconPicker extends Container {
      * @param {number|null} [options.selectedId]
      * @param {number} [options.cellSize]
      * @param {function(number|null, Container): void|null} [options.onHover] - the hovered entry's
-     *     id (null on leave) and its cell, which carries the entry's tooltipText
+     *     id (null on leave) and its cell, which carries the entry's tooltipContent
      */
     constructor(
         textureCache,
@@ -82,7 +81,7 @@ export class IconPicker extends Container {
         );
         this.pickerHeight = viewportHeight;
 
-        this.addChild(UIPanel.insetSprite(textureCache, width, viewportHeight, PANEL_TINT));
+        this.addChild(slotSprite(width, viewportHeight, TRAY_TINT));
 
         const grid = new Container();
         for (const [index, entry] of entries.entries()) {
@@ -113,7 +112,31 @@ export class IconPicker extends Container {
     }
 
     /**
-     * One icon cell: highlight backdrop, scaled tinted sprite, drag-tolerant tap.
+     * The cell's label on a ruled paper tag in its bottom-right corner, so it reads over any icon.
+     * @private
+     * @param {string} text
+     * @param {number} cellSize
+     * @returns {Container}
+     */
+    _buildLabelTag(text, cellSize) {
+        const tag = new Container();
+        const label = new Text({
+            text,
+            style: {fontFamily: GAME_FONT, fontSize: LABEL_SIZE, fill: PANEL_TINT_TEXT, fontWeight: "600"},
+        });
+        const width = Math.ceil(label.width) + LABEL_PADDING_X * 2;
+        const height = Math.ceil(label.height);
+        tag.addChild(new Graphics()
+            .roundRect(0, 0, width, height, 2)
+            .fill(WELL_TINT)
+            .stroke({color: MUTED_TEXT, width: RULE_WIDTH, alignment: 1}));
+        label.x = LABEL_PADDING_X;
+        tag.addChild(label);
+        tag.position.set(cellSize - width, cellSize - height);
+        return tag;
+    }
+
+    /**
      * @private
      * @param {TextureCache} textureCache
      * @param {IconPickerEntry} entry
@@ -125,44 +148,41 @@ export class IconPicker extends Container {
      */
     _buildCell(textureCache, entry, isSelected, onPick, cellSize, onHover) {
         const cell = new Container();
-        cell.tooltipText = entry.tooltipText;
-        const backdrop = new Graphics().roundRect(0, 0, cellSize, cellSize, 4).fill(ACTIVE_ACCENT);
-        if (isSelected) {
-            backdrop.alpha = SELECTED_ALPHA;
+        cell.tooltipContent = entry.tooltipContent;
+        if (entry.isDiscovered) {
+            cell.addChild(slotSprite(cellSize, cellSize, ITEM_FOUND_TINT, ITEM_FOUND));
+            cell.addChild(new Graphics()
+                .poly([cellSize - FOUND_FLAG_SIZE, 0, cellSize, 0, cellSize, FOUND_FLAG_SIZE])
+                .fill(ITEM_FOUND));
         } else {
-            backdrop.alpha = 0;
+            cell.addChild(slotSprite(cellSize, cellSize));
         }
-        cell.addChild(backdrop);
+        if (isSelected) {
+            const half = SELECTED_RULE_WIDTH / 2;
+            cell.addChild(new Graphics()
+                .rect(half, half, cellSize - SELECTED_RULE_WIDTH, cellSize - SELECTED_RULE_WIDTH)
+                .stroke({color: FRAME_LINE, width: SELECTED_RULE_WIDTH}));
+        }
 
         const icon = new Sprite(textureCache.get(entry.textureName));
-        icon.tint = entry.tint;
-        fitIcon(icon, cellSize, ICON_INSET);
+        fitIcon(icon, cellSize, SLOT_ICON_INSET);
         cell.addChild(icon);
+        const restScale = icon.scale.x;
         if (entry.label !== "") {
-            const label = new Text({
-                text: entry.label,
-                style: {fontFamily: GAME_FONT, fontSize: LABEL_SIZE, fill: LABEL_COLOR, fontWeight: "bold", stroke: LABEL_STROKE},
-            });
-            label.anchor.set(1, 1);
-            label.position.set(cellSize - LABEL_INSET, cellSize - LABEL_INSET);
-            cell.addChild(label);
+            cell.addChild(this._buildLabelTag(entry.label, cellSize));
         }
 
         cell.eventMode = "static";
         cell.cursor = "pointer";
         cell.hitArea = new Rectangle(0, 0, cellSize, cellSize);
         cell.on("pointerover", () => {
-            if (!isSelected) {
-                backdrop.alpha = HOVER_ALPHA;
-            }
+            icon.scale.set(restScale * HOVER_SCALE);
             if (onHover !== null) {
                 onHover(entry.id, cell);
             }
         });
         cell.on("pointerout", () => {
-            if (!isSelected) {
-                backdrop.alpha = 0;
-            }
+            icon.scale.set(restScale);
             if (onHover !== null) {
                 onHover(null, cell);
             }

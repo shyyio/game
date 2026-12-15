@@ -2,11 +2,11 @@ import {Container} from "pixi.js";
 import {ManagedPanel, UIPanel} from "@/client/hud/UIPanel.js";
 import {TextInput} from "@/client/hud/TextInput.js";
 import {SelectableText} from "@/client/hud/SelectableText.js";
-import {buildPanelButton} from "@/client/hud/panelButton.js";
+import {ButtonStyle, buildPanelButton} from "@/client/hud/panelButton.js";
 import {ROW_HEIGHT} from "@/client/hud/PanelRow.js";
 import {panelText, TextRole} from "@/client/hud/PanelText.js";
 import {ViewMode, viewportChunks} from "@/client/constants.js";
-import {PANEL_TINT, PANEL_TITLE_TEXT, ACTIVE_ACCENT} from "@/client/Theme.js";
+import {PANEL_TITLE_TEXT} from "@/client/Theme.js";
 import {isValidFriendCode} from "@/common/FriendCode.js";
 import {AddFriendByCodeResultEvent, WelcomeEvent} from "@/common/PlayerEvents.js";
 
@@ -170,7 +170,6 @@ export class FriendsPanelLayer extends Container {
             textureCache: this.textureCache,
             title: "Friends",
             titleColor: PANEL_TITLE_TEXT,
-            tint: PANEL_TINT,
             width: PANEL_WIDTH,
             onClose: () => this.hide(),
         }, UIPanel.anchoredPosition(this._app, this.anchorButton, PANEL_WIDTH), (stack) => this._buildBody(stack, friendIds));
@@ -184,26 +183,25 @@ export class FriendsPanelLayer extends Container {
      * @returns {void}
      */
     _buildBody(stack, friendIds) {
-        stack.header("Friends");
-        stack.scrollSection(friendIds, (id) => ({
-            label: this._players.getUsernameByPlayerRef(id),
-            buttonLabel: "Remove",
-            onClick: () => this._onUnfriend(id),
-        }), "Not friends with anyone yet");
-        stack.gap();
+        stack.section("Friends", `${friendIds.length}`, (section) => {
+            section.scrollSection(friendIds, (id) => ({
+                label: this._players.getUsernameByPlayerRef(id),
+                buttonLabel: "Remove",
+                onClick: () => this._onUnfriend(id),
+            }), "Not friends with anyone yet");
+        });
 
         if (this._viewMode !== ViewMode.OVERWORLD) {
             const roster = this._sortByUsername(this._nearbyOwners());
-            stack.header("Nearby (in view)");
-            stack.scrollSection(roster, (id) => ({
-                label: this._players.getUsernameByPlayerRef(id),
-                buttonLabel: "Add",
-                onClick: () => this._onAddFriend(id),
-            }), "No other claimed chunks in view");
-            stack.gap();
+            stack.section("Nearby (in view)", `${roster.length}`, (section) => {
+                section.scrollSection(roster, (id) => ({
+                    label: this._players.getUsernameByPlayerRef(id),
+                    buttonLabel: "Add",
+                    onClick: () => this._onAddFriend(id),
+                }), "No other claimed chunks in view");
+            });
         }
 
-        stack.header("Add by code");
         const ownFriendCode = this._claims.ownFriendCode;
         let ownCode;
         if (ownFriendCode !== null) {
@@ -211,8 +209,10 @@ export class FriendsPanelLayer extends Container {
         } else {
             ownCode = "(connecting...)";
         }
-        stack.row((row) => this._buildOwnCodeRow(row, ownCode));
-        stack.row((row) => this._buildCodeRow(row));
+        stack.section("Add by code", "", (section) => {
+            section.slotRow((row) => this._buildOwnCodeRow(row, ownCode));
+            section.row((row) => this._buildCodeRow(row));
+        });
     }
 
     /**
@@ -247,7 +247,7 @@ export class FriendsPanelLayer extends Container {
      */
     _buildCodeRow(row) {
         const submit = () => this._submitCode(this._codeInput);
-        row.pushRight(buildPanelButton(this.textureCache, "Add", ACTIVE_ACCENT, submit), INPUT_GAP);
+        row.pushRight(buildPanelButton("Add", ButtonStyle.PRIMARY, submit), INPUT_GAP);
         // Sized against the button actually built, so a relabeled button can never crowd the input.
         row.fill((width) => {
             if (this._codeInput === null) {
@@ -270,9 +270,8 @@ export class FriendsPanelLayer extends Container {
      * @returns {void}
      */
     _buildOwnCodeRow(row, ownCode) {
-        // The label carries its own trailing space, so the two sit flush.
-        row.pushLeft(panelText("Your code: ", TextRole.BODY), 0);
-        const code = row.pushLeft(panelText(ownCode, TextRole.BODY));
+        row.pushLeft(panelText("Your code", TextRole.MUTED));
+        const code = row.pushRight(panelText(ownCode, TextRole.HEADER));
 
         if (this._ownCodeSelection === null) {
             this._ownCodeSelection = new SelectableText(this._app, code);

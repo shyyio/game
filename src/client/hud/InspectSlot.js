@@ -1,13 +1,13 @@
 import {Container, Sprite} from "pixi.js";
-import {PANEL_TINT} from "@/client/Theme.js";
-import {addSlotHighlight} from "@/client/hud/slotHighlight.js";
 import {fitIcon} from "@/client/layers/pixiUtils.js";
-import {slotFrameSprite} from "@/client/hud/slotFrame.js";
+import {slotSprite} from "@/client/hud/slotFrame.js";
+import {WELL_TINT, MUTED_TEXT} from "@/client/Theme.js";
 
-export const SLOT_SIZE = 60;
+export const SLOT_SIZE = 46;
 const ITEM_INSET = 6;
 // An item the machine holds but that is not resting in the port.
 const ABSENT_ALPHA = 0.6;
+
 /**
  * One inspect item slot: frame plus item icon, dimmed while the item is not in the port.
  * Persistent — {@link InspectSlot#setItem} mutates it, so a per-tick snapshot never rebuilds it.
@@ -26,18 +26,23 @@ export class InspectSlot extends Container {
         this._item = 0;
         this._isPresent = false;
 
-        this._frame = slotFrameSprite(textureCache, SLOT_SIZE, SLOT_SIZE, PANEL_TINT);
+        this._isHovered = false;
+        this._frame = this._buildFrame();
         this.addChild(this._frame);
-
-        // Hover highlight (no active state on inspect slots).
-        addSlotHighlight(this, SLOT_SIZE);
 
         this._icon = new Sprite();
         this._icon.visible = false;
         this.addChild(this._icon);
 
-        this.on("pointerenter", () => tooltip.setTarget(this));
-        this.on("pointerleave", () => tooltip.clearTarget(this));
+        this.eventMode = "static";
+        this.on("pointerenter", () => {
+            tooltip.setTarget(this);
+            this._setHovered(true);
+        });
+        this.on("pointerleave", () => {
+            tooltip.clearTarget(this);
+            this._setHovered(false);
+        });
     }
 
     /**
@@ -77,7 +82,39 @@ export class InspectSlot extends Container {
      * @returns {void}
      */
     restyle() {
-        this._frame.tint = PANEL_TINT;
+        this._rebuildFrame();
+    }
+
+    /**
+     * @private
+     * @param {boolean} isHovered
+     * @returns {void}
+     */
+    _setHovered(isHovered) {
+        this._isHovered = isHovered;
+        this._rebuildFrame();
+    }
+
+    /**
+     * @private
+     * @returns {void}
+     */
+    _rebuildFrame() {
+        this._frame.destroy({children: true});
+        this._frame = this._buildFrame();
+        this.addChildAt(this._frame, 0);
+    }
+
+    /**
+     * The slot, lit while hovered.
+     * @private
+     * @returns {Container}
+     */
+    _buildFrame() {
+        if (this._isHovered) {
+            return slotSprite(SLOT_SIZE, SLOT_SIZE, WELL_TINT, MUTED_TEXT);
+        }
+        return slotSprite(SLOT_SIZE, SLOT_SIZE);
     }
 
     /**

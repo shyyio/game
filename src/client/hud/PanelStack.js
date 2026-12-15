@@ -1,26 +1,32 @@
 import {Container, Graphics, Rectangle} from "pixi.js";
 import {panelText, fittedPanelText, TextRole} from "@/client/hud/PanelText.js";
-import {buildPanelButton} from "@/client/hud/panelButton.js";
 import {PanelRow, ROW_HEIGHT, ROW_GAP} from "@/client/hud/PanelRow.js";
 import {trackTap} from "@/client/layers/pixiUtils.js";
 import {UIPanel} from "@/client/hud/UIPanel.js";
 import {ScrollView} from "@/client/hud/ScrollView.js";
-import {ACTIVE_ACCENT, PANEL_TINT} from "@/client/Theme.js";
+import {buildPanelButton, ButtonStyle} from "@/client/hud/panelButton.js";
+import {FRAME_LINE} from "@/client/Theme.js";
 import Mobile from "@/client/Mobile.js";
 
-const HEADER_HEIGHT = 22;
-const SECTION_GAP = 14;
-// Clearance between a scroll section's rows and its inset sprite's top/left edges.
-const SECTION_PADDING_TOP = 6;
-const SECTION_PADDING_LEFT = 6;
+// A section is a well: its subheader over its content, padded inside the well's rule.
+const SUBHEADER_HEIGHT = 16;
+export const WELL_PADDING = 10;
+const WELL_GAP = 8;
+// Between wells, and between the rows of a list.
+const SECTION_GAP = 6;
+const LIST_ROW_GAP = 4;
+// A list row's content sits this far inside its slot.
+const SLOT_PADDING_X = 10;
+// A selected row is marked by a bar down its left edge.
+const SELECTED_BAR_WIDTH = 4;
 const DEFAULT_VISIBLE_ROWS = 5;
 // Mobile screens are shorter, so a section's viewport shows fewer rows before scrolling.
 const DEFAULT_VISIBLE_ROWS_MOBILE = 3;
 export const SWATCH_SIZE = 14;
-const SWATCH_RADIUS = 3;
-const SWATCH_GAP = 8;
-const SELECTED_RADIUS = 4;
-const SELECTED_ALPHA = 0.25;
+// A legend row's sample of its series' line.
+const LINE_SAMPLE_WIDTH = 24;
+const LINE_SAMPLE_STROKE = 3;
+const LINE_SAMPLE_GAP = 8;
 
 /**
  * Declarative panel-body builder: appends header/text/row/scrollSection content top to bottom.
@@ -36,6 +42,8 @@ export class PanelStack extends Container {
         this._textureCache = textureCache;
         this._contentWidth = contentWidth;
         this._y = 0;
+        // The gap the last item left after itself, not part of the content's height.
+        this._trailingGap = 0;
         this._overflow = 0;
     }
 
@@ -46,7 +54,7 @@ export class PanelStack extends Container {
 
     /** @returns {number} total content height so far */
     get contentHeight() {
-        return this._y;
+        return this._y - this._trailingGap;
     }
 
     /**
@@ -59,30 +67,51 @@ export class PanelStack extends Container {
     }
 
     /**
-     * A bold section header.
+     * A well headed by `label`, with `rightLabel` (a count or a unit) at the subheader's other end;
+     * `build` fills the well's own stack.
      * @param {string} label
+     * @param {string} rightLabel
+     * @param {function(PanelStack): void} build
      * @returns {void}
      */
-    header(label) {
-        this.headerRow(label, () => {});
+    section(label, rightLabel, build) {
+        this.well((inner) => {
+            inner.subheader(label, rightLabel);
+            build(inner);
+        });
     }
 
     /**
-     * A bold section header with `build` adding beside it, at header height.
-     * @param {string} label
-     * @param {function(PanelRow): void} build
-     * @returns {Text} the header
+     * A recessed well; `build` fills the well's own stack, padded inside its rule.
+     * @param {function(PanelStack): void} build
+     * @returns {void}
      */
-    headerRow(label, build) {
-        const row = new PanelRow(this._contentWidth, HEADER_HEIGHT);
-        row.y = this._y;
-        const text = row.pushLeft(panelText(label, TextRole.HEADER));
-        build(row);
+    well(build) {
+        const inner = new PanelStack(this._textureCache, this._contentWidth - WELL_PADDING * 2);
+        build(inner);
+        this._overflow = Math.max(this._overflow, inner.overflow);
+        const height = inner.contentHeight + WELL_PADDING * 2;
+        const well = new Container();
+        well.addChild(UIPanel.wellSprite(this._contentWidth, height));
+        inner.position.set(WELL_PADDING, WELL_PADDING);
+        well.addChild(inner);
+        this.block(well, height);
+        this.gap();
+    }
+
+    /**
+     * A small capitals label with `rightLabel` (a count or a unit) at its other end.
+     * @param {string} label
+     * @param {string} rightLabel
+     * @returns {void}
+     */
+    subheader(label, rightLabel) {
+        const row = new PanelRow(this._contentWidth, SUBHEADER_HEIGHT);
+        row.pushLeft(panelText(label, TextRole.SUBHEADER));
+        row.pushRight(panelText(rightLabel, TextRole.CAPTION));
         row.layout();
-        this._overflow = Math.max(this._overflow, row.overflow);
-        this.addChild(row);
-        this._y += HEADER_HEIGHT;
-        return text;
+        this.block(row, SUBHEADER_HEIGHT + WELL_GAP);
+        this._trailingGap = WELL_GAP;
     }
 
     /**
@@ -96,15 +125,17 @@ export class PanelStack extends Container {
         text.y = this._y;
         this.addChild(text);
         this._y += ROW_HEIGHT;
+        this._trailingGap = 0;
         return text;
     }
 
     /**
-     * Vertical space between sections.
+     * Vertical space between wells.
      * @returns {void}
      */
     gap() {
         this._y += SECTION_GAP;
+        this._trailingGap += SECTION_GAP;
     }
 
     /**
@@ -117,6 +148,7 @@ export class PanelStack extends Container {
         container.y = this._y;
         this.addChild(container);
         this._y += height;
+        this._trailingGap = 0;
     }
 
     /**
@@ -133,6 +165,26 @@ export class PanelStack extends Container {
         this._overflow = Math.max(this._overflow, row.overflow);
         this.addChild(row);
         this._y += ROW_HEIGHT + ROW_GAP;
+        this._trailingGap = ROW_GAP;
+        return row;
+    }
+
+    /**
+     * A row recessed in a slot, its content padded inside; `build` fills it like {@link row}.
+     * @param {function(PanelRow): void} build
+     * @returns {PanelRow}
+     */
+    slotRow(build) {
+        const slot = new Container();
+        slot.addChild(UIPanel.slotSprite(this._contentWidth, ROW_HEIGHT));
+        const row = new PanelRow(this._contentWidth - SLOT_PADDING_X * 2);
+        row.x = SLOT_PADDING_X;
+        build(row);
+        row.layout();
+        this._overflow = Math.max(this._overflow, row.overflow);
+        slot.addChild(row);
+        this.block(slot, ROW_HEIGHT + LIST_ROW_GAP);
+        this._trailingGap = LIST_ROW_GAP;
         return row;
     }
 
@@ -150,9 +202,8 @@ export class PanelStack extends Container {
      * @returns {ScrollSectionHandle|null} an rebuild handle for a hasFixedHeight section, null otherwise
      */
     scrollSection(items, describe, emptyLabel, {visibleRows, hasFixedHeight = false, centerRow = null} = {}) {
-        const innerWidth = this._contentWidth - SECTION_PADDING_LEFT;
         // Always built at scrollbar-reserved width, so a short list never reflows crossing the threshold.
-        const rowsWidth = ScrollView.getContentWidth(innerWidth);
+        const rowsWidth = ScrollView.getContentWidth(this._contentWidth);
         const rows = new Container();
         const rowsHeight = this._buildRows(rows, rowsWidth, items, describe, emptyLabel);
 
@@ -164,37 +215,33 @@ export class PanelStack extends Container {
                 maxRows = DEFAULT_VISIBLE_ROWS;
             }
         }
-        const viewportHeight = maxRows * (ROW_HEIGHT + ROW_GAP) - ROW_GAP;
+        const viewportHeight = maxRows * (ROW_HEIGHT + LIST_ROW_GAP) - LIST_ROW_GAP;
         let visibleHeight = viewportHeight;
         if (!hasFixedHeight) {
             visibleHeight = Math.min(rowsHeight, viewportHeight);
         }
-        const insetHeight = visibleHeight + SECTION_PADDING_TOP;
-
-        const inset = UIPanel.insetSprite(this._textureCache, this._contentWidth, insetHeight, PANEL_TINT);
-        inset.y = this._y;
-        this.addChild(inset);
 
         if (hasFixedHeight) {
             // Always a ScrollView: the row set can grow past the viewport after later updates.
-            const scrollView = this._buildScrollView(innerWidth, viewportHeight, rows, rowsHeight);
+            const scrollView = this._buildScrollView(viewportHeight, rows, rowsHeight);
             this._centerRow(scrollView, viewportHeight, centerRow);
             this.addChild(scrollView);
-            this._y += insetHeight;
+            this._y += visibleHeight;
+            this._trailingGap = 0;
             return new ScrollSectionHandle(scrollView, (container, nextItems) =>
                 this._buildRows(container, rowsWidth, nextItems, describe, emptyLabel));
         }
 
         if (rowsHeight <= viewportHeight) {
-            rows.x = SECTION_PADDING_LEFT;
-            rows.y = this._y + SECTION_PADDING_TOP;
+            rows.y = this._y;
             this.addChild(rows);
         } else {
-            const scrollView = this._buildScrollView(innerWidth, viewportHeight, rows, rowsHeight);
+            const scrollView = this._buildScrollView(viewportHeight, rows, rowsHeight);
             this._centerRow(scrollView, viewportHeight, centerRow);
             this.addChild(scrollView);
         }
-        this._y += insetHeight;
+        this._y += visibleHeight;
+        this._trailingGap = 0;
         return null;
     }
 
@@ -210,31 +257,23 @@ export class PanelStack extends Container {
         if (row === null) {
             return;
         }
-        const rowTop = SECTION_PADDING_TOP + row * (ROW_HEIGHT + ROW_GAP);
+        const rowTop = row * (ROW_HEIGHT + LIST_ROW_GAP);
         scrollView.scrollY = rowTop - (viewportHeight - ROW_HEIGHT) / 2;
     }
 
     /**
-     * A section's ScrollView, spanning the full inset height so the scrollbar runs edge to edge;
-     * the rows keep their top clearance inside the scrolled content instead.
+     * A section's ScrollView over its rows.
      * @private
-     * @param {number} innerWidth
      * @param {number} viewportHeight
      * @param {Container} rows
      * @param {number} rowsHeight
      * @returns {ScrollView}
      */
-    _buildScrollView(innerWidth, viewportHeight, rows, rowsHeight) {
-        const scrollView = new ScrollView(
-            this._textureCache,
-            innerWidth,
-            viewportHeight + SECTION_PADDING_TOP,
-        );
-        scrollView.x = SECTION_PADDING_LEFT;
+    _buildScrollView(viewportHeight, rows, rowsHeight) {
+        const scrollView = new ScrollView(this._textureCache, this._contentWidth, viewportHeight);
         scrollView.y = this._y;
-        rows.y = SECTION_PADDING_TOP;
         scrollView.content.addChild(rows);
-        scrollView.setContentHeight(rowsHeight + SECTION_PADDING_TOP);
+        scrollView.setContentHeight(rowsHeight);
         return scrollView;
     }
 
@@ -245,53 +284,55 @@ export class PanelStack extends Container {
      * @param {Array} items
      * @param {function(*, number): PanelRowDescriptor} describe
      * @param {string} emptyLabel
-     * @returns {number} the built rows' total height
+     * @returns {number} the built rows' total height, from the first row's top to the last row's bottom
      */
     _buildRows(container, width, items, describe, emptyLabel) {
         if (items.length === 0) {
+            const slot = new Container();
+            slot.addChild(UIPanel.slotSprite(width, ROW_HEIGHT));
             const empty = panelText(emptyLabel, TextRole.MUTED);
-            empty.y = (ROW_HEIGHT - empty.height) / 2;
-            container.addChild(empty);
+            empty.position.set(SLOT_PADDING_X, Math.round((ROW_HEIGHT - empty.height) / 2));
+            slot.addChild(empty);
+            container.addChild(slot);
             return ROW_HEIGHT;
         }
         let y = 0;
         for (const [index, item] of items.entries()) {
             const descriptor = describe(item, index);
-            const row = new PanelRow(width);
-            row.y = y;
+            const slot = new Container();
+            slot.y = y;
+            slot.addChild(UIPanel.slotSprite(width, ROW_HEIGHT));
             if (descriptor.isSelected === true) {
-                // Behind the flow, spanning the row.
-                row.addChild(new Graphics()
-                    .roundRect(0, 0, width, ROW_HEIGHT, SELECTED_RADIUS)
-                    .fill({color: ACTIVE_ACCENT, alpha: SELECTED_ALPHA}));
+                slot.addChild(new Graphics().rect(0, 0, SELECTED_BAR_WIDTH, ROW_HEIGHT).fill(FRAME_LINE));
             }
-            if (descriptor.swatchColor !== undefined) {
-                row.pushLeft(new Graphics()
-                    .roundRect(0, 0, SWATCH_SIZE, SWATCH_SIZE, SWATCH_RADIUS)
-                    .fill(descriptor.swatchColor), SWATCH_GAP);
+            const row = new PanelRow(width - SLOT_PADDING_X * 2);
+            row.x = SLOT_PADDING_X;
+            if (descriptor.lineColor !== undefined) {
+                row.pushLeft(buildLineSample(descriptor.lineColor, descriptor.lineDash), LINE_SAMPLE_GAP);
             }
             if (descriptor.rightLabel !== undefined) {
-                row.pushRight(panelText(descriptor.rightLabel, TextRole.BODY));
+                row.pushRight(panelText(descriptor.rightLabel, TextRole.NUMBER));
             }
             if (descriptor.buttonLabel !== null && descriptor.buttonLabel !== undefined) {
-                let tint = descriptor.buttonTint;
-                if (tint === undefined) {
-                    tint = ACTIVE_ACCENT;
+                let style = descriptor.buttonStyle;
+                if (style === undefined) {
+                    style = ButtonStyle.PLAIN;
                 }
-                row.pushRight(buildPanelButton(this._textureCache, descriptor.buttonLabel, tint, descriptor.onClick));
+                row.pushRight(buildPanelButton(descriptor.buttonLabel, style, descriptor.onClick));
             }
             // The label takes what the trailing items leave: it comes from data, so its length is
             // nobody's to promise.
             row.fill(available => fittedPanelText(descriptor.label, TextRole.BODY, available));
             row.layout();
             this._overflow = Math.max(this._overflow, row.overflow);
+            slot.addChild(row);
             if (descriptor.onRowClick !== undefined) {
-                this._wireRowTap(row, width, descriptor.onRowClick);
+                this._wireRowTap(slot, width, descriptor.onRowClick);
             }
-            container.addChild(row);
-            y += ROW_HEIGHT + ROW_GAP;
+            container.addChild(slot);
+            y += ROW_HEIGHT + LIST_ROW_GAP;
         }
-        return y;
+        return y - LIST_ROW_GAP;
     }
 
     /**
@@ -311,6 +352,32 @@ export class PanelStack extends Container {
 }
 
 /**
+ * A short stretch of a chart line in `color`, dashed by `dash`.
+ * @param {string} color
+ * @param {number[]} dash
+ * @returns {Graphics}
+ */
+function buildLineSample(color, dash) {
+    const sample = new Graphics();
+    const y = LINE_SAMPLE_STROKE / 2;
+    if (dash.length === 0) {
+        sample.moveTo(0, y).lineTo(LINE_SAMPLE_WIDTH, y);
+    } else {
+        let x = 0;
+        let index = 0;
+        while (x < LINE_SAMPLE_WIDTH) {
+            const end = Math.min(x + dash[index % dash.length], LINE_SAMPLE_WIDTH);
+            if (index % 2 === 0) {
+                sample.moveTo(x, y).lineTo(end, y);
+            }
+            x = end;
+            index += 1;
+        }
+    }
+    return sample.stroke({color, width: LINE_SAMPLE_STROKE});
+}
+
+/**
  * One scrollSection row's content and actions.
  */
 export class PanelRowDescriptor {
@@ -318,22 +385,24 @@ export class PanelRowDescriptor {
     /**
      * @param {object} fields
      * @param {string} fields.label
-     * @param {number} [fields.swatchColor] left color swatch
+     * @param {string} [fields.lineColor] a sample of a chart line at the left
+     * @param {number[]} [fields.lineDash] the sample's dash and gap lengths, empty for solid
      * @param {string} [fields.rightLabel] right-aligned text (not combined with a button)
      * @param {boolean} [fields.isSelected] accent row background
      * @param {function(): void} [fields.onRowClick] fired on a tap anywhere on the row
      * @param {string} [fields.buttonLabel] right button
-     * @param {number} [fields.buttonTint]
+     * @param {ButtonStyle} [fields.buttonStyle]
      * @param {function(): void} [fields.onClick] fired by the right button
      */
-    constructor({label, swatchColor, rightLabel, isSelected, onRowClick, buttonLabel, buttonTint, onClick}) {
+    constructor({label, lineColor, lineDash, rightLabel, isSelected, onRowClick, buttonLabel, buttonStyle, onClick}) {
         this.label = label;
-        this.swatchColor = swatchColor;
+        this.lineColor = lineColor;
+        this.lineDash = lineDash;
         this.rightLabel = rightLabel;
         this.isSelected = isSelected;
         this.onRowClick = onRowClick;
         this.buttonLabel = buttonLabel;
-        this.buttonTint = buttonTint;
+        this.buttonStyle = buttonStyle;
         this.onClick = onClick;
     }
 }
@@ -369,8 +438,7 @@ export class ScrollSectionHandle {
         }
         this._rows = new Container();
         const height = this._buildRows(this._rows, items);
-        this._rows.y = SECTION_PADDING_TOP;
         this._scrollView.content.addChild(this._rows);
-        this._scrollView.setContentHeight(height + SECTION_PADDING_TOP);
+        this._scrollView.setContentHeight(height);
     }
 }

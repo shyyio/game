@@ -1,7 +1,9 @@
 import {AbstractSelectionTool} from "@/client/input/AbstractSelectionTool.js";
+import {TOOL_SECTION_TOOLS} from "@/client/input/AbstractTool.js";
 import {KEYBINDING_CUT} from "@/common/KeybindingEntry.js";
 import {DeleteObjectMessage} from "@/common/CoreMessages.js";
 import {buildBlueprint} from "@/client/input/copySelection.js";
+import {CUT_GLYPH_TEXTURE_NAME} from "@/client/schematic/hudGlyphs.js";
 import {BLOCKED_TILE_COLOR} from "@/client/Theme.js";
 
 /**
@@ -12,6 +14,14 @@ export class CutTool extends AbstractSelectionTool {
 
     get label() {
         return "Cut";
+    }
+
+    get textureName() {
+        return CUT_GLYPH_TEXTURE_NAME;
+    }
+
+    get toolSection() {
+        return TOOL_SECTION_TOOLS;
     }
 
     get id() {

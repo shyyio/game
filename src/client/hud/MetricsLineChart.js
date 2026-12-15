@@ -8,15 +8,22 @@ import {
     selectTier, windowTicksFor, buildSeries, integerTicks, visibleExtent,
 } from "@/client/hud/MetricsChartData.js";
 import {DEFAULT_TICK_MS} from "@/common/constants.js";
+import ReducedMotion from "@/client/ReducedMotion.js";
 
-// Categorical palette (dataviz skill reference); panel bg is a fixed tint, no dark-mode variant.
-const CATEGORICAL = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#4a3aa7", "#e34948"];
-const MAX_CATEGORICAL_SERIES = CATEGORICAL.length;
+// Categorical palette, each at least 4.5:1 on the chart's paper well in every theme.
+export const CHART_SERIES_COLORS = ["#1f5fb4", "#b34a0f", "#0b7650", "#8a5d00", "#b02a6b", "#00708a", "#4a3aa7", "#b3261e"];
+const MAX_CATEGORICAL_SERIES = CHART_SERIES_COLORS.length;
+// Series differ by line style as well as color: solid, dashed, dotted in turn.
+export const CHART_SERIES_DASHES = [[], [7, 4], [2, 4]];
+// Each line ends in a dot at its freshest point, pulsing to say the data is live.
+const LIVE_DOT_RADIUS = 4;
+const LIVE_PULSE_RADIUS = 11;
+const LIVE_PULSE_DURATION = "1.6s";
 
-const INK_MUTED = "#898781";
+export const CHART_AXIS_COLOR = "#6b6962";
 
 /**
- * Assigns each series key a persistent categorical color slot, first-seen order; overflow falls back to INK_MUTED.
+ * Assigns each series key a persistent categorical color slot, first-seen order; overflow falls back to CHART_AXIS_COLOR.
  */
 class ChartColors {
 
@@ -50,9 +57,21 @@ class ChartColors {
     getColorByKey(key) {
         const index = this.getOrAddIndexByKey(key);
         if (index === -1) {
-            return INK_MUTED;
+            return CHART_AXIS_COLOR;
         }
-        return CATEGORICAL[index];
+        return CHART_SERIES_COLORS[index];
+    }
+
+    /**
+     * @param {string} key
+     * @returns {number[]} dash and gap lengths, empty for a solid line
+     */
+    getDashByKey(key) {
+        const index = this.getOrAddIndexByKey(key);
+        if (index === -1) {
+            return CHART_SERIES_DASHES[0];
+        }
+        return CHART_SERIES_DASHES[index % CHART_SERIES_DASHES.length];
     }
 }
 
@@ -202,6 +221,15 @@ export class MetricsLineChart {
     }
 
     /**
+     * The persistent line style for a series key, beside its color.
+     * @param {string} key
+     * @returns {number[]}
+     */
+    getDashByKey(key) {
+        return this._colors.getDashByKey(key);
+    }
+
+    /**
      * Highlights one series: the rest dim, the highlighted one paints on top. Null restores all.
      * @param {string|null} key
      * @returns {void}
@@ -276,6 +304,7 @@ export class MetricsLineChart {
         const clipId = `metrics-line-chart-clip-${this._instanceId}`;
         this._clipRect = this._svg.append("clipPath").attr("id", clipId).append("rect");
         this._gLines = root.append("g").attr("clip-path", `url(#${clipId})`);
+        this._gDots = root.append("g");
 
         this._overlay = root.append("rect").style("fill", "transparent");
         this._overlay.node().addEventListener("pointerdown", this._onPointerDown);
@@ -307,7 +336,7 @@ export class MetricsLineChart {
         const el = document.createElement("div");
         Object.assign(el.style, {
             position: "absolute", inset: "0", display: "flex", alignItems: "center", justifyContent: "center",
-            color: INK_MUTED, fontSize: "13px", pointerEvents: "none",
+            color: CHART_AXIS_COLOR, fontSize: "13px", pointerEvents: "none",
         });
         el.textContent = "Waiting for data…";
         this._container.appendChild(el);
@@ -459,6 +488,7 @@ export class MetricsLineChart {
         }
         if (this._latestSeriesData === null || this._latestSeriesData.ticks.length === 0) {
             this._gLines.selectAll("path").remove();
+            this._gDots.selectAll("g").remove();
             return;
         }
         // Shifts data right by 2*tier so the freshest completed point sits at the domain edge.
@@ -475,6 +505,7 @@ export class MetricsLineChart {
             .attr("stroke-linejoin", "round")
             .attr("stroke-linecap", "round")
             .attr("stroke", d => this._colors.getColorByKey(d.key))
+            .attr("stroke-dasharray", d => this._colors.getDashByKey(d.key).join(" "))
             .attr("stroke-opacity", d => this._getStrokeOpacityByKey(d.key))
             .attr("d", d => lineGenerator(this._latestSeriesData.ticks.map((tick, i) => ({tick, value: d.values[i]}))))
             .sort((a, b) => {
@@ -486,6 +517,37 @@ export class MetricsLineChart {
                 }
                 return this._colors.getOrAddIndexByKey(a.key) - this._colors.getOrAddIndexByKey(b.key);
             });
+        this._drawLiveDots(fakeNow);
+    }
+
+    /**
+     * Puts a dot on each line's freshest point, pulsing unless motion was reduced when it appeared.
+     * @param {number} fakeNow
+     * @returns {void}
+     * @private
+     */
+    _drawLiveDots(fakeNow) {
+        const data = this._latestSeriesData;
+        const lastIndex = data.ticks.length - 1;
+        const x = this._xScale(data.ticks[lastIndex] - fakeNow);
+        const live = data.seriesList.filter(series => series.values[lastIndex] !== null && this._getStrokeOpacityByKey(series.key) === 1);
+        const dots = this._gDots.selectAll("g").data(live, d => d.key).join((enter) => {
+            const group = enter.append("g");
+            const pulse = group.append("circle").attr("class", "pulse").attr("fill", "none").attr("stroke-width", 2).attr("r", 0);
+            group.append("circle").attr("class", "dot").attr("r", LIVE_DOT_RADIUS);
+            if (!ReducedMotion.isEnabled) {
+                pulse.append("animate").attr("attributeName", "r")
+                    .attr("values", `${LIVE_DOT_RADIUS};${LIVE_PULSE_RADIUS}`)
+                    .attr("dur", LIVE_PULSE_DURATION).attr("repeatCount", "indefinite");
+                pulse.append("animate").attr("attributeName", "stroke-opacity")
+                    .attr("values", "0.8;0")
+                    .attr("dur", LIVE_PULSE_DURATION).attr("repeatCount", "indefinite");
+            }
+            return group;
+        });
+        dots.attr("transform", d => `translate(${x},${this._yScale(d.values[lastIndex])})`);
+        dots.select(".dot").attr("fill", d => this._colors.getColorByKey(d.key));
+        dots.select(".pulse").attr("stroke", d => this._colors.getColorByKey(d.key));
     }
 
     /**
@@ -562,9 +624,9 @@ export class MetricsLineChart {
      * @private
      */
     _applyThemeStrokes() {
-        this._gAxisX.selectAll(".domain, .tick line").attr("stroke", INK_MUTED);
+        this._gAxisX.selectAll(".domain, .tick line").attr("stroke", CHART_AXIS_COLOR);
         this._gAxisX.selectAll(".tick text").attr("fill", INK);
-        this._gAxisY.selectAll(".domain, .tick line").attr("stroke", INK_MUTED);
+        this._gAxisY.selectAll(".domain, .tick line").attr("stroke", CHART_AXIS_COLOR);
         this._gAxisY.selectAll(".tick text").attr("fill", INK);
         this._gGridY.selectAll("line").attr("stroke", GRID);
     }

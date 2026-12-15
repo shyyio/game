@@ -1,8 +1,8 @@
 import {Container, Graphics, Text} from "pixi.js";
 import {GAME_FONT} from "@/client/constants.js";
-import {PANEL_TINT_TEXT, ACTIVE_ACCENT, BLOCKED_TILE_COLOR, PANEL_TINT} from "@/client/Theme.js";
+import {PANEL_TINT_TEXT} from "@/client/Theme.js";
 import {FRAME_MARGIN, UIPanel, PANEL_TITLE_FONT_SIZE} from "@/client/hud/UIPanel.js";
-import {buildPanelButton} from "@/client/hud/panelButton.js";
+import {ButtonStyle, buildPanelButton} from "@/client/hud/panelButton.js";
 import {BUTTON_HEIGHT} from "@/client/hud/UiScale.js";
 import {HudLayer} from "@/client/hud/HudLayer.js";
 
@@ -91,11 +91,11 @@ export class ConfirmDialogLayer extends Container {
         panel.addChild(messageText);
 
         const buttonsY = messageText.y + messageText.height + MESSAGE_GAP;
-        const confirmButton = buildPanelButton(this.textureCache, confirmLabel, BLOCKED_TILE_COLOR, () => {
+        const confirmButton = buildPanelButton(confirmLabel, ButtonStyle.PRIMARY, () => {
             this.close();
             onConfirm();
         });
-        const cancelButton = buildPanelButton(this.textureCache, "Cancel", ACTIVE_ACCENT, () => this.close());
+        const cancelButton = buildPanelButton("Cancel", ButtonStyle.PLAIN, () => this.close());
         confirmButton.x = PANEL_WIDTH - FRAME_MARGIN - PADDING - confirmButton.width;
         confirmButton.y = buttonsY;
         cancelButton.x = confirmButton.x - BUTTON_GAP - cancelButton.width;
@@ -104,10 +104,7 @@ export class ConfirmDialogLayer extends Container {
         panel.addChild(confirmButton);
 
         const panelHeight = buttonsY + BUTTON_HEIGHT + PADDING + FRAME_MARGIN;
-        const frame = UIPanel.frameSprite(this.textureCache, PANEL_WIDTH, panelHeight, PANEL_TINT);
-        const inset = UIPanel.insetSprite(this.textureCache, PANEL_WIDTH - FRAME_MARGIN * 2, panelHeight - FRAME_MARGIN * 2, PANEL_TINT);
-        inset.position.set(FRAME_MARGIN, FRAME_MARGIN);
-        panel.addChildAt(inset, 0);
+        const frame = UIPanel.frameSprite(PANEL_WIDTH, panelHeight);
         panel.addChildAt(frame, 0);
 
         // Swallow presses so they don't fall through to the map.

@@ -1,4 +1,4 @@
-import {AbstractTool, ToolActionEntry} from "@/client/input/AbstractTool.js";
+import {AbstractTool, ToolActionEntry, TOOL_SECTION_TOOLS} from "@/client/input/AbstractTool.js";
 import {KEYBINDING_PASTE, KEYBINDING_BLUEPRINT_OLDER, KEYBINDING_BLUEPRINT_NEWER} from "@/common/KeybindingEntry.js";
 import {Direction} from "@/common/constants.js";
 import {DeleteObjectMessage, PlaceBlueprintMessage, MAX_BLUEPRINT_ENTRIES} from "@/common/CoreMessages.js";
@@ -6,6 +6,7 @@ import {Blueprint, BlueprintEntry} from "@/common/Blueprint.js";
 import Keyboard from "@/client/input/Keyboard.js";
 import Mobile from "@/client/Mobile.js";
 import Haptics from "@/client/Haptics.js";
+import {PASTE_GLYPH_TEXTURE_NAME} from "@/client/schematic/hudGlyphs.js";
 import {evaluatePlacement} from "@/client/input/placementEvaluation.js";
 import {getLimitReachedReason} from "@/client/input/placementBlockedReasons.js";
 import {
@@ -55,6 +56,10 @@ export class BlueprintTool extends AbstractTool {
         return "Paste";
     }
 
+    get toolSection() {
+        return TOOL_SECTION_TOOLS;
+    }
+
     get id() {
         return 41;
     }
@@ -64,8 +69,7 @@ export class BlueprintTool extends AbstractTool {
     }
 
     get textureName() {
-        // Placeholder
-        return "inspect/1x1";
+        return PASTE_GLYPH_TEXTURE_NAME;
     }
 
     get paintsOnDrag() {

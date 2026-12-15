@@ -107,6 +107,7 @@ export const SINK_INPUT_PORT = new PortDefinition("inputPort", {x: 0, y: 0, dire
 export const ScenarioSinkType = new ObjectType({
     name: SINK_COMPONENT,
     toolId: 92,
+    toolSection: "Scenario",
     inputPorts: [SINK_INPUT_PORT],
     geometry: "1x1",
     label: "Scenario Sink",

@@ -1,8 +1,8 @@
 import {Container, Text} from "pixi.js";
 import {GAME_FONT} from "@/client/constants.js";
-import {PANEL_TINT, PROGRESS_BAR_TINT, PROGRESS_TEXT_COLOR, PROGRESS_TEXT_STROKE} from "@/client/Theme.js";
+import {PROGRESS_BAR_TINT, PROGRESS_TEXT_COLOR, PROGRESS_TEXT_STROKE} from "@/client/Theme.js";
 import {nineSlice} from "@/client/layers/pixiUtils.js";
-import {slotFrameSprite} from "@/client/hud/slotFrame.js";
+import {slotSprite} from "@/client/hud/slotFrame.js";
 import {BUTTON_HEIGHT} from "@/client/hud/UiScale.js";
 import {PANEL_TEXT_SIZE} from "@/client/hud/PanelText.js";
 
@@ -35,7 +35,7 @@ export class InspectProgressBar extends Container {
         this._steps = total + 1;
         this._width = width;
 
-        this._background = slotFrameSprite(textureCache, width, BUTTON_HEIGHT, PANEL_TINT);
+        this._background = slotSprite(width, BUTTON_HEIGHT);
         this.addChild(this._background);
 
         this._blocks = [];
@@ -95,7 +95,9 @@ export class InspectProgressBar extends Container {
      * @returns {void}
      */
     restyle() {
-        this._background.tint = PANEL_TINT;
+        this._background.destroy({children: true});
+        this._background = slotSprite(this._width, BUTTON_HEIGHT);
+        this.addChildAt(this._background, 0);
         for (const block of this._blocks) {
             block.tint = PROGRESS_BAR_TINT;
         }

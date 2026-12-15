@@ -102,3 +102,12 @@ test("a signal pin turns with its object", () => {
 test("a type without a signal pin has none", () => {
     assert.equal(new ObjectType({name: "Kiln", geometry: "1x1"}).getSignalPinAt(5, 5, Direction.UP), null);
 });
+
+test("a type with a placement tool names the toolbar section it sits in", () => {
+    const type = new ObjectType({name: "Kiln", geometry: "1x1", toolId: 900, toolSection: "Production"});
+    assert.equal(type.toolSection, "Production");
+});
+
+test("a type with a placement tool and no toolbar section is refused", () => {
+    assert.throws(() => new ObjectType({name: "Kiln", geometry: "1x1", toolId: 900}));
+});

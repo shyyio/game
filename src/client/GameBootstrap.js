@@ -205,7 +205,11 @@ export async function createClient(app, viewport, props) {
 
     const inputHandler = createInputHandler(client);
 
-    const rebuildToolbar = () => client.hud.toolbarLayer.setTools(client.coreTools(), client.modTools());
+    const rebuildToolbar = () => client.hud.toolbarLayer.setTools(
+        client.coreTools(),
+        client.modTools(),
+        client.cache.view("playerSettings").getToolOrder(),
+    );
     rebuildToolbar();
     // Re-renders the toolbar once the player's custom order syncs (or after a local reorder);
     // wired only after the toolbar's first render, so an in-flight sync racing client.init()

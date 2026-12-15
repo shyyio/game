@@ -2,7 +2,7 @@ import {Container, Text} from "pixi.js";
 import {ChunkSubscribeEvent, ChunkUnsubscribeEvent} from "@/common/CoreEvents.js";
 import {GAME_FONT} from "@/client/constants.js";
 import {HudLayer} from "@/client/hud/HudLayer.js";
-import {PANEL_TINT, PANEL_TINT_TEXT} from "@/client/Theme.js";
+import {PANEL_TINT_TEXT} from "@/client/Theme.js";
 import {FRAME_MARGIN, UIPanel} from "@/client/hud/UIPanel.js";
 import SafeArea from "@/client/SafeArea.js";
 
@@ -25,7 +25,6 @@ export class StatusMessageLayer extends Container {
      */
     constructor(app) {
         super();
-        this.textureCache = null;
         // Display-only: never a hit target (the stage is interactive for mobile pinch).
         this.eventMode = "none";
         this.zIndex = HudLayer.STATUS;
@@ -51,7 +50,7 @@ export class StatusMessageLayer extends Container {
 
         this._panel = new Container();
         this._layoutPanel();
-        this._box = {frame: null, inset: null};
+        this._frame = null;
         this._text = new Text({
             text: "",
             style: {fontFamily: GAME_FONT, fontSize: 15, fill: PANEL_TINT_TEXT},
@@ -268,23 +267,18 @@ export class StatusMessageLayer extends Container {
     }
 
     /**
-     * Rebuilds the background sized to the current text; no-op until textureCache is assigned.
+     * Rebuilds the background sized to the current text.
      * @private
      * @returns {void}
      */
     _rebuildBackground() {
-        if (this.textureCache === null) {
-            return;
-        }
         const width = this._text.width + (PADDING_X + FRAME_MARGIN) * 2;
         const height = this._text.height + (PADDING_Y + FRAME_MARGIN) * 2;
-        this._box = UIPanel.rebuildFramedBox({
+        this._frame = UIPanel.rebuildFrame({
             container: this._panel,
-            previous: this._box,
-            textureCache: this.textureCache,
+            previous: this._frame,
             width,
             height,
-            tint: PANEL_TINT,
         });
     }
 
@@ -298,11 +292,11 @@ export class StatusMessageLayer extends Container {
     }
 
     /**
-     * Rebuilds the background for the already-showing message, once textureCache becomes available.
+     * Rebuilds the background for the already-showing message.
      * @returns {void}
      */
     rebuildBackground() {
-        if (this.textureCache !== null && this.visible) {
+        if (this.visible) {
             this._rebuildBackground();
         }
     }

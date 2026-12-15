@@ -7,7 +7,7 @@ import {InputDispatcher} from "@/client/input/InputDispatcher.js";
  * @returns {InputDispatcher}
  */
 export function createInputHandler(client) {
-    const inputHandler = new InputDispatcher(client.hud.toolbarLayer, client.keybindings);
+    const inputHandler = new InputDispatcher(client.hud.toolbarLayer, client.keybindings, client.blueprintTool);
     inputHandler.onObjectTap((tileX, tileY) => {
         client.onObjectTap(tileX, tileY);
     });

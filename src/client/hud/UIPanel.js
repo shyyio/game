@@ -1,38 +1,38 @@
-import {Container, Sprite, Text, NineSliceSprite, TilingSprite, Rectangle} from "pixi.js";
+import {Container, Graphics, Text, Rectangle} from "pixi.js";
 import {clamp} from "@/common/util.js";
 import {GAME_FONT} from "@/client/constants.js";
-import {swallowClicks, trackTap, trackWindowDrag} from "@/client/layers/pixiUtils.js";
+import {swallowClicks, trackWindowDrag} from "@/client/layers/pixiUtils.js";
 import {PanelStack} from "@/client/hud/PanelStack.js";
-import {CLOSE_SIZE} from "@/client/hud/UiScale.js";
+import {CLOSE_WIDTH, CLOSE_HEIGHT} from "@/client/hud/UiScale.js";
+import {FRAME_BORDER_WIDTH, RAISE_HEIGHT, drawFrame, hardShadowSprite, wellSprite, slotSprite} from "@/client/hud/slotFrame.js";
+import {buildButtonFace, wireButtonPress, ButtonStyle} from "@/client/hud/panelButton.js";
+import {FRAME_LINE, GRIP_DOT} from "@/client/Theme.js";
 import Mobile from "@/client/Mobile.js";
 
-const TITLE_ROW_HEIGHT = 40;
-const PADDING = 8;
+const TITLE_ROW_HEIGHT = 36;
+// Inside the frame's outline, around the title bar and the body.
+const PADDING = 6;
+// Gap between the title bar and the body.
+const BODY_GAP = 6;
 // Clearance every HUD panel keeps from the screen edges.
 export const PANEL_SCREEN_MARGIN = 12;
 // On touch the on-screen keyboard covers the lower screen, so panels sit in the top third.
 const KEYBOARD_CLEAR_FRACTION = 1 / 3;
-// Gap between the outer frame and the inset body, so the outer border shows around it.
-const BODY_MARGIN = 8;
-export const PANEL_TITLE_FONT_SIZE = 18;
-// Close button icon shrinks to this fraction of its size while pressed.
-const CLOSE_PRESS_SCALE = 0.9;
+export const PANEL_TITLE_FONT_SIZE = 16;
+const PANEL_TITLE_LETTER_SPACING = 0.64;
+const TITLE_PADDING_LEFT = 6;
+const TITLE_ICON_SIZE = 20;
+const TITLE_ICON_GAP = 8;
+const CLOSE_CROSS_SIZE = 12;
+const CLOSE_LINE_WIDTH = 2.5;
 
-// Tiled pattern after the title, filling up to the close button.
-const PATTERN_GAP = 7;
-const TITLE_GAP = 5;
-const PATTERN_HEIGHT = 24;
-const PATTERN_ALPHA = 0.23;
-// Atlas frames are 2x (TexturePacker scale), so halve the tile to draw at authored size.
-const PATTERN_SCALE = 0.5;
-// On-screen tile period (PlusPattern is an 8px tile authored 2x, drawn at PATTERN_SCALE).
-const PATTERN_TILE = 16 * PATTERN_SCALE;
+// The dot texture marking a bar as draggable.
+const GRIP_DOT_RADIUS = 1.8;
+const GRIP_PITCH = 7;
+const GRIP_ROWS = 3;
+const GRIP_MARGIN = 8;
 
-// 9-slice edge inset (atlas pixels); the frame renders its border at FRAME_SCALE (corners scale too).
-const FRAME_INSET = 12;
-const FRAME_SCALE = 0.70;
-
-// Gap between an outer frame and its content (buttons, pattern, inset), for every framed HUD box.
+// Gap between an outer frame and its content, for every framed HUD box.
 export const FRAME_MARGIN = 6;
 
 // A panel anchored under an overlay button hangs this far in from the right edge, this far below it.
@@ -42,35 +42,25 @@ const ANCHOR_GAP = 12;
 // Keep a dragged panel at least this far from the screen edges.
 const EDGE_MARGIN = 3;
 
-// Drop shadow shown while the panel is hovered (offset left + down).
-const SHADOW_OFFSET_X = -2;
-const SHADOW_OFFSET_Y = 2;
-const SHADOW_ALPHA = 0.20;
-
-const TX_FRAME = "ui/Frame02a";
-const TX_FRAME_INSET = "ui/Frame02a_inset2";
-const TX_CLOSE = "ui/IconCross01a";
-const TX_PATTERN = "ui/PlusPattern";
+// Every frame casts a hard shadow down and right; tooltips and popovers a darker one.
+const SHADOW_OFFSET = 4;
+const SHADOW_ALPHA = 0.22;
+export const LIFTED_SHADOW_ALPHA = 0.3;
+// The body's inset from the frame's outer edge.
+const BODY_INSET = FRAME_BORDER_WIDTH + PADDING;
 
 /**
- * @typedef {Object} FramedBox
- * @property {NineSliceSprite} frame
- * @property {NineSliceSprite} inset
- */
-
-/**
- * A framed HUD panel: raised outer frame + sunken inset body + draggable title bar with a close
- * button. A press on it raises it over the other panels through its {@link PanelHost}.
+ * A HUD window: a framed body under a draggable title bar with a close button. A press on it raises
+ * it over the other panels through its {@link PanelHost}.
  */
 export class UIPanel extends Container {
 
     /**
      * @param {object} options
      * @param {Application} options.app - for clamping drags to the screen
-     * @param {TextureCache} options.textureCache
      * @param {string} options.title
-     * @param {number} options.titleColor
-     * @param {number} options.tint - outer frame background tint
+     * @param {number} options.titleColor - the title's color, and the outline's
+     * @param {Container|null} [options.titleIcon] - drawn before the title
      * @param {number} options.width
      * @param {number} options.height
      * @param {function(): void} [options.onClose] - invoked when the close button is pressed
@@ -78,60 +68,26 @@ export class UIPanel extends Container {
     constructor(options) {
         super();
         this._app = options.app;
-        this._textureCache = options.textureCache;
         this._title = options.title;
         this._titleColor = options.titleColor;
-        this._tint = options.tint;
+        this._titleIcon = null;
+        if (options.titleIcon !== undefined) {
+            this._titleIcon = options.titleIcon;
+        }
         this._width = options.width;
         this._height = options.height;
         this._onClose = options.onClose === undefined ? null : options.onClose;
 
-        // Caller children; its origin is the body's top-left corner after padding.
+        // Caller children; its origin is the body's top-left corner.
         this.content = new Container();
-        this.content.x = BODY_MARGIN + PADDING;
-        this.content.y = TITLE_ROW_HEIGHT + PADDING;
+        this.content.x = BODY_INSET;
+        this.content.y = BODY_INSET + TITLE_ROW_HEIGHT + BODY_GAP;
 
         // Title bar container, exposed so the host can attach drag handlers.
         this.dragHandle = null;
-        this._shadow = null;
 
         this._build();
         this._makeDraggable();
-
-        // Hover drop shadow, only over the title bar.
-        this.dragHandle.on("pointerenter", () => this._showShadow());
-        this.dragHandle.on("pointerleave", () => this._hideShadow());
-    }
-
-    /**
-     * Adds the hover drop shadow behind the panel.
-     * @returns {void}
-     * @private
-     */
-    _showShadow() {
-        if (this._shadow !== null) {
-            return;
-        }
-        // Same 9-slice frame as the panel, so the shadow matches its shape.
-        const shadow = UIPanel._nineSlice(this._textureCache, TX_FRAME, this._width, this._height);
-        shadow.tint = 0x000000;
-        shadow.alpha = SHADOW_ALPHA;
-        shadow.x = SHADOW_OFFSET_X;
-        shadow.y = SHADOW_OFFSET_Y;
-        this.addChildAt(shadow, 0);
-        this._shadow = shadow;
-    }
-
-    /**
-     * Removes the hover drop shadow.
-     * @returns {void}
-     * @private
-     */
-    _hideShadow() {
-        if (this._shadow !== null) {
-            this._shadow.destroy();
-            this._shadow = null;
-        }
     }
 
     /**
@@ -141,7 +97,7 @@ export class UIPanel extends Container {
      */
     _makeDraggable() {
         this.dragHandle.eventMode = "static";
-        this.dragHandle.cursor = "pointer";
+        this.dragHandle.cursor = "move";
         this.dragHandle.on("pointerdown", (e) => {
             e.stopPropagation();
             e.nativeEvent.stopPropagation();
@@ -173,7 +129,7 @@ export class UIPanel extends Container {
      * @returns {number}
      */
     static heightForContent(contentHeight) {
-        return contentHeight + TITLE_ROW_HEIGHT + BODY_MARGIN + 2 * PADDING;
+        return contentHeight + TITLE_ROW_HEIGHT + BODY_GAP + 2 * BODY_INSET;
     }
 
     /**
@@ -183,77 +139,77 @@ export class UIPanel extends Container {
      * @returns {number}
      */
     static getContentWidth(width) {
-        return width - 2 * (BODY_MARGIN + PADDING);
+        return width - 2 * BODY_INSET;
     }
 
     /**
-     * The panel's raised outer frame as a standalone tinted 9-slice sprite, with a hit area set.
-     * @param {TextureCache} textureCache
+     * A window's frame over its hard shadow, with a hit area on the face.
+     * @param {number} width
+     * @param {number} height
+     * @param {number} [outline]
+     * @param {number} [shadowAlpha]
+     * @returns {Container}
+     */
+    static frameSprite(width, height, outline = FRAME_LINE, shadowAlpha = SHADOW_ALPHA) {
+        const frame = new Container();
+        frame.addChild(hardShadowSprite(width, height, SHADOW_OFFSET, shadowAlpha));
+        frame.addChild(drawFrame(new Graphics(), width, height, outline));
+        frame.hitArea = new Rectangle(0, 0, width, height);
+        return frame;
+    }
+
+    /**
+     * A recessed paper well, the content area inside a window.
+     * @param {number} width
+     * @param {number} height
+     * @returns {Graphics}
+     */
+    static wellSprite(width, height) {
+        return wellSprite(width, height);
+    }
+
+    /**
+     * A recessed cell inside a well.
+     * @param {number} width
+     * @param {number} height
+     * @returns {Graphics}
+     */
+    static slotSprite(width, height) {
+        return slotSprite(width, height);
+    }
+
+    /**
+     * An unruled tinted area.
      * @param {number} width
      * @param {number} height
      * @param {number} tint
-     * @returns {NineSliceSprite}
+     * @returns {Graphics}
      */
-    static frameSprite(textureCache, width, height, tint) {
-        const sprite = UIPanel._nineSlice(textureCache, TX_FRAME, width, height);
-        sprite.tint = tint;
-        sprite.hitArea = new Rectangle(0, 0, width / FRAME_SCALE, height / FRAME_SCALE);
-        return sprite;
+    static insetSprite(width, height, tint) {
+        return new Graphics().rect(0, 0, width, height).fill(tint);
     }
 
     /**
-     * The panel's sunken inset body as a standalone tinted 9-slice sprite.
-     * @param {TextureCache} textureCache
+     * The dot texture filling a `width` x `height` draggable area, centered in it.
      * @param {number} width
      * @param {number} height
-     * @param {number} tint
-     * @returns {NineSliceSprite}
+     * @returns {Graphics}
      */
-    static insetSprite(textureCache, width, height, tint) {
-        const sprite = UIPanel._nineSlice(textureCache, TX_FRAME_INSET, width, height);
-        sprite.tint = tint;
-        return sprite;
-    }
-
-    /**
-     * A 9-slice sprite at the given on-screen size, its border rendered at FRAME_SCALE.
-     * @private
-     * @param {TextureCache} textureCache
-     * @param {string} name
-     * @param {number} width
-     * @param {number} height
-     * @returns {NineSliceSprite}
-     */
-    static _nineSlice(textureCache, name, width, height) {
-        const sprite = new NineSliceSprite({
-            texture: textureCache.get(name),
-            leftWidth: FRAME_INSET,
-            rightWidth: FRAME_INSET,
-            topHeight: FRAME_INSET,
-            bottomHeight: FRAME_INSET,
-        });
-        sprite.width = width / FRAME_SCALE;
-        sprite.height = height / FRAME_SCALE;
-        sprite.scale.set(FRAME_SCALE);
-        return sprite;
-    }
-
-    /**
-     * A standalone tiled decorative pattern rectangle, matching the title bar's strip.
-     * @param {TextureCache} textureCache
-     * @param {number} width
-     * @param {number} height
-     * @returns {TilingSprite}
-     */
-    static patternStrip(textureCache, width, height) {
-        const strip = new TilingSprite({
-            texture: textureCache.get(TX_PATTERN),
-            width: width,
-            height: height,
-        });
-        strip.tileScale.set(PATTERN_SCALE);
-        strip.alpha = PATTERN_ALPHA;
-        return strip;
+    static gripSprite(width, height) {
+        const grip = new Graphics();
+        const columns = Math.floor(width / GRIP_PITCH);
+        const rows = Math.floor(height / GRIP_PITCH);
+        const left = (width - columns * GRIP_PITCH) / 2;
+        const top = (height - rows * GRIP_PITCH) / 2;
+        for (let row = 0; row < rows; row++) {
+            for (let column = 0; column < columns; column++) {
+                grip.circle(left + (column + 0.5) * GRIP_PITCH, top + (row + 0.5) * GRIP_PITCH, GRIP_DOT_RADIUS);
+            }
+        }
+        if (rows > 0 && columns > 0) {
+            grip.fill(GRIP_DOT);
+        }
+        return grip;
     }
 
     /**
@@ -312,50 +268,18 @@ export class UIPanel extends Container {
     }
 
     /**
-     * Rebuilds a content-sized frame+inset pair (compact HUD boxes like NoticeLayer/StatusMessageLayer,
-     * not a full draggable {@link UIPanel}); inset is inset by {@link FRAME_MARGIN} on every side.
-     * @param {object} options
-     * @param {Container} options.container
-     * @param {FramedBox|{frame: null, inset: null}} options.previous
-     * @param {TextureCache} options.textureCache
-     * @param {number} options.width
-     * @param {number} options.height
-     * @param {number} options.tint
-     * @returns {FramedBox}
-     */
-    static rebuildFramedBox({container, previous, textureCache, width, height, tint}) {
-        const inset = UIPanel._rebuildSprite(
-            container,
-            previous.inset,
-            () => UIPanel.insetSprite(textureCache, width - FRAME_MARGIN * 2, height - FRAME_MARGIN * 2, tint),
-            {x: FRAME_MARGIN, y: FRAME_MARGIN},
-        );
-        const frame = UIPanel.rebuildFrame({
-            container,
-            previous: previous.frame,
-            textureCache,
-            width,
-            height,
-            tint,
-        });
-        return {frame, inset};
-    }
-
-    /**
      * Replaces `previous` (destroyed if given) with a fresh {@link UIPanel.frameSprite} at index 0; call last so it ends up behind everything else.
      * @param {object} options
      * @param {Container} options.container
-     * @param {NineSliceSprite|null} options.previous
-     * @param {TextureCache} options.textureCache
+     * @param {Container|null} options.previous
      * @param {number} options.width
      * @param {number} options.height
-     * @param {number} options.tint
      * @param {{x: number, y: number}} [options.position]
-     * @returns {NineSliceSprite}
+     * @returns {Container}
      */
-    static rebuildFrame({container, previous, textureCache, width, height, tint, position = {x: 0, y: 0}}) {
+    static rebuildFrame({container, previous, width, height, position = {x: 0, y: 0}}) {
         return UIPanel._rebuildSprite(container, previous,
-            () => UIPanel.frameSprite(textureCache, width, height, tint), position);
+            () => UIPanel.frameSprite(width, height), position);
     }
 
     /**
@@ -385,7 +309,7 @@ export class UIPanel extends Container {
      * @param {TextureCache} options.textureCache
      * @param {string} options.title
      * @param {number} options.titleColor
-     * @param {number} options.tint
+     * @param {Container|null} [options.titleIcon]
      * @param {number} options.width
      * @param {function(): void} [options.onClose]
      * @param {function(height: number): {x: number, y: number}} options.position
@@ -412,10 +336,9 @@ export class UIPanel extends Container {
 
         const panel = new UIPanel({
             app: options.app,
-            textureCache: options.textureCache,
             title: options.title,
             titleColor: options.titleColor,
-            tint: options.tint,
+            titleIcon: options.titleIcon,
             width: options.width,
             height: height,
             onClose: options.onClose,
@@ -467,18 +390,21 @@ export class UIPanel extends Container {
     }
 
     /**
-     * Repaints the frame and title for a new palette; the body's content belongs to the owner, which
-     * rebuilds it separately.
-     * @param {number} tint
+     * Repaints the frame and title bar for a new palette; the body's content belongs to the owner,
+     * which rebuilds it separately.
      * @param {number} titleColor
      * @returns {void}
      */
-    restyle(tint, titleColor) {
-        this._tint = tint;
+    restyle(titleColor) {
         this._titleColor = titleColor;
-        this._frameSprite.tint = tint;
-        this._bodySprite.tint = tint;
-        this._titleText.style.fill = titleColor;
+        this._frameSprite.destroy({children: true});
+        this._frameSprite = this._buildFrame();
+        // The icon outlives the bar it sits in.
+        if (this._titleIcon !== null) {
+            this._titleIcon.removeFromParent();
+        }
+        this._titleBar.destroy({children: true});
+        this._buildTitleBar();
     }
 
     /**
@@ -486,114 +412,100 @@ export class UIPanel extends Container {
      * @private
      */
     _build() {
-        // Outer frame: raised border/background spanning the whole panel.
-        const bg = UIPanel._nineSlice(this._textureCache, TX_FRAME, this._width, this._height);
-        bg.tint = this._tint;
-        this._frameSprite = bg;
-        // Swallows clicks so they don't pass through to the map; explicit hit area (mesh sprite has none by default).
-        bg.hitArea = new Rectangle(0, 0, this._width / FRAME_SCALE, this._height / FRAME_SCALE);
-        swallowClicks(bg, {native: true});
-        this.addChild(bg);
-
-        // Inset body below the title row.
-        const body = UIPanel._nineSlice(this._textureCache, TX_FRAME_INSET, this._width - BODY_MARGIN * 2, this._height - TITLE_ROW_HEIGHT - BODY_MARGIN);
-        body.x = BODY_MARGIN;
-        body.y = TITLE_ROW_HEIGHT;
-        body.tint = this._tint;
-        this._bodySprite = body;
-        this.addChild(body);
-
+        this._frameSprite = this._buildFrame();
         this.addChild(this.content);
-
-        const close = this._buildCloseButton();
-        close.x = this._width - PADDING - CLOSE_SIZE;
-        close.y = (TITLE_ROW_HEIGHT - CLOSE_SIZE) / 2;
-
-        this.dragHandle = this._buildTitleBar(close.x);
-        this.addChild(this.dragHandle);
-        this.addChild(close);
+        this._buildTitleBar();
     }
 
     /**
-     * The draggable title area: the title text over a transparent hit region, with a decorative
-     * pattern filling the space up to the close button.
-     * @param {number} closeX - left edge of the close button
+     * Builds the frame behind everything else, swallowing presses so they don't reach the map.
      * @returns {Container}
      * @private
      */
-    _buildTitleBar(closeX) {
-        const handle = new Container();
-        handle.hitArea = new Rectangle(0, 0, closeX, TITLE_ROW_HEIGHT);
-
-        const title = new Text({
-            text: this._title,
-            style: {fontFamily: GAME_FONT, fontSize: PANEL_TITLE_FONT_SIZE, fill: this._titleColor, fontWeight: "bold"},
-        });
-        this._titleText = title;
-        title.x = PADDING;
-        title.y = (TITLE_ROW_HEIGHT - title.height) / 2;
-        handle.addChild(title);
-
-        // Trailing pattern right-anchored at the close button, snapped to whole tiles.
-        const trailingRight = closeX - PATTERN_GAP;
-        const trailingWidth = Math.max(Math.floor((trailingRight - title.x - title.width - TITLE_GAP) / PATTERN_TILE) * PATTERN_TILE, 0);
-        if (trailingWidth >= PATTERN_TILE) {
-            handle.addChild(this._patternStrip(trailingRight - trailingWidth, trailingWidth));
-        }
-
-        return handle;
+    _buildFrame() {
+        const frame = UIPanel.frameSprite(this._width, this._height, this._titleColor);
+        swallowClicks(frame, {native: true});
+        this.addChildAt(frame, 0);
+        return frame;
     }
 
     /**
-     * A tiled decorative pattern strip, vertically centered in the title row.
-     * @param {number} x
-     * @param {number} width
-     * @returns {TilingSprite}
+     * The title bar: the draggable title and grip, and the close button at its end.
+     * @returns {void}
      * @private
      */
-    _patternStrip(x, width) {
-        const strip = UIPanel.patternStrip(
-            this._textureCache,
-            Math.floor(width / PATTERN_TILE) * PATTERN_TILE,
-            PATTERN_HEIGHT,
-        );
-        strip.x = x;
-        strip.y = (TITLE_ROW_HEIGHT - PATTERN_HEIGHT) / 2;
-        return strip;
+    _buildTitleBar() {
+        const bar = new Container();
+        bar.position.set(BODY_INSET, BODY_INSET);
+        const barWidth = this._width - BODY_INSET * 2;
+        const close = this._buildCloseButton();
+        close.x = barWidth - CLOSE_WIDTH;
+        close.y = (TITLE_ROW_HEIGHT - CLOSE_HEIGHT) / 2;
+
+        const handle = new Container();
+        handle.hitArea = new Rectangle(0, 0, close.x, TITLE_ROW_HEIGHT);
+        let x = TITLE_PADDING_LEFT;
+        if (this._titleIcon !== null) {
+            const icon = this._titleIcon;
+            icon.width = TITLE_ICON_SIZE;
+            icon.height = TITLE_ICON_SIZE;
+            icon.position.set(x, (TITLE_ROW_HEIGHT - TITLE_ICON_SIZE) / 2);
+            handle.addChild(icon);
+            x += TITLE_ICON_SIZE + TITLE_ICON_GAP;
+        }
+        const title = new Text({
+            text: this._title.toUpperCase(),
+            style: {
+                fontFamily: GAME_FONT,
+                fontSize: PANEL_TITLE_FONT_SIZE,
+                fill: this._titleColor,
+                fontWeight: "600",
+                letterSpacing: PANEL_TITLE_LETTER_SPACING,
+            },
+        });
+        title.position.set(x, Math.round((TITLE_ROW_HEIGHT - title.height) / 2));
+        handle.addChild(title);
+        const gripLeft = x + title.width + GRIP_MARGIN;
+        const gripWidth = close.x - GRIP_MARGIN - gripLeft;
+        if (gripWidth > 0) {
+            const gripHeight = GRIP_ROWS * GRIP_PITCH;
+            const grip = UIPanel.gripSprite(gripWidth, gripHeight);
+            grip.position.set(gripLeft, (TITLE_ROW_HEIGHT - gripHeight) / 2);
+            handle.addChild(grip);
+        }
+        bar.addChild(handle);
+        bar.addChild(close);
+        this.dragHandle = handle;
+        this._titleBar = bar;
+        this.addChild(bar);
     }
 
     /**
+     * A raised plain button with a cross in the title color.
      * @returns {Container}
      * @private
      */
     _buildCloseButton() {
-        const button = new Container();
-        button.cursor = "pointer";
-
-        // Anchored/positioned to its own center so it can shrink in place; the container itself
-        // stays unscaled, since callers position it (and read `.x`) by its top-left corner.
-        const icon = new Sprite(this._textureCache.get(TX_CLOSE));
-        icon.width = CLOSE_SIZE;
-        icon.height = CLOSE_SIZE;
-        const baseScale = {x: icon.scale.x, y: icon.scale.y};
-        icon.anchor = 0.5;
-        icon.position.set(CLOSE_SIZE / 2, CLOSE_SIZE / 2);
-        button.addChild(icon);
-
-        button.on("pointerover", () => icon.tint = 0xEEEEEE);
-        button.on("pointerout", () => {
-            icon.tint = 0xffffff;
-            icon.scale.set(baseScale.x, baseScale.y);
-        });
-        button.on("pointerdown", () => icon.scale.set(baseScale.x * CLOSE_PRESS_SCALE, baseScale.y * CLOSE_PRESS_SCALE));
-        button.on("pointerup", () => icon.scale.set(baseScale.x, baseScale.y));
-        button.on("pointerupoutside", () => icon.scale.set(baseScale.x, baseScale.y));
-        trackTap(button, () => {
+        const buttonFace = buildButtonFace(CLOSE_WIDTH, CLOSE_HEIGHT, ButtonStyle.PLAIN);
+        const arm = CLOSE_CROSS_SIZE / 2;
+        const cross = new Graphics()
+            .moveTo(-arm, -arm)
+            .lineTo(arm, arm)
+            .moveTo(arm, -arm)
+            .lineTo(-arm, arm)
+            .stroke({color: this._titleColor, width: CLOSE_LINE_WIDTH});
+        cross.position.set(CLOSE_WIDTH / 2, (CLOSE_HEIGHT - RAISE_HEIGHT) / 2);
+        buttonFace.cap.addChild(cross);
+        wireButtonPress(buttonFace, () => {
             if (this._onClose !== null) {
                 this._onClose();
             }
-        }, {stopNativePropagation: true});
-        return button;
+        });
+        buttonFace.button.on("pointerdown", (event) => {
+            event.stopPropagation();
+            event.nativeEvent.stopPropagation();
+        });
+        return buttonFace.button;
     }
 }
 

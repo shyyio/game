@@ -1,13 +1,10 @@
 import {KEYBINDING_CONFIRM} from "@/common/KeybindingEntry.js";
-import {PANEL_TINT, ACTIVE_ACCENT} from "@/client/Theme.js";
-import {FRAME_MARGIN, UIPanel} from "@/client/hud/UIPanel.js";
-import {buildPanelButton, hotkeyLabel} from "@/client/hud/panelButton.js";
+import {FRAME_MARGIN} from "@/client/hud/UIPanel.js";
+import {ButtonStyle, buildPanelButton, hotkeyLabel} from "@/client/hud/panelButton.js";
 import {
     AbstractEdgeBarLayer,
     MIN_TEXT_WIDTH,
-    PATTERN_GAP,
     TEXT_PADDING,
-    THIN_PATTERN_WIDTH,
 } from "@/client/hud/AbstractEdgeBarLayer.js";
 import SafeArea from "@/client/SafeArea.js";
 
@@ -78,7 +75,7 @@ export class BottomActionBarLayer extends AbstractEdgeBarLayer {
     }
 
     /**
-     * Builds the bar's content — text inset left, pattern, Confirm rightmost — and the
+     * Builds the bar's content — text left, Confirm rightmost — and the
      * background sized to fit it.
      * @protected
      * @returns {number} the bar's total height
@@ -90,32 +87,19 @@ export class BottomActionBarLayer extends AbstractEdgeBarLayer {
         const contentRight = width - insets.right - FRAME_MARGIN;
 
         const confirmLabel = hotkeyLabel("Confirm", this._keybindings.getKeyByEntry(KEYBINDING_CONFIRM));
-        const button = buildPanelButton(this.textureCache, confirmLabel,
-            ACTIVE_ACCENT, () => this._action.onConfirm());
+        const button = buildPanelButton(confirmLabel,
+            ButtonStyle.PRIMARY, () => this._action.onConfirm());
         button.x = contentRight - button.width;
 
-        const patternX = button.x - PATTERN_GAP - THIN_PATTERN_WIDTH;
-        const insetX = insets.left + FRAME_MARGIN;
-        const insetWidth = Math.max(patternX - PATTERN_GAP - insetX, 0);
-        const textWidth = Math.max(insetWidth - TEXT_PADDING * 2, MIN_TEXT_WIDTH);
+        const textX = insets.left + FRAME_MARGIN + TEXT_PADDING;
+        const textWidth = Math.max(button.x - TEXT_PADDING - textX, MIN_TEXT_WIDTH);
         const text = this._barText(this._action.text, textWidth);
 
         const rowHeight = Math.max(text.height, button.height);
         button.y = contentTop + (rowHeight - button.height) / 2;
         this._addNode(button);
 
-        const pattern = UIPanel.patternStrip(this.textureCache, THIN_PATTERN_WIDTH, rowHeight);
-        pattern.position.set(patternX, contentTop);
-        this._addNode(pattern);
-
-        if (insetWidth > 0) {
-            const inset = UIPanel.insetSprite(this.textureCache, insetWidth, rowHeight, PANEL_TINT);
-            inset.position.set(insetX, contentTop);
-            this._addNode(inset);
-            text.x = insetX + Math.round((insetWidth - text.width) / 2);
-        } else {
-            text.x = Math.round((width - text.width) / 2);
-        }
+        text.x = textX;
         text.y = contentTop + (rowHeight - text.height) / 2;
         this._addNode(text);
 

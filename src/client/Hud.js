@@ -17,7 +17,13 @@ import {FriendsPanelLayer} from "@/client/hud/FriendsPanelLayer.js";
 import {ChunkActionsLayer} from "@/client/hud/ChunkActionsLayer.js";
 import {MapButtonsLayer} from "@/client/hud/MapButtonsLayer.js";
 import {InspectTooltipLayer} from "@/client/hud/InspectTooltipLayer.js";
-import {drawClaimIcon, drawHomeIcon, drawChartIcon, drawSettingsIcon, drawSmileyIcon} from "@/client/hud/icons.js";
+import {
+    CLAIM_GLYPH_TEXTURE_NAME,
+    FRIENDS_GLYPH_TEXTURE_NAME,
+    HOME_GLYPH_TEXTURE_NAME,
+    SETTINGS_GLYPH_TEXTURE_NAME,
+    STATISTICS_GLYPH_TEXTURE_NAME,
+} from "@/client/schematic/hudGlyphs.js";
 import {onUiScaleChange} from "@/client/hud/UiScale.js";
 import {onThemeChange} from "@/client/Theme.js";
 import SafeArea from "@/client/SafeArea.js";
@@ -26,7 +32,7 @@ import {AddFriendMessage, AddFriendByCodeMessage, RemoveFriendMessage} from "@/c
 import {MetricsSubscribeMessage, MetricsUnsubscribeMessage} from "@/common/MetricsMessages.js";
 import {METRICS_ENTRY_TYPE_ITEM_PRODUCED, METRICS_QUERY_SCOPE_OWN} from "@/common/MetricsEntry.js";
 import {ViewMode, FRIENDS_PANEL_REFRESH_THROTTLE_MS} from "@/client/constants.js";
-import {CircleButtonLayer} from "@/client/hud/CircleButtonLayer.js";
+import {CircleButtonLayer, CIRCLE_BUTTON_MARGIN} from "@/client/hud/CircleButtonLayer.js";
 
 /**
  * Always-visible top-right friends button, immediately left of the settings button.
@@ -37,7 +43,7 @@ class FriendsButtonLayer extends CircleButtonLayer {
      * @param {Application} app
      */
     constructor(app) {
-        super(app, drawSmileyIcon);
+        super(app, FRIENDS_GLYPH_TEXTURE_NAME);
     }
 
     /**
@@ -58,7 +64,7 @@ class SettingsButtonLayer extends CircleButtonLayer {
      * @param {Application} app
      */
     constructor(app) {
-        super(app, drawSettingsIcon);
+        super(app, SETTINGS_GLYPH_TEXTURE_NAME);
     }
 }
 
@@ -71,7 +77,7 @@ class ProductionButtonLayer extends CircleButtonLayer {
      * @param {Application} app
      */
     constructor(app) {
-        super(app, drawChartIcon);
+        super(app, STATISTICS_GLYPH_TEXTURE_NAME);
     }
 
     /**
@@ -150,6 +156,7 @@ export class Hud {
         this._buildOverlays();
         this._buildChunkActions();
         this._collectThemedLayers();
+        this._layoutToolbarTop();
         this._stopThemeListener = onThemeChange(() => this._restyle());
         this._stopUiScaleListener = onUiScaleChange(() => this._rescale());
         this._client.keybindings.notifyChange(() => this._rebuildKeyHints());
@@ -168,7 +175,7 @@ export class Hud {
         this.rotateButtonsLayer = new RotateButtonsLayer(app, viewport);
         // Bottom-center tool bar; the host feeds it the tool list and reacts to selection.
         this.toolbarLayer = new ToolbarLayer(app, viewport, this._client.keybindings);
-        this.toolbarLayer.onReorder(tools => this._client.setModToolOrder(tools));
+        this.toolbarLayer.onReorder(entries => this._client.setToolOrder(entries));
     }
 
     /**
@@ -251,6 +258,7 @@ export class Hud {
             }
             this._topBarHeight = height;
             this._layoutTopLeft();
+            this._layoutToolbarTop();
         });
     }
 
@@ -275,8 +283,8 @@ export class Hud {
         this.inspectTooltipLayer = new InspectTooltipLayer(app, itemInspectLayer, modRegistry.items);
         // Contextual map-mode buttons (bottom-right): chunk administration entry and home.
         this.mapButtonsLayer = new MapButtonsLayer(app);
-        this.mapButtonsLayer.addButton("claimSelection", drawClaimIcon, () => this._client.claimSelection.toggle());
-        this.mapButtonsLayer.addButton("home", drawHomeIcon, () => this._client.camera.glideHome());
+        this.mapButtonsLayer.addButton("claimSelection", CLAIM_GLYPH_TEXTURE_NAME, () => this._client.claimSelection.toggle());
+        this.mapButtonsLayer.addButton("home", HOME_GLYPH_TEXTURE_NAME, () => this._client.camera.glideHome());
     }
 
     /**
@@ -396,14 +404,11 @@ export class Hud {
         this.inspectPanelLayer.items = modRegistry.items;
         this.inspectPanelLayer.viewport = viewport;
         this.inspectPanelLayer.onClose(objectRef => this._client.unInspectObject(objectRef));
-        this.statusLayer.textureCache = textureCache;
-        this.statusLayer.rebuildBackground();
         this._layoutTopLeft();
         this.topStatusBar.textureCache = textureCache;
         this.topStatusBar.rebuildBackground();
         this.bottomActionBar.textureCache = textureCache;
         this.bottomActionBar.rebuildBackground();
-        this.noticeLayer.textureCache = textureCache;
         this.confirmDialogLayer.textureCache = textureCache;
         this.chunkActionsLayer.textureCache = textureCache;
         // A chunk can be selected before the textures land, which skips the stack's build.
@@ -413,6 +418,11 @@ export class Hud {
         this.friendsPanelLayer.anchorButton = this.friendsButtonLayer;
         this.productionPanelLayer.textureCache = textureCache;
         this.productionPanelLayer.anchorButton = this.productionButtonLayer;
+        this.settingsButtonLayer.textureCache = textureCache;
+        this.friendsButtonLayer.textureCache = textureCache;
+        this.productionButtonLayer.textureCache = textureCache;
+        this.mapButtonsLayer.textureCache = textureCache;
+        this.rotateButtonsLayer.textureCache = textureCache;
         app.stage.addChild(this.versionWatermarkLayer);
         app.stage.addChild(this._client.centerLock.markerLayer);
         app.stage.addChild(this.mapButtonsLayer);
@@ -492,5 +502,15 @@ export class Hud {
         const {app} = this._client;
         this._restyle();
         app.renderer.emit("resize", app.screen.width, app.screen.height);
+        this._layoutToolbarTop();
+    }
+
+    /**
+     * Keeps the open toolbar drawer below the round buttons along the top edge.
+     * @private
+     * @returns {void}
+     */
+    _layoutToolbarTop() {
+        this.toolbarLayer.setTopClearance(this.settingsButtonLayer.bottomY + CIRCLE_BUTTON_MARGIN);
     }
 }

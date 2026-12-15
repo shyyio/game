@@ -1,18 +1,20 @@
 import {Text} from "pixi.js";
 import {GAME_FONT} from "@/client/constants.js";
-import {PANEL_TINT_TEXT} from "@/client/Theme.js";
+import {PANEL_TINT_TEXT, SUBHEADER_TEXT, MUTED_TEXT} from "@/client/Theme.js";
 
 export const TextRole = {
+    SUBHEADER: "subheader",
     HEADER: "header",
     BODY: "body",
+    NUMBER: "number",
     MUTED: "muted",
     CAPTION: "caption",
 };
 
-export const PANEL_TEXT_SIZE = 15;
+export const PANEL_TEXT_SIZE = 13;
+const SUBHEADER_SIZE = 11;
+const SUBHEADER_LETTER_SPACING = 0.88;
 const CAPTION_SIZE = 12;
-// Dimmed as far as the high-contrast theme's AAA ratio allows.
-const DIMMED_ALPHA = 0.7;
 const ELLIPSIS = "…";
 
 /**
@@ -21,27 +23,41 @@ const ELLIPSIS = "…";
  * @returns {object} a pixi text style
  */
 function styleFor(role) {
+    if (role === TextRole.SUBHEADER) {
+        return {
+            fontFamily: GAME_FONT,
+            fontSize: SUBHEADER_SIZE,
+            fill: SUBHEADER_TEXT,
+            fontWeight: "500",
+            letterSpacing: SUBHEADER_LETTER_SPACING,
+        };
+    }
     if (role === TextRole.HEADER) {
-        return {fontFamily: GAME_FONT, fontSize: PANEL_TEXT_SIZE, fill: PANEL_TINT_TEXT, fontWeight: "bold"};
+        return {fontFamily: GAME_FONT, fontSize: PANEL_TEXT_SIZE, fill: PANEL_TINT_TEXT, fontWeight: "600"};
+    }
+    if (role === TextRole.NUMBER) {
+        return {fontFamily: GAME_FONT, fontSize: PANEL_TEXT_SIZE, fill: PANEL_TINT_TEXT, fontWeight: "500"};
+    }
+    if (role === TextRole.MUTED) {
+        return {fontFamily: GAME_FONT, fontSize: PANEL_TEXT_SIZE, fill: MUTED_TEXT};
     }
     if (role === TextRole.CAPTION) {
-        return {fontFamily: GAME_FONT, fontSize: CAPTION_SIZE, fill: PANEL_TINT_TEXT};
+        return {fontFamily: GAME_FONT, fontSize: CAPTION_SIZE, fill: MUTED_TEXT};
     }
     return {fontFamily: GAME_FONT, fontSize: PANEL_TEXT_SIZE, fill: PANEL_TINT_TEXT};
 }
 
 /**
- * A Text styled for its panel role; MUTED and CAPTION additionally dim alpha.
+ * A Text styled for its panel role; a subheader reads in capitals.
  * @param {string} label
  * @param {string} role - a TextRole value
  * @returns {Text}
  */
 export function panelText(label, role) {
-    const text = new Text({text: label, style: styleFor(role)});
-    if (role === TextRole.MUTED || role === TextRole.CAPTION) {
-        text.alpha = DIMMED_ALPHA;
+    if (role === TextRole.SUBHEADER) {
+        return new Text({text: label.toUpperCase(), style: styleFor(role)});
     }
-    return text;
+    return new Text({text: label, style: styleFor(role)});
 }
 
 /**

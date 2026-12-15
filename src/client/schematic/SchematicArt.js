@@ -2,6 +2,8 @@ import {TILE_SIZE} from "@/client/constants.js";
 import {DrawnTextureEntry} from "@/client/schematic/DrawnTextureEntry.js";
 import {collectSymbolTextures} from "@/client/schematic/objectSymbols.js";
 import {collectItemGlyphTextures} from "@/client/schematic/itemGlyphs.js";
+import {collectHudGlyphTextures} from "@/client/schematic/hudGlyphs.js";
+import {collectCircleButtonTextures} from "@/client/schematic/circleButtonTextures.js";
 import {collectResourceIconTextures} from "@/client/schematic/resourceIconTextures.js";
 import {WORKER} from "@/common/schematicPalette.js";
 
@@ -45,6 +47,12 @@ export function collectDrawnTextures(modRegistry) {
         }
     }
     for (const entry of collectItemGlyphTextures(modRegistry.items)) {
+        entries.push(entry);
+    }
+    for (const entry of collectHudGlyphTextures()) {
+        entries.push(entry);
+    }
+    for (const entry of collectCircleButtonTextures()) {
         entries.push(entry);
     }
     for (let frame = 0; frame < WORKER_FRAME_COUNT; frame += 1) {

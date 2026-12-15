@@ -171,6 +171,8 @@ export class ObjectType {
      * @param [config.toolId] {number|null} hand-authored stable identity for this type's derived
      *     placement tool (see AbstractTool#id); required unless bespokeClient, or the type never
      *     reaches Client._buildBundles (a sim-only test fixture)
+     * @param [config.toolSection] {string|null} the toolbar section its tool sits in, required with
+     *     a toolId; mods naming the same section share it
      * @param [config.conveys] {number|null} what this transport carries (CONVEYS_ITEM/CONVEYS_FLUID);
      *     null for non-transport types
      * @param [config.signalPin] {SignalPinDefinition|null} where a signal trace joins it to a logic
@@ -197,6 +199,7 @@ export class ObjectType {
         tapAction=null,
         bespokeClient=false,
         toolId=null,
+        toolSection=null,
         conveys=null,
         signalPin=null,
         initialPlacementLimit=null,
@@ -204,6 +207,9 @@ export class ObjectType {
     }) {
         if (ObjectGeometries[geometry] === undefined) {
             throw new Error(`Unknown object geometry "${geometry}"`);
+        }
+        if (toolId !== null && toolSection === null) {
+            throw new Error(`${name} has a tool but no toolSection`);
         }
         this.name = name;
         this.inputPorts = inputPorts;
@@ -231,6 +237,7 @@ export class ObjectType {
         }
         this.bespokeClient = bespokeClient;
         this.toolId = toolId;
+        this.toolSection = toolSection;
         this.conveys = conveys;
         this.signalPin = signalPin;
         this.initialPlacementLimit = initialPlacementLimit;

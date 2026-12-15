@@ -23,6 +23,9 @@ import {
     CONVEYS_FLUID,
     LaneCreatedEvent,
     Mouse,
+    HoverTooltip,
+    TooltipSide,
+    HudLayer,
 } from "@spup/sdk/client";
 import {LANE_LEVEL_SURFACE, LANE_LEVEL_BURIED, LANE_LEVEL_ELEVATED_1} from "@spup/sdk";
 
@@ -51,6 +54,7 @@ export class LogisticsClientMod extends AbstractClientMod {
         }
         // Screen-space terminal panel, built in init.
         this._terminalConfigLayer = null;
+        this._terminalTooltip = null;
         // The one belt tool, held so a tap on a belt can open it on that belt's level.
         this._beltTool = null;
     }
@@ -101,7 +105,9 @@ export class LogisticsClientMod extends AbstractClientMod {
      */
     init(client) {
         client.cache.register("logistics", LOGISTICS_SCHEMA, new LogisticsWriter(client.cache, client.session));
-        this._terminalConfigLayer = new LogicTerminalConfigLayer(client.app, client.cache, client.modRegistry);
+        // Over the panel the hovered button sits in.
+        this._terminalTooltip = new HoverTooltip(client.app, TooltipSide.BELOW, HudLayer.POPOVER);
+        this._terminalConfigLayer = new LogicTerminalConfigLayer(client.app, client.cache, client.modRegistry, this._terminalTooltip);
         client.objects.onSet(entry => {
             if (isBeltType(entry.data.type)) {
                 this._onBeltSet(entry);
@@ -128,7 +134,7 @@ export class LogisticsClientMod extends AbstractClientMod {
      * @returns {Container[]}
      */
     hudLayers(client) {
-        return [this._terminalConfigLayer];
+        return [this._terminalConfigLayer, this._terminalTooltip];
     }
 
     /**

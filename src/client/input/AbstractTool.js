@@ -1,6 +1,9 @@
 import {Direction} from "@/common/constants.js";
 import {NotImplementedError} from "@/common/error.js";
 
+// The section the core edit tools sit in.
+export const TOOL_SECTION_TOOLS = "Tools";
+
 /**
  * One action a tool offers while it is active: a top status bar button and the rebindable key
  * that fires it.
@@ -77,6 +80,15 @@ export class AbstractTool {
      * @returns {number}
      */
     get id() {
+        throw new NotImplementedError();
+    }
+
+    /**
+     * The toolbar section it sits in; tools naming the same section share it.
+     * @abstract
+     * @returns {string}
+     */
+    get toolSection() {
         throw new NotImplementedError();
     }
 

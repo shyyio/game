@@ -1,9 +1,8 @@
 import {
-    ACTIVE_ACCENT,
+    ButtonStyle,
     ConnectedPanelLayer,
     ManagedPanel,
     PANEL_SCREEN_MARGIN,
-    PANEL_TINT,
     PANEL_TITLE_TEXT,
     ROW_HEIGHT,
     TILE_SIZE,
@@ -132,7 +131,6 @@ export class NotePanelLayer extends ConnectedPanelLayer {
             textureCache: this.textureCache,
             title: this._title(target),
             titleColor: PANEL_TITLE_TEXT,
-            tint: PANEL_TINT,
             width: PANEL_WIDTH,
             onClose: () => this._notes.closeEditor(),
         }, this._positionBeside(target), stack => this._buildBody(stack, target));
@@ -210,9 +208,9 @@ export class NotePanelLayer extends ConnectedPanelLayer {
      * @returns {void}
      */
     _buildButtons(row, target) {
-        row.pushLeft(buildPanelButton(this.textureCache, "Back", PANEL_TINT, () => this._notes.closeEditor()));
+        row.pushLeft(buildPanelButton("Back", ButtonStyle.PLAIN, () => this._notes.closeEditor()));
         if (target.mode !== NOTE_EDITOR_MODE_PLACE) {
-            row.pushLeft(buildPanelButton(this.textureCache, "Delete", PANEL_TINT, () => {
+            row.pushLeft(buildPanelButton("Delete", ButtonStyle.PLAIN, () => {
                 this._session.sendMessage(new NoteDeleteMessage(target.tileX, target.tileY));
                 this._notes.closeEditor();
             }));
@@ -220,7 +218,7 @@ export class NotePanelLayer extends ConnectedPanelLayer {
         if (this._input === null) {
             return;
         }
-        row.pushLeft(buildPanelButton(this.textureCache, "Save", ACTIVE_ACCENT, () => this._save(target)));
+        row.pushLeft(buildPanelButton("Save", ButtonStyle.PRIMARY, () => this._save(target)));
     }
 
     /**

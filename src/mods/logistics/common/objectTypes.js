@@ -39,6 +39,10 @@ import {GateBehavior} from "../sim/GateBehavior.js";
 import {TraceBehavior} from "../sim/TraceBehavior.js";
 import {LogicTerminalBehavior} from "../sim/LogicTerminalBehavior.js";
 
+// The toolbar sections this mod's tools sit in.
+export const TOOL_SECTION_LOGISTICS = "Logistics";
+const TOOL_SECTION_SIGNALS = "Signals";
+
 // One ObjectType per belt kind (the objectTypeId carries the kind on the wire); `bespokeClient` opts
 // out of the derived bundles since BeltDrawLayer/BeltTool stay bespoke.
 class BeltObjectType extends ObjectType {
@@ -269,6 +273,7 @@ function getArmMaskByPorts(ports, connectedNames) {
 export const SplitterType = new SplitterObjectType({
     name: "Splitter",
     toolId: 4,
+    toolSection: TOOL_SECTION_LOGISTICS,
     inputPorts: [
         new PortDefinition("inputPortA", {x: 0, y: 0, direction: Direction.UP}),
         new PortDefinition("inputPortB", {x: 1, y: 0, direction: Direction.UP}),
@@ -309,6 +314,7 @@ class RoadObjectType extends ObjectType {
 export const RoadType = new RoadObjectType({
     name: "Road",
     toolId: 5,
+    toolSection: TOOL_SECTION_LOGISTICS,
     geometry: "1x1",
     mapColor: ROAD_EDGE,
     drawLayerIndex: DRAW_LAYER_ROAD,
@@ -354,6 +360,7 @@ class GateObjectType extends ObjectType {
 export const GateType = new GateObjectType({
     name: "Gate",
     toolId: 28,
+    toolSection: TOOL_SECTION_SIGNALS,
     inputPorts: [new PortDefinition("inputPort", {x: 0, y: 0, direction: Direction.UP})],
     outputPorts: [new PortDefinition("outputPort", {x: 0, y: -1, direction: Direction.UP})],
     internalPorts: [new PortDefinition("internalPort")],
@@ -417,6 +424,7 @@ class TraceObjectType extends ObjectType {
 export const TraceType = new TraceObjectType({
     name: "Trace",
     toolId: 30,
+    toolSection: TOOL_SECTION_SIGNALS,
     geometry: "1x1",
     mapColor: SIGNAL,
     drawLayerIndex: DRAW_LAYER_TRACE,
@@ -450,6 +458,7 @@ const openTerminalConfig = (entry, session, client) => client.cache.writer("logi
 export const LogicTerminalType = new ObjectType({
     name: "LogicTerminal",
     toolId: 29,
+    toolSection: TOOL_SECTION_SIGNALS,
     geometry: "1x1",
     directional: false,
     label: "Logic Terminal",
@@ -461,6 +470,7 @@ export const LogicTerminalType = new ObjectType({
 export const HousingType = new ObjectType({
     name: "Housing",
     toolId: 6,
+    toolSection: TOOL_SECTION_LOGISTICS,
     geometry: "2x2",
     directional: false,
     label: "Housing",

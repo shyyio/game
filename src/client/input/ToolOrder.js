@@ -1,3 +1,6 @@
+// The toolbar's Inspect tile, ordered among the tools.
+export const INSPECT_TOOL_ID = 0;
+
 /**
  * Reorders `tools` to match `orderedIds` (a player's stored preference): known ids sort by their
  * stored position, unknown/new tools (a mod update, or a first-ever sync) append at the end in

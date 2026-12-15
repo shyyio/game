@@ -24,7 +24,7 @@ import {
     getBeltKindByLevelsOrNull,
     getBeltKindEntryByKind,
 } from "../common/constants.js";
-import {getBeltTypeByKind, getLayerByBeltType, isBeltType} from "../common/objectTypes.js";
+import {getBeltTypeByKind, getLayerByBeltType, isBeltType, TOOL_SECTION_LOGISTICS} from "../common/objectTypes.js";
 import {
     inferBeltParent,
     inferElevatedBeltParent,
@@ -96,6 +96,10 @@ export class BeltTool extends AbstractTool {
 
     get label() {
         return "Belt";
+    }
+
+    get toolSection() {
+        return TOOL_SECTION_LOGISTICS;
     }
 
     get id() {

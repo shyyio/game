@@ -29,7 +29,8 @@ export const HudLayer = {
     ROTATE_CONTROL: 1000,
 
     /**
-     * The docked top and bottom bars.
+     * The docked top and bottom bars, and the toolbar, whose open drawer covers the standing
+     * controls.
      */
     EDGE_BAR: 9000,
 

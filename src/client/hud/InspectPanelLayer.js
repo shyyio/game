@@ -2,7 +2,9 @@ import {EMPTY} from "@/sim/AbstractComponent.js";
 import {UIPanel} from "@/client/hud/UIPanel.js";
 import {InspectContent, inspectContentHeight} from "@/client/hud/InspectContent.js";
 import {SlotTooltip} from "@/client/hud/SlotTooltip.js";
-import {PANEL_TINT, PANEL_TITLE_TEXT} from "@/client/Theme.js";
+import {Sprite} from "pixi.js";
+import {SELECTION_TEAL} from "@/client/Theme.js";
+import {getIconTextureNameByType} from "@/client/schematic/objectSymbols.js";
 import {ConnectedPanelLayer} from "@/client/hud/ConnectedPanelLayer.js";
 
 const PANEL_WIDTH = 375;
@@ -29,18 +31,18 @@ export class InspectPanelLayer extends ConnectedPanelLayer {
             } else {
                 const entry = objects.get(objectRef);
                 let machineTile = undefined;
-                let title = `Machine #${objectRef}`;
+                let objectType = null;
                 let lastProduced = undefined;
                 if (entry !== null) {
                     machineTile = {x: entry.tileX, y: entry.tileY};
-                    title = entry.data.type.label;
+                    objectType = entry.data.type;
                     // EMPTY before a producer's first delivery, and for anything that produces nothing.
                     const product = entry.productItemTypeId;
                     if (product !== EMPTY) {
                         lastProduced = product;
                     }
                 }
-                this.apply(heartbeat, lastProduced, machineTile, title);
+                this.apply(heartbeat, lastProduced, machineTile, objectType);
             }
         });
         /**
@@ -73,14 +75,14 @@ export class InspectPanelLayer extends ConnectedPanelLayer {
      * @param {InspectHeartbeatState} event
      * @param {number|undefined} lastProduced - the machine's last produced item, for the output fallback
      * @param {{x: number, y: number}|undefined} machineTile - the machine's tile position, for the connectors
-     * @param {string} title - the machine's object type label
+     * @param {ObjectType|null} objectType - the machine's type, null while its object is unknown
      */
-    apply(event, lastProduced, machineTile, title) {
+    apply(event, lastProduced, machineTile, objectType) {
         const key = String(event.objectRef);
         let entry = this._panels.get(key);
         if (entry === undefined) {
             // Height comes from the first snapshot (workerCost is a type constant, so a worker row never appears later).
-            const panel = this._createPanel(event.objectRef, UIPanel.heightForContent(inspectContentHeight(event)), title);
+            const panel = this._createPanel(event.objectRef, UIPanel.heightForContent(inspectContentHeight(event)), objectType);
             const content = new InspectContent(event, panel.contentWidth, this.textureCache, this.items, this._tooltip);
             panel.addContent(content);
             entry = new InspectPanelEntry(panel, content);
@@ -102,7 +104,7 @@ export class InspectPanelLayer extends ConnectedPanelLayer {
      */
     restyle() {
         for (const entry of this._panels.values()) {
-            entry.panel.restyle(PANEL_TINT, PANEL_TITLE_TEXT);
+            entry.panel.restyle(SELECTION_TEAL);
             entry.content.restyle();
         }
         this._tooltip.restyle();
@@ -126,18 +128,24 @@ export class InspectPanelLayer extends ConnectedPanelLayer {
     /**
      * @param {number} objectRef
      * @param {number} height - the panel's outer height for this machine's content
-     * @param {string} title
+     * @param {ObjectType|null} objectType
      * @returns {UIPanel}
      * @private
      */
-    _createPanel(objectRef, height, title) {
+    _createPanel(objectRef, height, objectType) {
         const index = this._panels.size;
+        let title = `Machine #${objectRef}`;
+        let titleIcon = null;
+        if (objectType !== null) {
+            title = objectType.label;
+            titleIcon = new Sprite(this.textureCache.get(getIconTextureNameByType(this.textureCache, objectType)));
+        }
+        // The selected building's window: teal like the world's selection, led by the building's icon.
         const panel = new UIPanel({
             app: this._app,
-            textureCache: this.textureCache,
             title,
-            titleColor: PANEL_TITLE_TEXT,
-            tint: PANEL_TINT,
+            titleIcon,
+            titleColor: SELECTION_TEAL,
             width: PANEL_WIDTH,
             height,
             onClose: () => {

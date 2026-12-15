@@ -1,20 +1,24 @@
 import {CanvasTextMetrics, Container, Graphics, Rectangle, Text, TextStyle} from "pixi.js";
 import {GAME_FONT} from "@/client/constants.js";
-import {PANEL_BORDER, ACTIVE_ACCENT} from "@/client/Theme.js";
+import {MUTED_TEXT, ACTIVE_ACCENT, ACCENT_EDGE, SHADOW_COLOR, PANEL_TINT_TEXT} from "@/client/Theme.js";
 import {DomOverlay} from "@/client/hud/DomOverlay.js";
 import {isTopmostAt} from "@/client/layers/pixiUtils.js";
 
 // Exported for the contrast audit.
-export const FONT_SIZE = 15;
+export const FONT_SIZE = 13;
 export const BOX_FILL = 0xffffff;
-export const BOX_FILL_ALPHA = 0.85;
-export const TEXT_COLOR = 0x000000;
-// As light as a placeholder can go and still clear AAA on the box's near-white fill.
+export const BOX_FILL_ALPHA = 1;
+// As light as a placeholder can go and still clear AAA on the box's white fill.
 export const PLACEHOLDER_COLOR = 0x565656;
 
-const PADDING_X = 8;
-const BORDER_WIDTH = 2;
-const CORNER_RADIUS = 4;
+const PADDING_X = 10;
+const BORDER_WIDTH = 1;
+const BOX_RADIUS = 2;
+// The field is sunk: its top edge sits in shadow.
+const SHADE_HEIGHT = 2;
+const SHADE_ALPHA = 0.14;
+// Keyboard focus rings the field in amber, just inside its rule.
+const FOCUS_RING_WIDTH = 3;
 const SELECTION_COLOR = 0xb4d5fe;
 const CARET_WIDTH = 2;
 // Half the blink period; the caret shows solid for this long, then hides for as long.
@@ -180,7 +184,7 @@ export class TextInput extends Container {
         this._box = new Graphics();
         this.addChild(this._box);
 
-        this._style = new TextStyle({fontFamily: GAME_FONT, fontSize: FONT_SIZE, fill: TEXT_COLOR});
+        this._style = new TextStyle({fontFamily: GAME_FONT, fontSize: FONT_SIZE, fill: PANEL_TINT_TEXT});
         // Measured off a reference string: an empty Text has no height, and the caret still needs one.
         this._lineHeight = CanvasTextMetrics.measureText("Mg", this._style).height;
         this._textY = (this._height - this._lineHeight) / 2;
@@ -444,10 +448,20 @@ export class TextInput extends Container {
         // exactly the size it was built at, and a row laying it out gets the width it asked for.
         const inset = BORDER_WIDTH / 2;
         this._box.clear();
+        const ruleColor = this._focused ? ACCENT_EDGE : MUTED_TEXT;
         this._box
-            .roundRect(inset, inset, this._width - BORDER_WIDTH, this._height - BORDER_WIDTH, CORNER_RADIUS)
+            .roundRect(inset, inset, this._width - BORDER_WIDTH, this._height - BORDER_WIDTH, BOX_RADIUS)
             .fill({color: BOX_FILL, alpha: BOX_FILL_ALPHA})
-            .stroke({color: this._focused ? ACTIVE_ACCENT : PANEL_BORDER, width: BORDER_WIDTH});
+            .rect(BORDER_WIDTH, BORDER_WIDTH, this._width - BORDER_WIDTH * 2, SHADE_HEIGHT)
+            .fill({color: SHADOW_COLOR, alpha: SHADE_ALPHA})
+            .roundRect(inset, inset, this._width - BORDER_WIDTH, this._height - BORDER_WIDTH, BOX_RADIUS)
+            .stroke({color: ruleColor, width: BORDER_WIDTH});
+        if (this._focused) {
+            const ringInset = BORDER_WIDTH + FOCUS_RING_WIDTH / 2;
+            this._box
+                .rect(ringInset, ringInset, this._width - ringInset * 2, this._height - ringInset * 2)
+                .stroke({color: ACTIVE_ACCENT, width: FOCUS_RING_WIDTH});
+        }
     }
 
     /**
@@ -485,7 +499,7 @@ export class TextInput extends Container {
         } else {
             this._caret.clear()
                 .rect(caretX, this._textY, CARET_WIDTH, this._lineHeight)
-                .fill(TEXT_COLOR);
+                .fill(PANEL_TINT_TEXT);
             this._caret.visible = this._caretOn;
         }
 
@@ -494,7 +508,7 @@ export class TextInput extends Container {
             const to = this._getOffsetByIndex(this._composition.start + this._composition.length);
             this._compositionLine
                 .rect(from, this._textY + this._lineHeight, to - from, COMPOSITION_UNDERLINE_HEIGHT)
-                .fill(TEXT_COLOR);
+                .fill(PANEL_TINT_TEXT);
         }
         this._scrollTo(caretX);
     }

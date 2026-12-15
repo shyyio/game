@@ -1,56 +1,88 @@
-import {Container, Sprite, Text, Rectangle, FederatedPointerEvent} from "pixi.js";
+import {Container, Graphics, Sprite, Text, Rectangle, FederatedPointerEvent} from "pixi.js";
 import Haptics from "@/client/Haptics.js";
 import {GAME_FONT} from "@/client/constants.js";
-import {PANEL_TINT_TEXT, PANEL_TINT, LIMIT_REACHED_TEXT} from "@/client/Theme.js";
+import {
+    PANEL_TINT,
+    PANEL_TINT_TEXT,
+    WELL_TINT,
+    MUTED_TEXT,
+    SLOT_BORDER,
+    WELL_BORDER,
+    FRAME_LINE,
+    ACTIVE_ACCENT,
+    ACCENT_EDGE,
+    ON_ACCENT,
+} from "@/client/Theme.js";
 import {Tween, easeOutBack, easeInCubic} from "@/client/layers/Tween.js";
 import ReducedMotion from "@/client/ReducedMotion.js";
 import Mobile from "@/client/Mobile.js";
+import SafeArea from "@/client/SafeArea.js";
+import {HudLayer} from "@/client/hud/HudLayer.js";
 import {UIPanel} from "@/client/hud/UIPanel.js";
-import {slotFrameSprite} from "@/client/hud/slotFrame.js";
-import {addSlotHighlight} from "@/client/hud/slotHighlight.js";
-import {fitIcon, swallowClicks, trackTap, trackWindowDrag} from "@/client/layers/pixiUtils.js";
-import {TOOLBAR_SLOT_SIZE as SLOT_SIZE} from "@/client/hud/UiScale.js";
+import {FRAME_BORDER_WIDTH, RAISE_HEIGHT, RULE_WIDTH, hardShadowSprite, slotSprite, drawFlatFace, drawRaisedEdge} from "@/client/hud/slotFrame.js";
+import {fitIconScale, swallowClicks, trackTap, trackWindowDrag} from "@/client/layers/pixiUtils.js";
+import {TOOL_TILE_WIDTH as TILE_WIDTH, TOOL_TILE_HEIGHT as TILE_HEIGHT} from "@/client/hud/UiScale.js";
 import {ToolGrid} from "@/client/hud/ToolGrid.js";
+import {INSPECT_GLYPH_TEXTURE_NAME} from "@/client/schematic/hudGlyphs.js";
 import {ToolReorderMode} from "@/client/hud/ToolReorderMode.js";
 import {TapRecognizer} from "@/client/input/TapRecognizer.js";
 import {KEYBINDING_TOOL_SLOTS} from "@/common/KeybindingEntry.js";
-import {keyLabel} from "@/client/hud/panelButton.js";
+import {applyToolOrder, moveWithin, INSPECT_TOOL_ID} from "@/client/input/ToolOrder.js";
+import {TOOL_SECTION_TOOLS} from "@/client/input/AbstractTool.js";
+import {ScrollView} from "@/client/hud/ScrollView.js";
+import {buildKeycap, keyLabel, drawDashedRect} from "@/client/hud/panelButton.js";
 import {formatCount} from "@/common/util.js";
 
-// Inset of the icon sprite from the slot's edges.
-const ICON_PADDING = 7;
-const LABEL_GAP = 0;
-const LABEL_SIZE = 15;
-const LIMIT_TEXT_SIZE = 13;
-const LIMIT_TEXT_STROKE = 2;
-const LIMIT_TEXT_INSET = 3;
+// The icon sits in a box, the label under it; a stocked tile shrinks the box to keep a margin
+// over its strip.
+const ICON_BOX = 36;
+const STOCKED_CONTENT_MARGIN = 3;
+const LABEL_GAP = 2;
+export const TOOL_LABEL_SIZE = 11;
+const LABEL_LINE_HEIGHT = 12;
+const LABEL_PADDING_X = 2;
+// The stock strip across a tile's bottom.
+const COUNT_STRIP_HEIGHT = 15;
+export const TOOL_COUNT_SIZE = 10;
+// The keycap overhangs the tile's top-right corner.
+export const KEYCAP_SIZE = 10;
+const KEYCAP_OVERHANG_TOP = 5;
+const KEYCAP_OVERHANG_RIGHT = 3;
+// The selected tile carries a dark bar inside its bottom edge.
+const SELECTED_BAR_HEIGHT = 4;
+// A hovered tile lifts.
+const HOVER_LIFT = 2;
+// A sprite tint that leaves the texture's colors as drawn.
+const UNTINTED = 0xffffff;
+// A tool with nothing left to place fades.
+const OUT_OF_STOCK_ALPHA = 0.45;
 // Toolbar slot bindings cover the first this-many mod tools.
 export const TOOL_SHORTCUT_COUNT = KEYBINDING_TOOL_SLOTS.length;
-// Reserved height for the label under each slot (up to 2 wrapped lines), so cells align regardless of text.
-const LABEL_HEIGHT = 34;
-const CELL_GAP = 12;
-const ROW_GAP = 12;
-const MARGIN_BOTTOM = 6;
-// Tools on the visible top row; rest overflow into drawer rows. Fixed on mobile, grows on desktop.
-const MIN_BAR_TOOLS = 4;
-// Desktop upper bound on visible top-row tools, reached only on wide-enough screens.
-const MAX_BAR_TOOLS_DESKTOP = 10;
+const CELL_GAP = 5;
+const ROW_GAP = 5;
+// Tiles in the favorites row: fixed on mobile, growing with the screen on desktop.
+const MIN_FAVORITES = 5;
+const MAX_FAVORITES_DESKTOP = 9;
+const FAVORITES_TITLE = "Favorites";
 // Screen margin kept clear on each side when sizing the desktop bar.
 const SIDE_MARGIN = 40;
-// Inset of the cells from the enclosing panel edge.
-const PANEL_PADDING = 10;
-// Gap between the outer frame and the sunken inset body (matches the inspect panel's body margin).
-const INSET_MARGIN = 6;
-// Vertical drawer-toggle strip on the panel's left, as thick as the UIPanel title bar.
-const STRIP_WIDTH = 25;
-// Gap between the strip and the inset body's left edge.
-const STRIP_GAP = 6;
-// Left edge of the inset body: past the strip and its gap.
-const INSET_LEFT = PANEL_PADDING + STRIP_WIDTH + STRIP_GAP;
-// Left padding inside the inset before the first cell column.
-const INSET_PADDING = 12;
+// Clearance a toolbar too big for the screen keeps from its edges once shrunk.
+export const TOOLBAR_SCREEN_MARGIN = 8;
+// The frame's padding inside its outline.
+const FRAME_PADDING = 6;
+// The drawer handle on the frame's left.
+const HANDLE_WIDTH = 30;
+const HANDLE_GAP = 6;
+const CHEVRON_SIZE = 10;
+const CHEVRON_LINE_WIDTH = 2.5;
+// The well holding the grid, and the grid's padding inside it.
+const WELL_LEFT = FRAME_BORDER_WIDTH + FRAME_PADDING + HANDLE_WIDTH + HANDLE_GAP;
+const WELL_PADDING = 6;
 // Left edge of the cell grid.
-const GRID_LEFT = INSET_LEFT + INSET_PADDING;
+const GRID_LEFT = WELL_LEFT + WELL_PADDING;
+const GRID_TOP = FRAME_BORDER_WIDTH + FRAME_PADDING + WELL_PADDING;
+// What shows of the panel below the top row's tiles.
+const TOP_ROW_BOTTOM = WELL_PADDING + FRAME_PADDING + FRAME_BORDER_WIDTH;
 // Duration of the drawer open/close slide tween.
 const SLIDE_DURATION_MS = 230;
 // Hold time before a press on a mod-tool cell picks it up for a reorder drag, instead of a tap.
@@ -60,30 +92,267 @@ const REORDER_MOVE_CANCEL_PX = 8;
 // Open-slide overshoot as a fraction of the slide; panel bottom is bled by this much to cover it.
 const OPEN_OVERSHOOT = 0.2;
 const DRAWER_BOTTOM_PAD = 12;
+// The drop marker in the gap before a dragged tile's place.
+const DROP_BAR_WIDTH = 4;
+// The bar centers in the gap before the place.
+const DROP_BAR_OFFSET = (CELL_GAP + DROP_BAR_WIDTH) / 2;
+// A dragged tile tilts.
+const DRAG_TILT = -0.07;
+const DRAG_BORDER_WIDTH = 2;
+const DRAG_SHADOW_OFFSET = 7;
+const DRAG_SHADOW_ALPHA = 0.3;
+// The handle's grips sit above and below its chevron.
+const HANDLE_GRIP_WIDTH = 14;
+// A section's title strip, tall enough to clear the keycaps overhanging its first row.
+const SECTION_HEADER_HEIGHT = 24;
+export const SECTION_TITLE_SIZE = 14;
+const SECTION_RULE_GAP = 6;
+const SECTION_GAP = 14;
+// The sections sit sunken in a slot, inset this far from its rule; the favorites row lines up with them.
+const SECTIONS_INSET = 6;
+// A tool picked up from a section dims in place while its copy is carried to the favorites row.
+const PICKED_SOURCE_ALPHA = 0.4;
+// How far a touch drags the toolbar, in screen pixels, mostly vertically, to open or close the drawer.
+export const SWIPE_DISTANCE = 48;
+const HANDLE_PART_GAP = 6;
 
 /**
- * A slot cell's full height, recomputed per call so it follows the UI scale.
- * @returns {number}
+ * How a tool tile is drawn.
+ * @enum {number}
  */
-function cellHeight() {
-    return SLOT_SIZE + LABEL_GAP + LABEL_HEIGHT;
+const TileState = {
+    REST: 0,
+    HOVER: 1,
+    SELECTED: 2,
+    // The empty place a dragged tile drops into.
+    GHOST: 3,
+    // The copy of a dragged tile following the pointer.
+    LIFTED: 4,
+};
+
+/**
+ * A tool tile's face in `state`.
+ * @param {TileState} state
+ * @returns {Container}
+ */
+function buildTileFace(state) {
+    if (state === TileState.REST) {
+        return slotSprite(TILE_WIDTH, TILE_HEIGHT);
+    }
+    const graphics = new Graphics();
+    if (state === TileState.SELECTED) {
+        drawRaisedEdge(graphics, TILE_WIDTH, TILE_HEIGHT, ACCENT_EDGE);
+        drawFlatFace(graphics, TILE_WIDTH, TILE_HEIGHT - RAISE_HEIGHT, ACTIVE_ACCENT, ACCENT_EDGE);
+        graphics.rect(RULE_WIDTH, TILE_HEIGHT - RAISE_HEIGHT - RULE_WIDTH - SELECTED_BAR_HEIGHT, TILE_WIDTH - RULE_WIDTH * 2, SELECTED_BAR_HEIGHT)
+            .fill(FRAME_LINE);
+    } else if (state === TileState.GHOST) {
+        drawDashedRect(graphics, TILE_WIDTH, TILE_HEIGHT);
+        drawDropBar(graphics, -DROP_BAR_OFFSET);
+    } else if (state === TileState.LIFTED) {
+        graphics.rect(0, 0, TILE_WIDTH, TILE_HEIGHT)
+            .fill(WELL_TINT)
+            .stroke({color: ACCENT_EDGE, width: DRAG_BORDER_WIDTH, alignment: 1});
+    } else {
+        drawRaisedEdge(graphics, TILE_WIDTH, TILE_HEIGHT, WELL_BORDER);
+        drawFlatFace(graphics, TILE_WIDTH, TILE_HEIGHT - RAISE_HEIGHT, WELL_TINT, MUTED_TEXT);
+    }
+    return graphics;
 }
 
 /**
- * How many tools the visible top row holds at `screenWidth`: fixed on touch, else as many cells as
- * fit beside the none cell, within the desktop bounds.
+ * How many tiles the favorites row holds at `screenWidth`: fixed on touch, else as many as fit,
+ * within the desktop bounds.
  * @param {number} screenWidth
  * @param {boolean} isMobile
  * @returns {number}
  */
-export function barToolCapacity(screenWidth, isMobile) {
+export function favoriteCapacity(screenWidth, isMobile) {
     if (isMobile) {
-        return MIN_BAR_TOOLS;
+        return MIN_FAVORITES;
     }
     const maxWidth = screenWidth - SIDE_MARGIN * 2;
-    const columns = Math.floor((maxWidth - GRID_LEFT - PANEL_PADDING + CELL_GAP) / (SLOT_SIZE + CELL_GAP));
-    // One column goes to the none cell, so the tools get what is left.
-    return Math.max(MIN_BAR_TOOLS, Math.min(MAX_BAR_TOOLS_DESKTOP, columns - 1));
+    const columns = Math.floor((maxWidth - GRID_LEFT - GRID_TOP + CELL_GAP) / (TILE_WIDTH + CELL_GAP));
+    return Math.max(MIN_FAVORITES, Math.min(MAX_FAVORITES_DESKTOP, columns));
+}
+
+/**
+ * The toolbar's Inspect tile, which selects no tool; it takes its place in the player's tool order
+ * like any tool.
+ */
+class InspectToolbarEntry {
+
+    /**
+     * @returns {number}
+     */
+    get id() {
+        return INSPECT_TOOL_ID;
+    }
+
+    /**
+     * @returns {string}
+     */
+    get toolSection() {
+        return TOOL_SECTION_TOOLS;
+    }
+}
+
+export const INSPECT_ENTRY = new InspectToolbarEntry();
+
+/**
+ * Every toolbar tile in the player's order: Inspect, then the core tools, then the mod tools, until
+ * a stored order moves them.
+ * @param {AbstractTool[]} coreTools
+ * @param {AbstractTool[]} modTools
+ * @param {number[]} orderedIds
+ * @returns {Array<AbstractTool|InspectToolbarEntry>}
+ */
+export function getToolbarEntries(coreTools, modTools, orderedIds) {
+    return applyToolOrder([INSPECT_ENTRY, ...coreTools, ...modTools], orderedIds);
+}
+
+/**
+ * A section's title with a rule running from it to `width`, {@link SECTION_HEADER_HEIGHT} tall.
+ * @param {string} name
+ * @param {number} width
+ * @returns {Container}
+ */
+function createSectionHeader(name, width) {
+    const header = new Container();
+    const title = new Text({
+        text: name,
+        style: {fontFamily: GAME_FONT, fontSize: SECTION_TITLE_SIZE, fontWeight: "600", fill: PANEL_TINT_TEXT},
+    });
+    title.y = Math.round((SECTION_HEADER_HEIGHT - title.height) / 2);
+    header.addChild(title);
+    const ruleY = SECTION_HEADER_HEIGHT / 2;
+    header.addChild(new Graphics()
+        .moveTo(title.width + SECTION_RULE_GAP, ruleY)
+        .lineTo(width, ruleY)
+        .stroke({color: SLOT_BORDER, width: RULE_WIDTH}));
+    return header;
+}
+
+/**
+ * Draws the marker of where a dragged tile would land, a tile tall at `x`.
+ * @param {Graphics} graphics
+ * @param {number} x
+ * @returns {Graphics}
+ */
+function drawDropBar(graphics, x) {
+    return graphics.rect(x, 0, DROP_BAR_WIDTH, TILE_HEIGHT)
+        .fill(ACTIVE_ACCENT)
+        .stroke({color: ACCENT_EDGE, width: RULE_WIDTH});
+}
+
+/**
+ * One titled group of the open drawer.
+ */
+export class ToolbarSectionEntry {
+
+    /**
+     * @param {string} name
+     * @param {Array<AbstractTool|InspectToolbarEntry>} entries
+     */
+    constructor(name, entries) {
+        this.name = name;
+        this.entries = entries;
+    }
+}
+
+/**
+ * The drawer's sections: entries grouped by the section they name, each section where its first
+ * entry stands.
+ * @param {Array<AbstractTool|InspectToolbarEntry>} entries
+ * @returns {ToolbarSectionEntry[]}
+ */
+export function getToolbarSections(entries) {
+    const sections = [];
+    for (const entry of entries) {
+        let section = sections.find(candidate => candidate.name === entry.toolSection);
+        if (section === undefined) {
+            section = new ToolbarSectionEntry(entry.toolSection, []);
+            sections.push(section);
+        }
+        section.entries.push(entry);
+    }
+    return sections;
+}
+
+/**
+ * How far the toolbar scales so its height fits the screen and its width fits it on desktop, or
+ * spans it on touch.
+ * @param {number} screenWidth
+ * @param {number} screenHeight
+ * @param {number} panelWidth
+ * @param {number} drawerHeight - the panel's height as tall as it is fitted to
+ * @param {boolean} isMobile
+ * @returns {number}
+ */
+export function getToolbarScale({
+    screenWidth,
+    screenHeight,
+    panelWidth,
+    drawerHeight,
+    isMobile,
+}) {
+    const heightScale = (screenHeight - TOOLBAR_SCREEN_MARGIN * 2) / drawerHeight;
+    if (isMobile) {
+        return Math.min(screenWidth / panelWidth, heightScale);
+    } else {
+        const widthScale = (screenWidth - TOOLBAR_SCREEN_MARGIN * 2) / panelWidth;
+        return Math.min(1, widthScale, heightScale);
+    }
+}
+
+/**
+ * @param {number} deltaX
+ * @param {number} deltaY
+ * @returns {boolean}
+ */
+export function isSwipeUp(deltaX, deltaY) {
+    return -deltaY >= SWIPE_DISTANCE && -deltaY > Math.abs(deltaX);
+}
+
+/**
+ * @param {number} deltaX
+ * @param {number} deltaY
+ * @returns {boolean}
+ */
+export function isSwipeDown(deltaX, deltaY) {
+    return deltaY >= SWIPE_DISTANCE && deltaY > Math.abs(deltaX);
+}
+
+/**
+ * How much of the panel's left side runs off the screen: on touch, its frame.
+ * @returns {number}
+ */
+function getLeftBleed() {
+    if (Mobile.isEnabled) {
+        return FRAME_BORDER_WIDTH + FRAME_PADDING;
+    } else {
+        return 0;
+    }
+}
+
+/**
+ * How much of the panel's right side runs off the screen: on touch, its frame and the well's rule.
+ * @returns {number}
+ */
+function getRightBleed() {
+    if (Mobile.isEnabled) {
+        return FRAME_BORDER_WIDTH + FRAME_PADDING + RULE_WIDTH;
+    } else {
+        return 0;
+    }
+}
+
+/**
+ * The part of a `panelWidth` wide panel left on screen.
+ * @param {number} panelWidth
+ * @returns {number}
+ */
+function getShownWidth(panelWidth) {
+    return panelWidth - getLeftBleed() - getRightBleed();
 }
 
 /**
@@ -111,36 +380,47 @@ export class ToolbarLayer extends Container {
      */
     constructor(app, viewport, keybindings) {
         super();
+        this.zIndex = HudLayer.EDGE_BAR;
         this._app = app;
         this._viewport = viewport;
         this._keybindings = keybindings;
         this.textureCache = null;
-        this._tools = Object.freeze([]);
+        this._entries = Object.freeze([]);
+        this._sections = [];
         this._coreTools = Object.freeze([]);
         this._modTools = Object.freeze([]);
         this._activeTool = null;
         this._onChange = null;
         this._onReorder = null;
-        // Set only while a mod-tool cell is picked up for a reorder drag.
+        // Set only while a favorites tile is picked up for a reorder drag.
         this._drag = null;
-        // One cell Container per tool, parallel to _tools, so highlights update in place.
-        this._cells = [];
-        // Always-present top-row cell that selects "no tool" (activeTool null).
-        this._noneCell = null;
-        // Decorative left strip; tapping it toggles the drawer. Rebuilt in _drawPanel.
+        // Set only while a section tile is carried to the favorites row, and the slot it would take.
+        this._pinDrag = null;
+        this._pinIndex = null;
+        this._dropBar = null;
+        // The favorites row's cells, parallel to its entries: the first _columns of _entries.
+        this._favoriteCells = [];
+        this._sectionCells = [];
+        this._sectionScroll = null;
+        this._sectionWell = null;
+        this._favoritesHeader = null;
+        // The drawer handle down the left side; tapping it toggles the drawer. Rebuilt in _drawPanel.
         this._drawerStrip = null;
         this._drawerOpen = false;
         // Window pointerdown listener that closes the drawer on a click off it; installed while
         // open.
         this._clickOffListener = null;
-        // Grid dimensions, computed on setTools and consumed by _layout for sizing/positioning.
         this._columns = 0;
-        this._rowCount = 1;
-        // Cell geometry for the current column count; rebuilt with the cells in setTools.
+        // The favorites row's cell geometry; rebuilt with the cells.
         this._grid = null;
+        // The screen height the drawer was fitted to; a change rebuilds it.
+        this._screenHeight = 0;
+        // How far down the screen's top edge stays clear of the open drawer.
+        this._topClearance = 0;
         this._panelWidth = 0;
-        // Top-row tool capacity, recomputed from screen width; triggers a rebuild when it changes.
-        this._barTools = this._computeBarTools();
+        this._drawerHeight = 0;
+        // Recomputed from the screen width; a change rebuilds the drawer.
+        this._favoriteCount = this._computeFavoriteCount();
         // Vertical slide: 0 rests with the top row at the bottom edge, _slideDistance reveals the
         // overflow rows.
         this._slideDistance = 0;
@@ -149,6 +429,10 @@ export class ToolbarLayer extends Container {
         // The single sliding rectangle: its background, the drawer strip, and every cell.
         this._panel = new Container();
         this.addChild(this._panel);
+        this._panel.on("pointerdown", (e) => this._trackSwipe(e));
+        // The tiles, pushed down under the Favorites title as the drawer opens.
+        this._body = new Container();
+        this._panel.addChild(this._body);
         // Panel background (UIPanel frame), rebuilt in _drawPanel once the size is known.
         this._panelBg = null;
         this._inset = null;
@@ -167,21 +451,14 @@ export class ToolbarLayer extends Container {
     }
 
     /**
-     * @returns {AbstractTool[]} the tools currently shown, in bar order
-     */
-    get tools() {
-        return this._tools;
-    }
-
-    /**
-     * @returns {AbstractTool[]} the core tools (letter hotkeys), leading the bar
+     * @returns {AbstractTool[]} the core tools (letter hotkeys)
      */
     get coreTools() {
         return this._coreTools;
     }
 
     /**
-     * @returns {AbstractTool[]} the mod tools (number-key hotkeys), after the core tools
+     * @returns {AbstractTool[]} the mod tools (number-key hotkeys), in the player's order
      */
     get modTools() {
         return this._modTools;
@@ -197,9 +474,9 @@ export class ToolbarLayer extends Container {
     }
 
     /**
-     * Registers the callback fired when a mod-tool drag reorder completes, with the tools in
-     * their new order.
-     * @param {function(AbstractTool[]): void} callback
+     * Registers the callback fired when a drag reorder completes, with every tile's entry in its
+     * new order.
+     * @param {function(Array<AbstractTool|InspectToolbarEntry>): void} callback
      * @returns {void}
      */
     onReorder(callback) {
@@ -209,20 +486,21 @@ export class ToolbarLayer extends Container {
     /**
      * Rebuilds the panel grid for a new tool list, dropping the active selection if it's gone.
      * @param {AbstractTool[]} coreTools - leading tools with letter hotkeys
-     * @param {AbstractTool[]} modTools - tools with number-key hotkeys
+     * @param {AbstractTool[]} modTools - tools with number-key hotkeys, in their default order
+     * @param {number[]} orderedIds - the player's stored order of every tile
      * @returns {void}
      */
-    setTools(coreTools, modTools) {
+    setTools(coreTools, modTools, orderedIds) {
         this._coreTools = Object.freeze(Array.from(coreTools));
-        this._modTools = Object.freeze(Array.from(modTools));
-        this._tools = Object.freeze([...coreTools, ...modTools]);
+        this._modTools = Object.freeze(applyToolOrder(modTools, orderedIds));
+        this._entries = Object.freeze(getToolbarEntries(coreTools, modTools, orderedIds));
+        this._sections = getToolbarSections([INSPECT_ENTRY, ...coreTools, ...modTools]);
         // Not closed here: a reorder commits by calling this same method, and should leave the
         // drawer exactly as the user left it mid-drag.
         this.rebuild();
-        if (!this._tools.includes(this._activeTool)) {
+        if (!this._entries.includes(this._activeTool)) {
             this.setActiveTool(null);
         }
-        this._resyncHighlights();
         this._layout();
     }
 
@@ -267,184 +545,381 @@ export class ToolbarLayer extends Container {
     }
 
     /**
-     * Tears down the old slots and lays the grid out row-major; leaves `_drawerOpen` as-is so a resize doesn't close it.
+     * Rebuilds the favorites row and the sections for the current tools and screen; leaves `_drawerOpen`
+     * as-is so a resize doesn't close it.
      * @returns {void}
      */
     rebuild() {
-        // An in-progress reorder drag's slot is about to be destroyed below; abort it first.
+        // An in-progress drag's tile is about to be destroyed below; abort it first.
         this._cancelDrag();
-
-        for (const slot of [this._noneCell, ...this._cells]) {
-            if (slot !== null) {
-                slot.destroy({children: true});
-            }
+        for (const cell of [...this._favoriteCells, ...this._sectionCells]) {
+            cell.destroy({children: true});
         }
-
-        this._noneCell = this._createNoneCell();
-        this._cells = this._tools.map((tool, index) => this._createCell(tool, index >= this._coreTools.length));
-
-        // Row-major grid; the top row is the none cell + the first _barTools tools.
-        const slots = [this._noneCell, ...this._cells];
-        this._columns = this._barTools + 1;
-        this._rowCount = Math.ceil(slots.length / this._columns);
+        if (this._favoritesHeader !== null) {
+            this._favoritesHeader.destroy({children: true});
+        }
+        let scrollY = 0;
+        if (this._sectionScroll !== null) {
+            scrollY = this._sectionScroll.scrollY;
+            this._sectionScroll.destroy({children: true});
+            this._sectionWell.destroy();
+        }
+        this._screenHeight = this._app.screen.height;
+        this._columns = this._favoriteCount;
         this._grid = new ToolGrid({
             columns: this._columns,
-            left: GRID_LEFT,
-            top: PANEL_PADDING,
-            slotSize: SLOT_SIZE,
-            cellHeight: cellHeight(),
+            left: GRID_LEFT + SECTIONS_INSET,
+            top: GRID_TOP,
+            slotSize: TILE_WIDTH,
+            cellHeight: TILE_HEIGHT,
             columnGap: CELL_GAP,
             rowGap: ROW_GAP,
         });
-        for (const [i, slot] of slots.entries()) {
-            const position = this._grid.slotPosition(i);
-            slot.x = position.x;
-            slot.y = position.y;
-            this._panel.addChild(slot);
-        }
+        this._favoriteCells = this._entries.slice(0, this._columns).map((entry, index) => {
+            const cell = this._createCell(entry, (slot, e) => this._beginDrag(slot, entry, e));
+            const position = this._grid.slotPosition(index);
+            cell.position.set(position.x, position.y);
+            this._body.addChild(cell);
+            return cell;
+        });
 
-        this._panelWidth = GRID_LEFT + this._columns * SLOT_SIZE + (this._columns - 1) * CELL_GAP + PANEL_PADDING;
-        this._slideDistance = (this._rowCount - 1) * (cellHeight() + ROW_GAP);
+        const gridWidth = this._columns * TILE_WIDTH + (this._columns - 1) * CELL_GAP;
+        const insets = SECTIONS_INSET * 2;
+        const content = this._buildSectionContent(gridWidth);
+        const sectionsTop = GRID_TOP + TILE_HEIGHT + SECTION_GAP;
+        const safeArea = SafeArea.insets();
+        const scale = this._getScale(GRID_LEFT + gridWidth + insets + GRID_TOP, safeArea);
+        const maxViewHeight = (this._screenHeight - this._topClearance - safeArea.bottom) / scale - SECTION_HEADER_HEIGHT - sectionsTop - insets - TOP_ROW_BOTTOM;
+        const viewHeight = Math.max(TILE_HEIGHT, Math.min(content.height, maxViewHeight));
+        let viewWidth = gridWidth;
+        if (content.height > viewHeight) {
+            viewWidth = ScrollView.getViewWidth(gridWidth);
+        }
+        const wellWidth = viewWidth + insets;
+        this._favoritesHeader = createSectionHeader(FAVORITES_TITLE, viewWidth);
+        this._favoritesHeader.position.set(GRID_LEFT + SECTIONS_INSET, GRID_TOP);
+        this._panel.addChild(this._favoritesHeader);
+        this._sectionWell = slotSprite(wellWidth, viewHeight + insets, WELL_TINT);
+        this._sectionWell.position.set(GRID_LEFT, sectionsTop);
+        this._body.addChild(this._sectionWell);
+        this._sectionScroll = new ScrollView(this.textureCache, viewWidth, viewHeight);
+        this._sectionScroll.content.addChild(content);
+        this._sectionScroll.setContentHeight(content.height);
+        this._sectionScroll.scrollY = scrollY;
+        this._sectionScroll.position.set(GRID_LEFT + SECTIONS_INSET, sectionsTop + SECTIONS_INSET);
+        // After its own press handler: keep the press off the world and the click-off close.
+        swallowClicks(this._sectionScroll, {native: true});
+        this._body.addChild(this._sectionScroll);
+
+        this._panelWidth = GRID_LEFT + wellWidth + GRID_TOP;
+        this._drawerHeight = SECTION_HEADER_HEIGHT + sectionsTop + viewHeight + insets + TOP_ROW_BOTTOM;
+        this._slideDistance = this._drawerHeight - this._getCollapsedHeight();
         // Snap to the resting position for the current open/closed state under the rebuilt geometry.
         this._slide.reset(this._drawerOpen ? this._slideDistance : 0);
-        this._drawPanel();
+        this._drawPanel(safeArea.bottom / scale);
+        this._resyncHighlights();
     }
 
     /**
-     * Redraws the panel rectangle, bleeding below the last row so its bottom edge never clears the screen.
-     * @private
+     * Keeps the open drawer `clearance` px below the screen's top edge, refitting it on a change.
+     * @param {number} clearance
+     * @returns {void}
      */
-    _drawPanel() {
-        const content = this._rowCount * cellHeight() + (this._rowCount - 1) * ROW_GAP;
-        const bottomBleed = MARGIN_BOTTOM + DRAWER_BOTTOM_PAD + this._slideDistance * OPEN_OVERSHOOT;
-        const height = PANEL_PADDING + content + bottomBleed;
+    setTopClearance(clearance) {
+        if (clearance === this._topClearance) {
+            return;
+        }
+        this._topClearance = clearance;
+        if (this._favoriteCells.length > 0) {
+            this.rebuild();
+        }
+    }
+
+    /**
+     * The panel's scale for a `panelWidth` wide panel inside the safe area.
+     * @private
+     * @param {number} panelWidth
+     * @param {SafeAreaInsets} safeArea
+     * @returns {number}
+     */
+    _getScale(panelWidth, safeArea) {
+        return getToolbarScale({
+            screenWidth: this._viewport.screenWidth - safeArea.left - safeArea.right,
+            screenHeight: this._app.screen.height - safeArea.bottom,
+            panelWidth: getShownWidth(panelWidth),
+            drawerHeight: this._getCollapsedHeight(),
+            isMobile: Mobile.isEnabled,
+        });
+    }
+
+    /**
+     * The panel's height with only the favorites row showing.
+     * @private
+     * @returns {number}
+     */
+    _getCollapsedHeight() {
+        return GRID_TOP + TILE_HEIGHT + TOP_ROW_BOTTOM;
+    }
+
+    /**
+     * Lays every section out under its title, `gridWidth` wide, and keeps its cells for highlights.
+     * @private
+     * @param {number} gridWidth
+     * @returns {Container}
+     */
+    _buildSectionContent(gridWidth) {
+        const content = new Container();
+        this._sectionCells = [];
+        let y = 0;
+        for (const section of this._sections) {
+            const header = createSectionHeader(section.name, gridWidth);
+            header.y = y;
+            content.addChild(header);
+            y += SECTION_HEADER_HEIGHT;
+            for (const [index, entry] of section.entries.entries()) {
+                const cell = this._createCell(entry, (slot, e) => this._beginPinDrag(slot, entry, e));
+                const column = index % this._columns;
+                const row = Math.floor(index / this._columns);
+                cell.position.set(column * (TILE_WIDTH + CELL_GAP), y + row * (TILE_HEIGHT + ROW_GAP));
+                content.addChild(cell);
+                this._sectionCells.push(cell);
+            }
+            const rows = Math.ceil(section.entries.length / this._columns);
+            y += rows * (TILE_HEIGHT + ROW_GAP) - ROW_GAP + SECTION_GAP;
+        }
+        // The layout's extent, not the drawn bounds, which keycaps and text insets skew.
+        content.boundsArea = new Rectangle(0, 0, gridWidth, y - SECTION_GAP);
+        return content;
+    }
+
+    /**
+     * Redraws the frame, its well and the drawer handle, bleeding below through the unsafe bottom
+     * strip so the bottom edge never clears the screen.
+     * @private
+     * @param {number} unsafeBottom - the screen's unsafe bottom strip, in panel units
+     */
+    _drawPanel(unsafeBottom) {
+        const bottomBleed = DRAWER_BOTTOM_PAD + this._slideDistance * OPEN_OVERSHOOT + unsafeBottom;
+        const height = this._drawerHeight + bottomBleed;
         if (this._panelBg !== null) {
-            this._panelBg.destroy();
-            this._inset.destroy();
+            this._panelBg.destroy({children: true});
+            this._inset.destroy({children: true});
             this._drawerStrip.destroy({children: true});
         }
-        this._panelBg = UIPanel.frameSprite(this.textureCache, this._panelWidth, height, PANEL_TINT);
+        this._panelBg = UIPanel.frameSprite(this._panelWidth, height);
         // Swallow presses on the bar background: no tile placement beneath, no click-off close.
         swallowClicks(this._panelBg, {pixi: false, native: true});
         this._panel.addChildAt(this._panelBg, 0);
 
-        // Inset holds only the cell grid: it starts right of the pattern strip.
-        const insetWidth = this._panelWidth - INSET_MARGIN - INSET_LEFT;
-        this._inset = UIPanel.insetSprite(this.textureCache, insetWidth, height - INSET_MARGIN * 2, PANEL_TINT);
-        this._inset.position.set(INSET_LEFT, INSET_MARGIN);
+        const insetTop = FRAME_BORDER_WIDTH + FRAME_PADDING;
+        const insetWidth = this._panelWidth - WELL_LEFT - insetTop;
+        this._inset = UIPanel.wellSprite(insetWidth, height - insetTop * 2);
+        this._inset.position.set(WELL_LEFT, insetTop);
         this._panel.addChildAt(this._inset, 1);
 
-        // Drawer-toggle strip on the left, spanning the grid rows; above the inset, below the cells.
-        this._drawerStrip = this._createDrawerStrip(content);
-        this._drawerStrip.position.set(PANEL_PADDING, PANEL_PADDING);
+        this._drawerStrip = this._createDrawerHandle(this._drawerHeight - insetTop * 2);
+        // Centered between the frame's shown inner edge and the well.
+        const stripSpaceLeft = Math.max(getLeftBleed(), FRAME_BORDER_WIDTH);
+        this._drawerStrip.position.set((stripSpaceLeft + WELL_LEFT - HANDLE_WIDTH) / 2, insetTop);
         this._panel.addChildAt(this._drawerStrip, 2);
     }
 
     /**
-     * Builds an interactive slot (background + optional label + icon) with the given press handler.
+     * Builds an interactive tile: its face, icon, label and keycap.
      * @private
-     * @param {string|null} label
-     * @param {string|null} shortcut - the key badge drawn top-left, or null for none
-     * @param {function(Container): void} addIcon - adds the slot's icon
-     * @param {boolean} [hasLiveBadge] - keeps the badge around even with no shortcut yet, so a
-     *     reorder drag can fill it in live (mod-tool cells: their hotkey slot can change)
+     * @param {string} label
+     * @param {string|null} shortcut - the keycap at the top-right, or null for none
+     * @param {string} textureName
      * @returns {Container}
      */
-    _createSlot(label, shortcut, addIcon, hasLiveBadge=false) {
+    _createSlot(label, shortcut, textureName) {
         const slot = new Container();
         slot.cursor = "pointer";
+        slot.eventMode = "static";
+        slot.hitArea = new Rectangle(0, 0, TILE_WIDTH, TILE_HEIGHT);
+        slot._state = TileState.REST;
+        slot._isHovered = false;
+        slot._isSelected = false;
+        slot._isGhost = false;
+        // Only a tool with a placement limit gets a stock strip.
+        slot._countStrip = null;
+        slot._face = buildTileFace(TileState.REST);
+        slot.addChild(slot._face);
+        slot._content = new Container();
+        slot.addChild(slot._content);
 
-        slot._bg = slotFrameSprite(this.textureCache, SLOT_SIZE, SLOT_SIZE, PANEL_TINT);
-        slot.addChild(slot._bg);
+        const icon = new Sprite(this.textureCache.get(textureName));
+        icon.anchor = 0.5;
+        slot._content.addChild(icon);
+        slot._icon = icon;
 
-        // Active/hover highlight: filled rect inset in the slot, solid-ish when active, faint on hover.
-        slot._highlight = addSlotHighlight(slot, SLOT_SIZE);
+        slot._label = new Text({
+            text: label,
+            style: {
+                fontFamily: GAME_FONT,
+                fontSize: TOOL_LABEL_SIZE,
+                fontWeight: "500",
+                fill: PANEL_TINT_TEXT,
+                align: "center",
+                lineHeight: LABEL_LINE_HEIGHT,
+                wordWrap: true,
+                wordWrapWidth: TILE_WIDTH - LABEL_PADDING_X * 2,
+            },
+        });
+        slot._label.anchor.x = 0.5;
+        slot._label.x = TILE_WIDTH / 2;
+        slot._content.addChild(slot._label);
+        this._layoutContent(slot, false);
 
-        addIcon(slot);
+        // No keycaps on touch: there is no keyboard.
+        slot._keycapHost = new Container();
+        slot._keycapHost.visible = !Mobile.isEnabled;
+        slot.addChild(slot._keycapHost);
+        this._setKeycap(slot, shortcut);
 
-        // Badge sits above the icon, hidden on the resting top row; no badges on Mobile (no keyboard).
-        if ((shortcut !== null || hasLiveBadge) && !Mobile.isEnabled) {
-            const badge = new Text({
-                text: shortcut === null ? "" : shortcut,
-                style: {fontFamily: GAME_FONT, fontSize: SLOT_SIZE - 3, fill: PANEL_TINT_TEXT, stroke: {color: PANEL_TINT, width: 1}},
-            });
-            badge.x = slot.width / 2 + 1;
-            badge.y = (slot.height / 2) - 2;
-            badge.anchor = 0.5;
-            badge.alpha = 0.6;
-            badge.visible = this._drawerOpen;
-            slot.addChild(badge);
-            slot._badge = badge;
-        }
-
-        if (label !== null) {
-            const text = new Text({
-                text: label,
-                style: {
-                    fontFamily: GAME_FONT,
-                    fontSize: LABEL_SIZE,
-                    fill: PANEL_TINT_TEXT,
-                    align: "center",
-                    wordWrap: true,
-                    wordWrapWidth: SLOT_SIZE + CELL_GAP,
-                },
-            });
-            text.anchor.x = 0.5;
-            text.x = SLOT_SIZE / 2;
-            text.y = SLOT_SIZE + LABEL_GAP;
-            slot.addChild(text);
-        }
-
+        slot.on("pointerenter", () => {
+            slot._isHovered = true;
+            this._repaintTile(slot);
+        });
+        slot.on("pointerleave", () => {
+            slot._isHovered = false;
+            this._repaintTile(slot);
+        });
         return slot;
     }
 
     /**
-     * Builds one tool cell: its icon sprite, toggling the tool on tap. Mod-tool cells additionally
-     * pick up for a reorder drag on a long press.
-     * @private
-     * @param {AbstractTool} tool
-     * @param {boolean} isDraggable
-     * @returns {Container}
-     */
-    _createCell(tool, isDraggable) {
-        const slot = this._createSlot(tool.label, this._getShortcutByTool(tool), (slot) => this._addSprite(slot, tool.textureName), isDraggable);
-        slot._limitText = this._createLimitText(slot);
-        this._resyncLimitText(slot, tool);
-        const onPress = () => {
-            if (tool === this._activeTool) {
-                this.setActiveTool(null);
-            } else {
-                this.setActiveTool(tool);
-            }
-        };
-        if (isDraggable) {
-            this._wireDraggableCell(slot, tool, onPress);
-        } else {
-            // trackTap swallows the press and only counts a release matching the press that landed here.
-            trackTap(slot, () => {
-                Haptics.tap();
-                onPress();
-            }, {stopNativePropagation: true});
-        }
-        return slot;
-    }
-
-    /**
-     * The remaining-placements figure in the slot's bottom-right corner, empty until a tool fills it.
+     * Puts the keycap for `shortcut` on a tile, or none for null.
      * @private
      * @param {Container} slot
-     * @returns {Text}
+     * @param {string|null} shortcut
+     * @returns {void}
+     */
+    _setKeycap(slot, shortcut) {
+        for (const child of slot._keycapHost.removeChildren()) {
+            child.destroy({children: true});
+        }
+        if (shortcut === null) {
+            return;
+        }
+        const keycap = buildKeycap(shortcut, KEYCAP_SIZE);
+        keycap.position.set(TILE_WIDTH + KEYCAP_OVERHANG_RIGHT - keycap.width, -KEYCAP_OVERHANG_TOP);
+        slot._keycapHost.addChild(keycap);
+    }
+
+    /**
+     * Redraws a tile's face for its ghost, selected and hovered flags.
+     * @private
+     * @param {Container} slot
+     * @returns {void}
+     */
+    _repaintTile(slot) {
+        let state = TileState.REST;
+        if (slot._isGhost) {
+            state = TileState.GHOST;
+        } else if (slot._isSelected) {
+            state = TileState.SELECTED;
+        } else if (slot._isHovered) {
+            state = TileState.HOVER;
+        }
+        if (state === slot._state) {
+            return;
+        }
+        slot._state = state;
+        slot._face.destroy({children: true});
+        slot._face = buildTileFace(state);
+        slot.addChildAt(slot._face, 0);
+        // On the accent the icon turns to ink, like the label: its type color would not read there.
+        if (state === TileState.SELECTED) {
+            slot._label.style.fill = ON_ACCENT;
+            slot._icon.tint = ON_ACCENT;
+        } else {
+            slot._label.style.fill = PANEL_TINT_TEXT;
+            slot._icon.tint = UNTINTED;
+        }
+        this._drawCountStrip(slot, state === TileState.SELECTED);
+        slot._content.visible = state !== TileState.GHOST;
+        slot._keycapHost.renderable = state !== TileState.GHOST;
+    }
+
+    /**
+     * Builds one tile: Inspect selects no tool, a tool toggles itself. A tap selects; a long press
+     * hands the tile to `onHold`.
+     * @private
+     * @param {AbstractTool|InspectToolbarEntry} entry
+     * @param {function(Container, FederatedPointerEvent): void} onHold
+     * @returns {Container}
+     */
+    _createCell(entry, onHold) {
+        if (entry === INSPECT_ENTRY) {
+            const slot = this._createSlot("Inspect", "Q", INSPECT_GLYPH_TEXTURE_NAME);
+            slot._entry = entry;
+            this._wireDraggableCell(slot, () => this.setActiveTool(null), onHold);
+            return slot;
+        }
+        const slot = this._createSlot(entry.label, this._getShortcutByTool(entry), entry.textureName);
+        slot._entry = entry;
+        this._createLimitText(slot);
+        this._resyncLimitText(slot, entry);
+        this._wireDraggableCell(slot, () => {
+            if (entry === this._activeTool) {
+                this.setActiveTool(null);
+            } else {
+                this.setActiveTool(entry);
+            }
+        }, onHold);
+        return slot;
+    }
+
+    /**
+     * The stock strip across the tile's bottom, hidden until a tool has a placement limit.
+     * @private
+     * @param {Container} slot
+     * @returns {void}
      */
     _createLimitText(slot) {
+        const strip = new Container();
+        strip.y = TILE_HEIGHT - RAISE_HEIGHT - COUNT_STRIP_HEIGHT;
+        slot._countStrip = new Graphics();
+        strip.addChild(slot._countStrip);
         const text = new Text({
             text: "",
-            style: {fontFamily: GAME_FONT, fontSize: LIMIT_TEXT_SIZE, fill: PANEL_TINT_TEXT, stroke: {color: PANEL_TINT, width: LIMIT_TEXT_STROKE}},
+            style: {fontFamily: GAME_FONT, fontSize: TOOL_COUNT_SIZE, fontWeight: "600", fill: PANEL_TINT_TEXT},
         });
-        text.anchor = 1;
-        text.x = SLOT_SIZE - LIMIT_TEXT_INSET;
-        text.y = SLOT_SIZE - LIMIT_TEXT_INSET;
-        slot.addChild(text);
-        return text;
+        text.anchor.set(0.5, 0.5);
+        text.position.set(TILE_WIDTH / 2, COUNT_STRIP_HEIGHT / 2);
+        strip.addChild(text);
+        strip.visible = false;
+        slot._content.addChild(strip);
+        slot._limitText = text;
+        this._drawCountStrip(slot, false);
+    }
+
+    /**
+     * Paints the stock strip: light on a resting tile, dark under the accent.
+     * @private
+     * @param {Container} slot
+     * @param {boolean} isSelected
+     * @returns {void}
+     */
+    _drawCountStrip(slot, isSelected) {
+        if (slot._countStrip === null) {
+            return;
+        }
+        let fill = PANEL_TINT;
+        let rule = SLOT_BORDER;
+        let textFill = PANEL_TINT_TEXT;
+        if (isSelected) {
+            fill = FRAME_LINE;
+            rule = FRAME_LINE;
+            textFill = WELL_TINT;
+        }
+        slot._countStrip.clear()
+            .rect(RULE_WIDTH, 0, TILE_WIDTH - RULE_WIDTH * 2, COUNT_STRIP_HEIGHT)
+            .fill(fill)
+            .rect(RULE_WIDTH, 0, TILE_WIDTH - RULE_WIDTH * 2, RULE_WIDTH)
+            .fill(rule);
+        slot._limitText.style.fill = textFill;
     }
 
     /**
@@ -455,25 +930,53 @@ export class ToolbarLayer extends Container {
      */
     _resyncLimitText(slot, tool) {
         const remaining = tool.remainingPlacements;
+        slot._limitText.parent.visible = remaining !== null;
+        this._layoutContent(slot, remaining !== null);
         if (remaining === null) {
-            slot._limitText.text = "";
+            slot.alpha = 1;
             return;
         }
         slot._limitText.text = formatCount(remaining);
         if (remaining === 0) {
-            slot._limitText.style.fill = LIMIT_REACHED_TEXT;
+            slot.alpha = OUT_OF_STOCK_ALPHA;
         } else {
-            slot._limitText.style.fill = PANEL_TINT_TEXT;
+            slot.alpha = 1;
         }
     }
 
     /**
-     * Redraws every tool's corner figure after the own counts or limits change.
+     * Centers the icon and label on the face above the stock strip; without one, an icon with a
+     * single label line centers on the whole face, so icons line up across a row.
+     * @private
+     * @param {Container} slot
+     * @param {boolean} hasCountStrip
+     * @returns {void}
+     */
+    _layoutContent(slot, hasCountStrip) {
+        const faceHeight = TILE_HEIGHT - RAISE_HEIGHT;
+        let iconBox = ICON_BOX;
+        if (hasCountStrip) {
+            const freeHeight = faceHeight - COUNT_STRIP_HEIGHT;
+            const labelHeight = LABEL_GAP + slot._label.height;
+            iconBox = Math.min(ICON_BOX, freeHeight - labelHeight - STOCKED_CONTENT_MARGIN * 2);
+            slot._content.y = Math.round((freeHeight - iconBox - labelHeight) / 2);
+        } else {
+            slot._content.y = Math.round((faceHeight - ICON_BOX - LABEL_GAP - LABEL_LINE_HEIGHT) / 2);
+        }
+        slot._icon.scale = fitIconScale(slot._icon.texture, iconBox);
+        slot._icon.position.set(TILE_WIDTH / 2, iconBox / 2);
+        slot._label.y = iconBox + LABEL_GAP;
+    }
+
+    /**
+     * Redraws every tool's stock strip after the own counts or limits change.
      * @returns {void}
      */
     resyncLimitTexts() {
-        for (const [index, slot] of this._cells.entries()) {
-            this._resyncLimitText(slot, this._tools[index]);
+        for (const cell of [...this._favoriteCells, ...this._sectionCells]) {
+            if (cell._entry !== INSPECT_ENTRY) {
+                this._resyncLimitText(cell, cell._entry);
+            }
         }
     }
 
@@ -508,16 +1011,15 @@ export class ToolbarLayer extends Container {
     }
 
     /**
-     * Wires a mod-tool cell's combined gesture: a plain tap fires `onPress`; holding past
-     * {@link REORDER_HOLD_MS} without drifting past {@link REORDER_MOVE_CANCEL_PX} picks the cell
-     * up for a reorder drag instead.
+     * Wires a tile's combined gesture: a plain tap fires `onPress`; holding past
+     * {@link REORDER_HOLD_MS} without drifting past {@link REORDER_MOVE_CANCEL_PX} hands the tile
+     * to `onHold` instead, while the drawer is open.
      * @private
      * @param {Container} slot
-     * @param {AbstractTool} tool
      * @param {function(): void} onPress
+     * @param {function(Container, FederatedPointerEvent): void} onHold
      */
-    _wireDraggableCell(slot, tool, onPress) {
-        slot.eventMode = "static";
+    _wireDraggableCell(slot, onPress, onHold) {
         // Travel past the reorder threshold ends the press, so the same recognizer decides both
         // whether the hold may fire and whether the release is still a tap.
         const recognizer = new TapRecognizer(REORDER_MOVE_CANCEL_PX);
@@ -530,23 +1032,21 @@ export class ToolbarLayer extends Container {
             }
         };
 
+        // The press bubbles on to a scrolling section, which pans on travel past the threshold.
         slot.on("pointerdown", (e) => {
-            e.stopPropagation();
             e.nativeEvent.stopPropagation();
             if (!recognizer.press(e.pointerId, e.button, e.global.x, e.global.y)) {
                 return;
             }
             holdTimer = window.setTimeout(() => {
                 holdTimer = null;
-                // Reordering needs the drawer open (every mod-tool slot visible to drag into);
-                // closed, the hold just falls through to a normal tap on release.
                 if (!this._drawerOpen) {
                     return;
                 }
-                // Once the drag starts, window-level tracking (trackWindowDrag) takes over the
-                // gesture; this pointer's tap detection is done.
+                // Window-level tracking (trackWindowDrag) takes the gesture over from here.
                 recognizer.cancel(e.pointerId);
-                this._beginDrag(slot, tool, e);
+                this._sectionScroll.stopContentDrag(e.pointerId);
+                onHold(slot, e);
             }, REORDER_HOLD_MS);
         });
 
@@ -570,187 +1070,306 @@ export class ToolbarLayer extends Container {
     }
 
     /**
-     * Picks a mod-tool cell's icon up for a reorder drag: haptic pulse, detaches the icon sprite
-     * to the panel (front, above every slot) so only the icon lifts and follows the pointer,
-     * while the slot's background/label/badge stay put and reflow in place like any other cell.
-     * Movement/release tracking is handed off to {@link trackWindowDrag} for the rest of the
-     * gesture.
+     * A tilted copy of `slot` to carry under the pointer, centered on (`x`, `y`) in the panel.
      * @private
      * @param {Container} slot
-     * @param {AbstractTool} tool
+     * @param {number} x
+     * @param {number} y
+     * @returns {Container}
+     */
+    _createLiftedTile(slot, x, y) {
+        const tile = new Container();
+        tile.addChild(hardShadowSprite(TILE_WIDTH, TILE_HEIGHT, DRAG_SHADOW_OFFSET, DRAG_SHADOW_ALPHA));
+        tile.addChild(buildTileFace(TileState.LIFTED));
+        const icon = new Sprite(slot._icon.texture);
+        icon.scale.copyFrom(slot._icon.scale);
+        icon.anchor.copyFrom(slot._icon.anchor);
+        icon.position.set(slot._icon.x, slot._content.y + slot._icon.y);
+        tile.addChild(icon);
+        const label = new Text({text: slot._label.text, style: slot._label.style.clone()});
+        label.anchor.x = 0.5;
+        label.position.set(slot._label.x, slot._content.y + slot._label.y);
+        tile.addChild(label);
+        tile.pivot.set(TILE_WIDTH / 2, TILE_HEIGHT / 2);
+        tile.rotation = DRAG_TILT;
+        tile.position.set(x, y);
+        this._body.addChild(tile);
+        return tile;
+    }
+
+    /**
+     * Picks a favorites tile up for a reorder drag: its copy follows the pointer while its place
+     * shows as a ghost with the drop marker and reflows with the order.
+     * @private
+     * @param {Container} slot
+     * @param {AbstractTool|InspectToolbarEntry} tool
      * @param {FederatedPointerEvent} e
      */
     _beginDrag(slot, tool, e) {
         Haptics.tap();
-
-        const icon = slot._icon;
-        const originX = slot.x + icon.x;
-        const originY = slot.y + icon.y;
-        icon.position.set(originX, originY);
-        this._panel.addChild(icon);
-
+        const originX = slot.x + TILE_WIDTH / 2;
+        const originY = slot.y + TILE_HEIGHT / 2;
+        const tile = this._createLiftedTile(slot, originX, originY);
+        slot._isGhost = true;
+        this._repaintTile(slot);
+        // The pointer moves in screen pixels; the tile in the panel's, which may be shrunk.
         const detachDrag = trackWindowDrag(e.nativeEvent, (deltaX, deltaY) => {
-            this._moveDrag(originX + deltaX, originY + deltaY);
+            this._moveDrag(originX + deltaX / this._panel.scale.x, originY + deltaY / this._panel.scale.y);
         }, () => this._endDrag());
-
-        this._drag = new ToolReorderMode(tool, icon, this._modTools, detachDrag);
+        this._drag = new ToolReorderMode(tool, tile, this._getFavoriteEntries(), detachDrag);
     }
 
     /**
-     * Follows the pointer with the dragged icon and live-reorders the working copy when it
-     * crosses into a neighboring slot.
+     * @private
+     * @returns {Array<AbstractTool|InspectToolbarEntry>}
+     */
+    _getFavoriteEntries() {
+        return this._entries.slice(0, this._columns);
+    }
+
+    /**
+     * Follows the pointer with the dragged tile and live-reorders the favorites row when it crosses into
+     * a neighboring slot.
      * @private
      * @param {number} x
      * @param {number} y
      */
     _moveDrag(x, y) {
         const drag = this._drag;
-        drag.icon.x = x;
-        drag.icon.y = y;
-
-        if (drag.moveTo(this._nearestModToolIndex(x, y))) {
+        drag.tile.x = x;
+        drag.tile.y = y;
+        if (drag.moveTo(this._grid.nearestSlot(x, y, 0, this._favoriteCells.length))) {
             this._layoutDragOrder(drag);
             this._resyncDragBadges(drag);
         }
     }
 
     /**
-     * The persistent cell Container for a mod tool, regardless of where the working order has
-     * moved it to.
+     * The favorites row cell of an entry, wherever the working order has moved it to.
      * @private
-     * @param {AbstractTool} tool
+     * @param {AbstractTool|InspectToolbarEntry} entry
      * @returns {Container}
      */
-    _cellForModTool(tool) {
-        return this._cells[this._coreTools.length + this._modTools.indexOf(tool)];
+    _getFavoriteCellByEntry(entry) {
+        return this._favoriteCells[this._getFavoriteEntries().indexOf(entry)];
     }
 
     /**
-     * The mod-tool slot index whose rest position is nearest (centerX, centerY).
-     * @private
-     * @param {number} centerX
-     * @param {number} centerY
-     * @returns {number}
-     */
-    _nearestModToolIndex(centerX, centerY) {
-        return this._grid.nearestSlot(centerX, centerY, this._firstModToolSlot(), this._modTools.length);
-    }
-
-    /**
-     * The flat slot index of the first mod tool: past the none cell and every core tool.
-     * @private
-     * @returns {number}
-     */
-    _firstModToolSlot() {
-        return 1 + this._coreTools.length;
-    }
-
-    /**
-     * Snaps every mod-tool cell, including the dragged one's now-icon-less slot, to its rest
-     * position under the working order.
+     * Snaps every favorites cell, the ghost included, to its rest position under the working order.
      * @private
      * @param {ToolReorderMode} drag
      */
     _layoutDragOrder(drag) {
-        for (const [i, tool] of drag.order.entries()) {
-            const cell = this._cellForModTool(tool);
-            const position = this._grid.slotPosition(this._firstModToolSlot() + i);
-            cell.x = position.x;
-            cell.y = position.y;
+        for (const [i, entry] of drag.order.entries()) {
+            const position = this._grid.slotPosition(i);
+            this._getFavoriteCellByEntry(entry).position.set(position.x, position.y);
         }
     }
 
     /**
-     * Live-updates every mod-tool cell's number badge (including the dragged one) to match the
-     * working order's current slot bindings, so the badges track the drag in real time.
+     * Live-updates the favorites row's mod-tool keycaps to the slot bindings the working order gives them.
      * @private
      * @param {ToolReorderMode} drag
      */
     _resyncDragBadges(drag) {
-        for (const [i, tool] of drag.order.entries()) {
-            const badge = this._cellForModTool(tool)._badge;
-            if (badge == null) {
-                continue;
+        const order = drag.order.concat(this._entries.slice(this._columns));
+        const modTools = order.filter(entry => this._modTools.includes(entry));
+        for (const [i, tool] of modTools.entries()) {
+            if (drag.order.includes(tool)) {
+                this._setKeycap(this._getFavoriteCellByEntry(tool), this._getBadgeByKeybinding(getToolSlotKeybindingOrNull(i)));
             }
-            const shortcut = this._getBadgeByKeybinding(getToolSlotKeybindingOrNull(i));
-            badge.text = shortcut === null ? "" : shortcut;
         }
     }
 
     /**
-     * Reattaches the dragged icon to its slot (already at its final rest position via
-     * {@link _layoutDragOrder}) and, if the order changed, commits it via {@link onReorder}.
+     * Drops the dragged tile into its ghost's place and, if the order changed, commits it via
+     * {@link onReorder}.
      * @private
      */
     _endDrag() {
         const drag = this._drag;
         this._drag = null;
-        drag.settleIcon();
-        drag.icon.position.set(SLOT_SIZE / 2, SLOT_SIZE / 2);
-        this._cellForModTool(drag.tool).addChild(drag.icon);
+        drag.cancel();
+        const cell = this._getFavoriteCellByEntry(drag.tool);
+        cell._isGhost = false;
+        this._repaintTile(cell);
         if (drag.reordered && this._onReorder !== null) {
-            this._onReorder(drag.order);
+            this._onReorder(drag.order.concat(this._entries.slice(this._columns)));
         }
     }
 
     /**
-     * Aborts an in-progress reorder drag without committing it, detaching its window-level
-     * tracking and destroying its detached icon; used when the tool list is about to be rebuilt
-     * out from under the dragged cell.
+     * Picks a section tile up to carry to the favorites row: its copy follows the pointer and a drop
+     * marker shows where on the favorites row it would land.
+     * @private
+     * @param {Container} slot
+     * @param {AbstractTool|InspectToolbarEntry} tool
+     * @param {FederatedPointerEvent} e
+     */
+    _beginPinDrag(slot, tool, e) {
+        Haptics.tap();
+        const origin = this._body.toLocal(slot.getGlobalPosition());
+        const originX = origin.x + TILE_WIDTH / 2;
+        const originY = origin.y + TILE_HEIGHT / 2;
+        const tile = this._createLiftedTile(slot, originX, originY);
+        slot.alpha = PICKED_SOURCE_ALPHA;
+        this._dropBar = drawDropBar(new Graphics(), 0);
+        this._dropBar.visible = false;
+        this._body.addChild(this._dropBar);
+        this._pinIndex = null;
+        const detachDrag = trackWindowDrag(e.nativeEvent, (deltaX, deltaY) => {
+            this._movePinDrag(originX + deltaX / this._panel.scale.x, originY + deltaY / this._panel.scale.y);
+        }, () => this._endPinDrag(slot));
+        this._pinDrag = new ToolReorderMode(tool, tile, [], detachDrag);
+    }
+
+    /**
+     * Follows the pointer and, over the favorites row, marks the slot the tool would take.
+     * @private
+     * @param {number} x
+     * @param {number} y
+     */
+    _movePinDrag(x, y) {
+        this._pinDrag.tile.position.set(x, y);
+        const isOverFavorites = y < GRID_TOP + TILE_HEIGHT + SECTION_GAP;
+        if (!isOverFavorites) {
+            this._pinIndex = null;
+            this._dropBar.visible = false;
+            return;
+        }
+        const slotPitch = TILE_WIDTH + CELL_GAP;
+        const index = Math.round((x - GRID_LEFT - SECTIONS_INSET - TILE_WIDTH / 2) / slotPitch);
+        this._pinIndex = Math.min(Math.max(index, 0), this._columns - 1);
+        const position = this._grid.slotPosition(this._pinIndex);
+        this._dropBar.position.set(position.x - DROP_BAR_OFFSET, position.y);
+        this._dropBar.visible = true;
+    }
+
+    /**
+     * Drops the carried tool into the marked favorites slot, pushing the last one out, and commits
+     * the order via {@link onReorder}; dropped anywhere else, nothing changes.
+     * @private
+     * @param {Container} slot
+     */
+    _endPinDrag(slot) {
+        const drag = this._pinDrag;
+        const pinIndex = this._pinIndex;
+        this._cancelPinDrag();
+        slot.alpha = 1;
+        if (pinIndex === null || this._entries[pinIndex] === drag.tool || this._onReorder === null) {
+            return;
+        }
+        const order = Array.from(this._entries);
+        moveWithin(order, drag.tool, pinIndex);
+        this._onReorder(order);
+    }
+
+    /**
+     * Aborts both kinds of drag without committing, detaching their window-level tracking and
+     * destroying their carried tiles; used when the cells are about to be rebuilt.
      * @private
      */
     _cancelDrag() {
-        if (this._drag === null) {
-            return;
+        if (this._drag !== null) {
+            this._drag.cancel();
+            this._drag = null;
         }
-        this._drag.cancel();
-        this._drag = null;
+        if (this._pinDrag !== null) {
+            this._cancelPinDrag();
+        }
     }
 
     /**
-     * Builds the "no tool" cell: an inspect icon that deselects on tap.
      * @private
+     */
+    _cancelPinDrag() {
+        this._pinDrag.cancel();
+        this._pinDrag = null;
+        this._pinIndex = null;
+        this._dropBar.destroy();
+        this._dropBar = null;
+    }
+
+    /**
+     * Builds the drawer handle: a chevron pointing where the drawer goes, with grips running the
+     * handle's full height above and below it, bare on the frame, toggling the drawer on tap.
+     * @private
+     * @param {number} height
      * @returns {Container}
      */
-    _createNoneCell() {
-        const slot = this._createSlot("Inspect", "Q", (slot) => this._addSprite(slot, "inspect/1x1"));
-        trackTap(slot, () => {
-            Haptics.tap();
-            this.setActiveTool(null);
-        }, {stopNativePropagation: true});
-        return slot;
-    }
-
-    /**
-     * Builds the left drawer strip: a title-bar-style pattern rectangle that toggles the drawer
-     * on tap.
-     * @private
-     * @param {number} height - the strip's height (the grid rows it spans)
-     * @returns {TilingSprite}
-     */
-    _createDrawerStrip(height) {
-        const strip = UIPanel.patternStrip(this.textureCache, STRIP_WIDTH, height);
-        strip.cursor = "pointer";
-        // Hit the whole left gutter, from the panel edge to the first slot column.
-        strip.hitArea = new Rectangle(-PANEL_PADDING, -PANEL_PADDING, GRID_LEFT, height + PANEL_PADDING);
-        trackTap(strip, () => {
+    _createDrawerHandle(height) {
+        const handle = new Container();
+        handle.hitArea = new Rectangle(0, 0, HANDLE_WIDTH, height);
+        // The chevron centers on the top row, the one always on screen.
+        const centerY = WELL_PADDING + TILE_HEIGHT / 2;
+        const gripX = (HANDLE_WIDTH - HANDLE_GRIP_WIDTH) / 2;
+        const topGripBottom = centerY - CHEVRON_SIZE / 2 - HANDLE_PART_GAP;
+        const topGrip = UIPanel.gripSprite(HANDLE_GRIP_WIDTH, topGripBottom);
+        topGrip.x = gripX;
+        handle.addChild(topGrip);
+        const bottomGripTop = centerY + CHEVRON_SIZE / 2 + HANDLE_PART_GAP;
+        const bottomGrip = UIPanel.gripSprite(HANDLE_GRIP_WIDTH, height - bottomGripTop);
+        bottomGrip.position.set(gripX, bottomGripTop);
+        handle.addChild(bottomGrip);
+        handle._chevron = new Graphics();
+        handle._chevron.position.set(HANDLE_WIDTH / 2, centerY);
+        handle.addChild(handle._chevron);
+        this._drawChevron(handle._chevron);
+        handle.cursor = "pointer";
+        trackTap(handle, () => {
             Haptics.tap();
             this._toggleDrawer();
         }, {stopNativePropagation: true});
-        return strip;
+        return handle;
     }
 
     /**
-     * Adds a texture's sprite centered and scaled to fit the slot.
+     * Points the handle's chevron up while closed (the drawer opens upward), down while open.
      * @private
-     * @param {Container} slot
-     * @param {string} textureName
+     * @param {Graphics} chevron
+     * @returns {void}
      */
-    _addSprite(slot, textureName) {
-        const icon = new Sprite(this.textureCache.get(textureName));
-        fitIcon(icon, SLOT_SIZE, ICON_PADDING);
-        slot.addChild(icon);
-        slot._icon = icon;
+    _drawChevron(chevron) {
+        const half = CHEVRON_SIZE / 2;
+        let tipY = -half / 2;
+        if (this._drawerOpen) {
+            tipY = half / 2;
+        }
+        chevron.clear()
+            .moveTo(-half, -tipY)
+            .lineTo(0, tipY)
+            .lineTo(half, -tipY)
+            .stroke({color: FRAME_LINE, width: CHEVRON_LINE_WIDTH, cap: "round", join: "round"});
+    }
+
+    /**
+     * Follows a touch on the toolbar: a swipe up opens the drawer, a swipe down closes it.
+     * @private
+     * @param {FederatedPointerEvent} e
+     */
+    _trackSwipe(e) {
+        if (e.pointerType !== "touch") {
+            return;
+        }
+        const detach = trackWindowDrag(e.nativeEvent, (deltaX, deltaY) => {
+            if (isSwipeUp(deltaX, deltaY)) {
+                detach();
+                this._swipeDrawerOpen(true);
+            } else if (isSwipeDown(deltaX, deltaY)) {
+                detach();
+                this._swipeDrawerOpen(false);
+            }
+        });
+    }
+
+    /**
+     * @private
+     * @param {boolean} open
+     */
+    _swipeDrawerOpen(open) {
+        if (open !== this._drawerOpen) {
+            this._setDrawerOpen(open);
+        }
     }
 
     /**
@@ -767,7 +1386,9 @@ export class ToolbarLayer extends Container {
      */
     _setDrawerOpen(open) {
         this._drawerOpen = open;
-        this._setBadgesVisible(open);
+        if (this._drawerStrip !== null) {
+            this._drawChevron(this._drawerStrip._chevron);
+        }
         let slideTarget;
         let slideEase;
         if (open) {
@@ -792,39 +1413,23 @@ export class ToolbarLayer extends Container {
     }
 
     /**
-     * Shows or hides every slot's shortcut badge (badges only read with the drawer open).
-     * @private
-     * @param {boolean} visible
-     */
-    _setBadgesVisible(visible) {
-        for (const slot of [this._noneCell, ...this._cells]) {
-            if (slot !== null && slot._badge != null) {
-                slot._badge.visible = visible;
-            }
-        }
-    }
-
-    /**
-     * Repaints the none cell and every tool cell to match the active selection.
+     * Repaints every tile to match the active selection; Inspect is selected while no tool is.
      * @private
      */
     _resyncHighlights() {
-        if (this._noneCell !== null) {
-            this._noneCell._highlight.setActive(this._activeTool === null);
-        }
-        for (const [index, cell] of this._cells.entries()) {
-            cell._highlight.setActive(this._tools[index] === this._activeTool);
+        const selectedEntry = this._activeTool === null ? INSPECT_ENTRY : this._activeTool;
+        for (const cell of [...this._favoriteCells, ...this._sectionCells]) {
+            cell._isSelected = cell._entry === selectedEntry;
+            this._repaintTile(cell);
         }
     }
 
     /**
-     * Top-row tool capacity: fixed on Mobile, otherwise as many as fit the screen width, clamped
-     * between MIN_BAR_TOOLS and MAX_BAR_TOOLS_DESKTOP.
      * @private
      * @returns {number}
      */
-    _computeBarTools() {
-        return barToolCapacity(this._viewport.screenWidth, Mobile.isEnabled);
+    _computeFavoriteCount() {
+        return favoriteCapacity(this._viewport.screenWidth, Mobile.isEnabled);
     }
 
     /**
@@ -832,28 +1437,40 @@ export class ToolbarLayer extends Container {
      * @private
      */
     _layout() {
-        // Nothing is laid out until the first setTools builds the none cell.
-        this._panel.visible = this._noneCell !== null;
-        if (this._noneCell === null) {
+        // Nothing is laid out until the first setTools builds the cells.
+        this._panel.visible = this._favoriteCells.length > 0;
+        if (this._favoriteCells.length === 0) {
             return;
         }
-        // Screen width changed enough to fit more/fewer desktop tools: rebuild the grid for it.
-        const barTools = this._computeBarTools();
-        if (barTools !== this._barTools) {
-            this._barTools = barTools;
+        // A screen that fits more or fewer tools, or another drawer height: rebuild for it.
+        const favoriteCount = this._computeFavoriteCount();
+        if (favoriteCount !== this._favoriteCount || this._app.screen.height !== this._screenHeight) {
+            this._favoriteCount = favoriteCount;
             this.rebuild();
-            this._resyncHighlights();
         }
-        // Grows the picked-up icon into its lifted scale while a reorder drag is in progress.
-        if (this._drag !== null) {
-            this._drag.advanceLift(this._app.ticker.deltaMS);
+        // Grows the picked-up tile into its lifted scale while a drag is in progress.
+        for (const drag of [this._drag, this._pinDrag]) {
+            if (drag !== null) {
+                drag.advanceLift(this._app.ticker.deltaMS);
+            }
         }
-        // Collapsed panel top: its top row sits above the bottom margin, rows below spill off-screen.
-        const collapsedTop = this._app.screen.height - MARGIN_BOTTOM - PANEL_PADDING - cellHeight();
+        const safeArea = SafeArea.insets();
+        const scale = this._getScale(this._panelWidth, safeArea);
+        this._panel.scale.set(scale);
+        // Collapsed panel top: the favorites row sits above the bottom edge, the sections spill off-screen.
+        const collapsedTop = this._app.screen.height - safeArea.bottom - this._getCollapsedHeight() * scale;
         const offset = this._slide.advance(this._app.ticker.deltaMS);
+        // The sections sit just under the screen edge; shown only while the drawer is out.
+        this._sectionScroll.visible = this._drawerOpen || offset > 0;
+        this._sectionWell.visible = this._sectionScroll.visible;
+        // The Favorites title fades in as the drawer opens, pushing the tiles down to make room.
+        const openFraction = Math.min(Math.max(offset / this._slideDistance, 0), 1);
+        this._favoritesHeader.alpha = openFraction;
+        this._favoritesHeader.visible = openFraction > 0;
+        this._body.y = SECTION_HEADER_HEIGHT * openFraction;
 
-        // Center the panel.
-        const panelX = (this._viewport.screenWidth - this._panelWidth) / 2;
-        this._panel.position.set(panelX, collapsedTop - offset);
+        const safeWidth = this._viewport.screenWidth - safeArea.left - safeArea.right;
+        const panelX = safeArea.left + (safeWidth - getShownWidth(this._panelWidth) * scale) / 2 - getLeftBleed() * scale;
+        this._panel.position.set(panelX, collapsedTop - offset * scale);
     }
 }

@@ -14,7 +14,6 @@ import {BlueprintTool} from "@/client/input/BlueprintTool.js";
 import {ToolPreviewCache} from "@/client/state/ToolPreviewCache.js";
 import {SetInspectedObjectsMessage} from "@/common/CoreMessages.js";
 import {SetPlayerSettingMessage, SetPlayerSettingsToolOrderMessage} from "@/common/PlayerMessages.js";
-import {applyToolOrder} from "@/client/input/ToolOrder.js";
 import {ChunkClaimsDrawLayer} from "@/client/layers/ChunkClaimsDrawLayer.js";
 import {ChunkSubscription} from "@/client/ChunkSubscription.js";
 import {EventQueue} from "@/client/EventQueue.js";
@@ -286,7 +285,8 @@ export class Client {
         this.undo = new UndoCache(this);
         this.toolPreview = new ToolPreviewCache();
         this.blueprintTool = new BlueprintTool(this);
-        this._coreTools = [new EraserTool(this), new CopyTool(this), new CutTool(this), this.blueprintTool];
+        // Paste has no tile: copying or cutting switches to it.
+        this._coreTools = [new EraserTool(this), new CopyTool(this), new CutTool(this)];
         // Shared placement facing, so orientation persists across tool switches.
         this.toolRotation = new ToolFacingCache();
     }
@@ -707,13 +707,13 @@ export class Client {
     }
 
     /**
-     * Writes a new custom order for the mod tools (toolbar drag reorder): optimistic local resync
-     * plus the server write, so the echoed resync is a no-op.
-     * @param {AbstractTool[]} tools - the mod tools in their new display order
+     * Writes the player's toolbar order (drag reorder): optimistic local resync plus the server
+     * write, so the echoed resync is a no-op.
+     * @param {Array<AbstractTool|InspectToolbarEntry>} entries - every toolbar tile in its new order
      * @returns {void}
      */
-    setModToolOrder(tools) {
-        const toolIds = tools.map(tool => tool.id);
+    setToolOrder(entries) {
+        const toolIds = entries.map(entry => entry.id);
         this.cache.writer("playerSettings").setToolOrder(toolIds);
         this.sendMessage(new SetPlayerSettingsToolOrderMessage(toolIds));
     }
@@ -846,11 +846,10 @@ export class Client {
     }
 
     /**
-     * Gathers the tools every client mod makes available.
+     * Gathers the tools every client mod makes available, in loadout order.
      * @returns {AbstractTool[]}
      */
     modTools() {
-        const tools = this._bespokeModTools.concat(this.bundles.map(bundle => bundle.tool));
-        return applyToolOrder(tools, this.cache.view("playerSettings").getToolOrder());
+        return this._bespokeModTools.concat(this.bundles.map(bundle => bundle.tool));
     }
 }

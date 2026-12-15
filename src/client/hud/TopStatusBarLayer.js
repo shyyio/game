@@ -1,13 +1,10 @@
-import {PANEL_TINT, PANEL_BORDER} from "@/client/Theme.js";
-import {FRAME_MARGIN, UIPanel} from "@/client/hud/UIPanel.js";
-import {buildPanelButton, hotkeyLabel} from "@/client/hud/panelButton.js";
+import {FRAME_MARGIN} from "@/client/hud/UIPanel.js";
+import {ButtonStyle, buildPanelButton, hotkeyLabel} from "@/client/hud/panelButton.js";
 import {
     AbstractEdgeBarLayer,
     EDGE_BLEED,
     MIN_TEXT_WIDTH,
-    PATTERN_GAP,
     TEXT_PADDING,
-    THIN_PATTERN_WIDTH,
 } from "@/client/hud/AbstractEdgeBarLayer.js";
 import SafeArea from "@/client/SafeArea.js";
 
@@ -83,7 +80,7 @@ function hasEqualSections(a, b) {
 }
 
 /**
- * Full-width status bar docked to the top: sections' buttons, a pattern, then centered joined text.
+ * Full-width status bar docked to the top: sections' buttons, then the joined text.
  */
 export class TopStatusBarLayer extends AbstractEdgeBarLayer {
 
@@ -158,7 +155,7 @@ export class TopStatusBarLayer extends AbstractEdgeBarLayer {
         const insets = SafeArea.insets();
         const sections = Array.from(this._sections.values()).sort((a, b) => a.order - b.order);
         const builtButtons = sections.flatMap(section => section.buttons)
-            .map(button => buildPanelButton(this.textureCache, button.label, PANEL_BORDER, button.onClick));
+            .map(button => buildPanelButton(button.label, ButtonStyle.PLAIN, button.onClick));
 
         const width = this._app.screen.width;
         const contentTop = insets.top + FRAME_MARGIN;
@@ -172,17 +169,13 @@ export class TopStatusBarLayer extends AbstractEdgeBarLayer {
             built.x = x;
             x += built.width;
         }
-        let patternX = 0;
         if (builtButtons.length > 0) {
-            patternX = x + PATTERN_GAP;
-            x = patternX + THIN_PATTERN_WIDTH + PATTERN_GAP;
+            x += BUTTON_GAP;
         }
 
-        // The inset fills the rest of the bar, holding the text centered within itself; the text
-        // wraps, growing the bar.
-        const insetX = x;
-        const insetWidth = Math.max(contentRight - insetX, 0);
-        const textWidth = Math.max(insetWidth - TEXT_PADDING * 2, MIN_TEXT_WIDTH);
+        // The text fills the rest of the bar, left-aligned after the buttons; it wraps, growing the bar.
+        const textX = x + TEXT_PADDING;
+        const textWidth = Math.max(contentRight - textX - TEXT_PADDING, MIN_TEXT_WIDTH);
         const text = this._barText(sections.map(section => section.text).join(TEXT_GAP), textWidth);
 
         let rowHeight = text.height;
@@ -194,20 +187,7 @@ export class TopStatusBarLayer extends AbstractEdgeBarLayer {
             built.y = contentTop + (rowHeight - built.height) / 2;
             this._addNode(built);
         }
-        if (builtButtons.length > 0) {
-            const pattern = UIPanel.patternStrip(this.textureCache, THIN_PATTERN_WIDTH, rowHeight);
-            pattern.position.set(patternX, contentTop);
-            this._addNode(pattern);
-        }
-
-        if (insetWidth > 0) {
-            const inset = UIPanel.insetSprite(this.textureCache, insetWidth, rowHeight, PANEL_TINT);
-            inset.position.set(insetX, contentTop);
-            this._addNode(inset);
-            text.x = insetX + Math.round((insetWidth - text.width) / 2);
-        } else {
-            text.x = Math.round((width - text.width) / 2);
-        }
+        text.x = textX;
         text.y = contentTop + (rowHeight - text.height) / 2;
         this._addNode(text);
 

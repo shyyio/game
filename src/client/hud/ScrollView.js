@@ -35,6 +35,15 @@ export class ScrollView extends Container {
     }
 
     /**
+     * The viewport width that leaves `contentWidth` beside its scrollbar gutter.
+     * @param {number} contentWidth
+     * @returns {number}
+     */
+    static getViewWidth(contentWidth) {
+        return contentWidth + SCROLLBAR_WIDTH + SCROLLBAR_GAP;
+    }
+
+    /**
      * @param {TextureCache} textureCache
      * @param {number} width
      * @param {number} height - the visible viewport height; content beyond this scrolls
@@ -58,7 +67,7 @@ export class ScrollView extends Container {
         this.mask = maskGraphics;
 
         const trackX = width - SCROLLBAR_WIDTH;
-        this._track = UIPanel.insetSprite(textureCache, SCROLLBAR_WIDTH, height, SCROLLBAR_TRACK_TINT);
+        this._track = UIPanel.insetSprite(SCROLLBAR_WIDTH, height, SCROLLBAR_TRACK_TINT);
         this._track.x = trackX;
         this.addChild(this._track);
         this._thumb = new Graphics();
@@ -75,7 +84,7 @@ export class ScrollView extends Container {
             this._setScroll(this._scrollY + this._wheelDeltaPixels(event) * WHEEL_STEP_SCALE);
         });
 
-        const onContentMove = (event) => {
+        this._onContentMove = (event) => {
             if (this._contentDrag.pointerId !== event.pointerId) {
                 return;
             }
@@ -86,12 +95,7 @@ export class ScrollView extends Container {
             }
             this._setScroll(this._contentDragStartScroll - (event.global.y - this._contentDragStartY));
         };
-        const endContentDrag = (event) => {
-            this._contentDrag.cancel(event.pointerId);
-            if (!this._contentDrag.pressed) {
-                this.off("globalpointermove", onContentMove);
-            }
-        };
+        const endContentDrag = (event) => this.stopContentDrag(event.pointerId);
         this.on("pointerdown", (event) => {
             if (this._contentHeight <= this._height) {
                 return;
@@ -100,7 +104,7 @@ export class ScrollView extends Container {
             if (this._contentDrag.press(event.pointerId, event.button, event.global.x, event.global.y)) {
                 this._contentDragStartY = event.global.y;
                 this._contentDragStartScroll = this._scrollY;
-                this.on("globalpointermove", onContentMove);
+                this.on("globalpointermove", this._onContentMove);
             }
         });
         this.on("pointerup", endContentDrag);
@@ -132,6 +136,18 @@ export class ScrollView extends Container {
     setContentHeight(contentHeight) {
         this._contentHeight = contentHeight;
         this._setScroll(this._scrollY);
+    }
+
+    /**
+     * Stops `pointerId` scrolling the content, as when something under it takes the drag over.
+     * @param {number} pointerId
+     * @returns {void}
+     */
+    stopContentDrag(pointerId) {
+        this._contentDrag.cancel(pointerId);
+        if (!this._contentDrag.pressed) {
+            this.off("globalpointermove", this._onContentMove);
+        }
     }
 
     /**

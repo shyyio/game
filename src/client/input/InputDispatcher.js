@@ -4,16 +4,18 @@ import {AbstractTool} from "@/client/input/AbstractTool.js";
 import {KEYBINDING_ERASER, KEYBINDING_COPY, KEYBINDING_CUT, KEYBINDING_PASTE, KEYBINDING_TOOL_SLOTS} from "@/common/KeybindingEntry.js";
 
 // Bindings the core tools select on, matched against each core tool's declared `keybinding`.
-const CORE_TOOL_KEYBINDINGS = [KEYBINDING_ERASER, KEYBINDING_COPY, KEYBINDING_CUT, KEYBINDING_PASTE];
+const CORE_TOOL_KEYBINDINGS = [KEYBINDING_ERASER, KEYBINDING_COPY, KEYBINDING_CUT];
 
 export class InputDispatcher {
 
     /**
      * @param {ToolbarLayer} toolbar - the pixi tool bar, owning the tool list and active selection
      * @param {KeybindingCache} keybindings
+     * @param {BlueprintTool} blueprintTool - the paste tool, which has no tile of its own
      */
-    constructor(toolbar, keybindings) {
+    constructor(toolbar, keybindings, blueprintTool) {
         this._toolbar = toolbar;
+        this._blueprintTool = blueprintTool;
         this._keybindings = keybindings;
 
         this._onObjectTap = null;
@@ -153,6 +155,10 @@ export class InputDispatcher {
                 this._selectCoreTool(keybinding);
             });
         }
+
+        this._onKeybinding(KEYBINDING_PASTE, () => {
+            this._toolbar.setActiveTool(this._blueprintTool);
+        });
     }
 
     /**
