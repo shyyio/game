@@ -282,7 +282,7 @@ export class RoadNetwork {
      */
     getFootprintByEid(behavior, eid) {
         const position = this.engine.Position;
-        return this.engine.getFootprintAt(behavior.type, position.x[eid], position.y[eid], position.direction[eid]);
+        return behavior.type.getFootprintAt(position.x[eid], position.y[eid], position.direction[eid]);
     }
 
     /**

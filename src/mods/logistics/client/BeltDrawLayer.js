@@ -121,8 +121,8 @@ export class BeltDrawLayer extends AbstractChunkedDrawLayer {
         for (const child of sprites.removeChildren()) {
             child.destroy();
         }
-        for (const belt of this._getBeltsByChunkKey(chunkKey)) {
-            let textureName = getBeltTextureName(belt.incoming, belt.direction, belt.type, this._belts.hasChevron(belt.id));
+        for (const belt of this._getDrawnBeltsByChunkKey(chunkKey)) {
+            let textureName = getBeltTextureName(this._belts.getDrawnIncomingByBelt(belt), belt.direction, belt.type, this._belts.hasChevron(belt.id));
             if (this._boldBelts.has(belt.id)) {
                 textureName = getBoldTextureName(textureName);
             }
@@ -147,10 +147,11 @@ export class BeltDrawLayer extends AbstractChunkedDrawLayer {
      * @returns {void}
      */
     _drawChunkGeometry(chunkKey, graphics) {
+        const belts = this._getDrawnBeltsByChunkKey(chunkKey);
         for (const color of BELT_MAP_COLORS) {
-            for (const belt of this._getBeltsByChunkKey(chunkKey)) {
+            for (const belt of belts) {
                 if (belt.mapColor === color) {
-                    traceMapLine(graphics, belt.x, belt.y, [Direction.invert(belt.incoming), belt.direction]);
+                    traceMapLine(graphics, belt.x, belt.y, [Direction.invert(this._belts.getDrawnIncomingByBelt(belt)), belt.direction]);
                 }
             }
             strokeMapLines(graphics, color.color);
@@ -158,16 +159,16 @@ export class BeltDrawLayer extends AbstractChunkedDrawLayer {
     }
 
     /**
-     * The belts a chunk holds.
+     * The belts a chunk holds, less the one a tool's preview would replace.
      * @param {number} chunkKey
-     * @returns {Iterable<BeltEntry>}
+     * @returns {BeltEntry[]}
      * @private
      */
-    _getBeltsByChunkKey(chunkKey) {
+    _getDrawnBeltsByChunkKey(chunkKey) {
         const belts = this._chunkBelts.get(chunkKey);
         if (belts === undefined) {
             return [];
         }
-        return belts;
+        return Array.from(belts).filter(belt => !this._belts.isReplacedByPreview(belt));
     }
 }

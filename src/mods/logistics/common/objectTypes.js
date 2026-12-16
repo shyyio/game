@@ -26,13 +26,12 @@ import {
     BELT_ELEVATED_1,
     BELT_RAMP_DOWN_1,
     getBeltKindEntryByKind,
-    getBuildLevelByBeltKind,
     HOUSING_WORKER_SUPPLY,
     DRAW_LAYER_ROAD,
     DRAW_LAYER_TRACE,
     DRAW_LAYER_BELT,
 } from "./constants.js";
-import {inferBeltParent, inferElevatedBeltParent, getIncomingDirection} from "./geometry.js";
+import {getBeltIncomingByEntry} from "./geometry.js";
 import {SplitterBehavior} from "../sim/SplitterBehavior.js";
 import {BeltBehavior} from "../sim/BeltBehavior.js";
 import {GateBehavior} from "../sim/GateBehavior.js";
@@ -74,13 +73,8 @@ class BeltObjectType extends ObjectType {
     // Bent by the parent the lane rebuild would give it, facing UP since the ghost turns; a lone belt
     // is a whole line, so the ghost carries its chevron.
     getTextureNameAt(objects, tileX, tileY, direction, data) {
-        let parent;
-        if (getBuildLevelByBeltKind(this.beltKind) === LANE_LEVEL_SURFACE) {
-            parent = inferBeltParent(objects, tileX, tileY, direction);
-        } else {
-            parent = inferElevatedBeltParent(objects, tileX, tileY, direction);
-        }
-        const incoming = Direction.toLocal(getIncomingDirection(direction, tileX, tileY, parent), direction);
+        const belt = {tileX, tileY, data: {type: this, direction}};
+        const incoming = Direction.toLocal(getBeltIncomingByEntry(objects, belt), direction);
         return getBeltTextureName(incoming, Direction.UP, this.beltKind, true);
     }
 

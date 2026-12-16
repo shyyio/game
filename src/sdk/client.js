@@ -146,7 +146,7 @@ export {OverworldView} from "@/client/state/OverworldState.js";
 
 // The objects namespace's view doubles as the shared cross-mod spatial index; reached via
 // `client.objects` and injected into draw layers as `this.cache`.
-export {ObjectsView, CacheEntry, ObjectPreviewEntry} from "@/client/state/ObjectsState.js";
+export {ObjectsView, CacheEntry, ObjectPreviewEntry, PlacementPreviewView} from "@/client/state/ObjectsState.js";
 
 
 // `TILE_SIZE` is a tile's size in pixels; the snap helpers round pixel coordinates to tile/chunk boundaries.

@@ -1,7 +1,6 @@
-import {Direction, LANE_LEVEL_SURFACE} from "@spup/sdk";
-import {BeltType, isBeltType} from "./objectTypes.js";
+import {Direction, LANE_LEVEL_SURFACE, LAYER_SURFACE, portAt, getPortOnEdgeOrNull, isPortConnecting} from "@spup/sdk";
+import {isBeltType} from "./objectTypes.js";
 import {
-    BELT_NORMAL,
     BELT_TUNNEL_UP,
     BELT_TUNNEL_DOWN,
     BELT_UNDERGROUND,
@@ -10,121 +9,89 @@ import {
 } from "./constants.js";
 
 /**
- * The tile of a belt's parent; both null when it has none.
- * @typedef {Object} ParentTile
- * @property {number|null} parentX
- * @property {number|null} parentY
+ * The level an object hands flow on at; anything but a lane cell hands it on at the surface.
+ * @param {ObjectType} type
+ * @returns {LaneLevel}
  */
-
-/**
- * @typedef {Object} TunnelWalk
- * @property {Point[]} tiles the underground tiles walked
- * @property {CacheEntry|null} pair the mouth the walk ended on
- */
-
-/**
- * Whether a candidate parents the tile ahead on the surface: tunnel entrances/undergrounds bury the
- * flow, any non-belt hands it forward.
- * @param {object} data - a candidate entry's data
- * @returns {boolean}
- */
-function isParentingForward(data) {
-    if (isBeltType(data.type)) {
-        return data.type.beltKind === BELT_NORMAL || data.type.beltKind === BELT_TUNNEL_UP;
+function getOutLevelByType(type) {
+    if (type.behavior.outLevel === undefined) {
+        return LANE_LEVEL_SURFACE;
     }
-    return true;
+    return type.behavior.outLevel;
 }
 
 /**
- * The parent tile of a belt at (tileX, tileY) facing `direction`, or nulls; the highest-id forward
- * candidate wins, the rule the lane rebuild applies.
- * @param {ObjectsView} cache
- * @param {number} tileX
- * @param {number} tileY
- * @param {Direction} direction
- * @returns {ParentTile}
+ * Every object whose output port hands flow into the belt's input port, at the level it takes in.
+ * @param {ObjectsView|PlacementPreviewView} objects
+ * @param {CacheEntry|ObjectPreviewEntry} belt
+ * @param {PortDefinition} inputPort
+ * @param {Vec} edge - where the input port sits
+ * @returns {(CacheEntry|ObjectPreviewEntry)[]}
  */
-export function inferBeltParent(cache, tileX, tileY, direction) {
-    // Stand-in entry with a normal belt's ports for the port-connection query.
-    const belt = {tileX, tileY, data: {type: BeltType, direction}};
-
-    let parent = null;
-    for (const connection of cache.connectedPorts(belt)) {
-        if (connection.isOutput || !isParentingForward(connection.neighbor.data)) {
-            continue;
-        }
-        if (parent === null || connection.neighbor.id > parent.neighbor.id) {
-            parent = connection;
-        }
+function collectProducerEntries(objects, belt, inputPort, edge) {
+    const type = belt.data.type;
+    const sourceX = edge.x - Direction.dx(edge.direction);
+    const sourceY = edge.y - Direction.dy(edge.direction);
+    const candidates = new Set(objects.getAtTile(sourceX, sourceY));
+    for (const entry of objects.getObjectsAt(sourceX, sourceY, LAYER_SURFACE)) {
+        candidates.add(entry);
     }
-
-    if (parent === null) {
-        return {parentX: null, parentY: null};
-    }
-    return {parentX: parent.neighborX, parentY: parent.neighborY};
+    return Array.from(candidates).filter(entry => {
+        const outputPort = getPortOnEdgeOrNull({
+            ports: entry.data.type.getActivePortsByKind("outputPorts"),
+            tileX: entry.tileX,
+            tileY: entry.tileY,
+            direction: entry.data.direction,
+            edge,
+        });
+        return outputPort !== null
+            && getOutLevelByType(entry.data.type) === type.behavior.inLevel
+            && isPortConnecting(outputPort, entry.data.type, inputPort, type);
+    });
 }
 
 /**
- * The way items travel entering a belt at (tileX, tileY) from its parent's tile; a belt with no
- * parent takes items along its own facing.
- * @param {Direction} direction the belt's facing
- * @param {number} tileX
- * @param {number} tileY
- * @param {ParentTile} parent
+ * The way items will travel entering a belt: across the edge of the parent the lane rebuild would
+ * choose, the newest, or along its own facing without one.
+ * @param {ObjectsView|PlacementPreviewView} objects
+ * @param {CacheEntry|ObjectPreviewEntry} belt
  * @returns {Direction}
  */
-export function getIncomingDirection(direction, tileX, tileY, parent) {
-    if (parent.parentX === null) {
-        return direction;
+export function getBeltIncomingByEntry(objects, belt) {
+    let parent = null;
+    let incoming = belt.data.direction;
+    for (const port of belt.data.type.getActivePortsByKind("inputPorts")) {
+        const edge = portAt(port, belt.tileX, belt.tileY, belt.data.direction);
+        for (const producer of collectProducerEntries(objects, belt, port, edge)) {
+            if (parent === null || producer.id > parent.id) {
+                parent = producer;
+                incoming = edge.direction;
+            }
+        }
     }
-    return Direction.fromDelta(tileX - parent.parentX, tileY - parent.parentY);
+    return incoming;
 }
 
 /**
- * An elevated belt's parent tile and the level it hands flow on at; all three null/surface when it
- * has no parent.
- * @typedef {Object} ElevatedParentTile
- * @property {number|null} parentX
- * @property {number|null} parentY
- * @property {LaneLevel} parentLevel
+ * The way items will travel entering each placed belt the previewed placement can rebend: those
+ * across the output ports of the objects it places and replaces.
+ * @param {PlacementPreviewView} preview
+ * @returns {Map<number, Direction>} incoming by belt id
  */
-
-/**
- * The parent tile of an elevated belt at (tileX, tileY) facing `direction`, or nulls. A parent is
- * any belt pointing into the tile that hands its flow on above the surface, a ramp included; the
- * highest-id one wins, the rule the lane rebuild applies.
- * @param {ObjectsView} cache
- * @param {number} tileX
- * @param {number} tileY
- * @param {Direction} direction
- * @returns {ElevatedParentTile}
- */
-export function inferElevatedBeltParent(cache, tileX, tileY, direction) {
-    let parent = null;
-    // A parent facing `parentDirection` stands one tile back along it; the cell ahead pointing back
-    // head-on meets no input port, so that facing is skipped.
-    for (let parentDirection = 0; parentDirection < 4; parentDirection += 1) {
-        if (parentDirection === Direction.invert(direction)) {
-            continue;
-        }
-        const candidateX = tileX - Direction.dx(parentDirection);
-        const candidateY = tileY - Direction.dy(parentDirection);
-        for (const entry of cache.getAtTile(candidateX, candidateY)) {
-            if (!isBeltType(entry.data.type) || entry.data.direction !== parentDirection) {
-                continue;
-            }
-            if (entry.data.type.behavior.outLevel <= LANE_LEVEL_SURFACE) {
-                continue;
-            }
-            if (parent === null || entry.id > parent.id) {
-                parent = entry;
+export function collectPreviewIncomings(preview) {
+    const incomings = new Map();
+    const placed = new Set(preview.getPlacedEntries());
+    for (const source of [...placed, ...preview.getReplacedEntries()]) {
+        for (const port of source.data.type.getActivePortsByKind("outputPorts")) {
+            const edge = portAt(port, source.tileX, source.tileY, source.data.direction);
+            for (const entry of preview.getAtTile(edge.x, edge.y)) {
+                if (isBeltType(entry.data.type) && !placed.has(entry)) {
+                    incomings.set(entry.id, getBeltIncomingByEntry(preview, entry));
+                }
             }
         }
     }
-    if (parent === null) {
-        return {parentX: null, parentY: null, parentLevel: LANE_LEVEL_SURFACE};
-    }
-    return {parentX: parent.tileX, parentY: parent.tileY, parentLevel: parent.data.type.behavior.outLevel};
+    return incomings;
 }
 
 /**

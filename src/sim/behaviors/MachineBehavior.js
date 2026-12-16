@@ -209,7 +209,7 @@ export class MachineBehavior extends AbstractBehavior {
         machine.enabled[row] = 1;
         engine.portItems.addOutputPort(output.port, output.tile.x, output.tile.y);
         if (this.workerCost > 0) {
-            engine.workers.roads.markDirty(engine.getFootprintAt(type, message.x, message.y, message.direction));
+            engine.workers.roads.markDirty(type.getFootprintAt(message.x, message.y, message.direction));
         }
     }
 
@@ -230,7 +230,7 @@ export class MachineBehavior extends AbstractBehavior {
         }
         if (this.workerCost > 0) {
             const position = engine.Position;
-            engine.workers.roads.markDirty(engine.getFootprintAt(this.type, position.x[eid], position.y[eid], position.direction[eid]));
+            engine.workers.roads.markDirty(this.type.getFootprintAt(position.x[eid], position.y[eid], position.direction[eid]));
         }
     }
 

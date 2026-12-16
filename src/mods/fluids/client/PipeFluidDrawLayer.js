@@ -24,11 +24,13 @@ const WASH_MAX_WIDTH = BUS_LINE_WIDTH + 22;
 class PipeFillSprite {
 
     /**
+     * @param {number} id - the pipe's
      * @param {number} tileX
      * @param {number} tileY
      * @param {number} chunkKey
      */
-    constructor(tileX, tileY, chunkKey) {
+    constructor(id, tileX, tileY, chunkKey) {
+        this.id = id;
         this.tileX = tileX;
         this.tileY = tileY;
         this.chunkKey = chunkKey;
@@ -72,7 +74,8 @@ export class PipeFluidDrawLayer extends AbstractChunkedDrawLayer {
             return;
         }
         this.removePipe(entry.id);
-        const fill = new PipeFillSprite(entry.tileX, entry.tileY, entry.chunkKey);
+        const fill = new PipeFillSprite(entry.id, entry.tileX, entry.tileY, entry.chunkKey);
+        fill.graphics.visible = !this._isReplacedByPreview(fill);
         this._fills.set(entry.id, fill);
         getOrAdd(this._fillsByChunk, fill.chunkKey, () => new Set()).add(fill);
         this._node(fill.chunkKey).sprites.addChild(fill.graphics);
@@ -87,6 +90,31 @@ export class PipeFluidDrawLayer extends AbstractChunkedDrawLayer {
         if (isPipeType(entry.data.type)) {
             this.removePipe(entry.id);
         }
+    }
+
+    /**
+     * Hides the fill of each pipe the preview replaces, and shows it again once it no longer does.
+     * @param {PlacementPreviewView} previous
+     * @param {PlacementPreviewView} preview
+     * @returns {void}
+     */
+    onCachePreviewChange(previous, preview) {
+        for (const id of [...previous.getReplacedIds(), ...preview.getReplacedIds()]) {
+            const fill = this._fills.get(id);
+            if (fill !== undefined) {
+                fill.graphics.visible = !this._isReplacedByPreview(fill);
+                this._dirtyChunks.add(fill.chunkKey);
+            }
+        }
+    }
+
+    /**
+     * @private
+     * @param {PipeFillSprite} fill
+     * @returns {boolean}
+     */
+    _isReplacedByPreview(fill) {
+        return this.cache.getPreviewView().isReplacedById(fill.id);
     }
 
     /**
@@ -141,7 +169,7 @@ export class PipeFluidDrawLayer extends AbstractChunkedDrawLayer {
         const centerY = (fill.tileY + 0.5) * TILE_SIZE;
         const half = TILE_SIZE / 2;
         graphics.circle(centerX, centerY, width / 2);
-        for (const side of PipeType.getLineSidesAt(this.cache, fill.tileX, fill.tileY, Direction.UP, null)) {
+        for (const side of PipeType.getLineSidesAt(this.cache.getPreviewView(), fill.tileX, fill.tileY, Direction.UP, null)) {
             const edgeX = centerX + Direction.dx(side) * half;
             const edgeY = centerY + Direction.dy(side) * half;
             if (Direction.dx(side) === 0) {
@@ -165,10 +193,10 @@ export class PipeFluidDrawLayer extends AbstractChunkedDrawLayer {
             return;
         }
         for (const fill of fills) {
-            if (fill.fraction <= 0) {
+            if (fill.fraction <= 0 || this._isReplacedByPreview(fill)) {
                 continue;
             }
-            traceMapLine(graphics, fill.tileX, fill.tileY, PipeType.getLineSidesAt(this.cache, fill.tileX, fill.tileY, Direction.UP, null));
+            traceMapLine(graphics, fill.tileX, fill.tileY, PipeType.getLineSidesAt(this.cache.getPreviewView(), fill.tileX, fill.tileY, Direction.UP, null));
             strokeMapLines(graphics, fluidColor(fill.fluidType));
         }
     }

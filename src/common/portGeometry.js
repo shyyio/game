@@ -28,3 +28,31 @@ export function portAt(port, tileX, tileY, direction) {
 export function edgeKey(x, y, direction) {
     return tileVariantKey(tileKeyAt(x, y), direction);
 }
+
+/**
+ * The port among `ports` of an object at (tileX, tileY) facing `direction` that lands on `edge`,
+ * or null.
+ * @param {Object} config
+ * @param {PortDefinition[]} config.ports
+ * @param {number} config.tileX
+ * @param {number} config.tileY
+ * @param {Direction} config.direction
+ * @param {Vec} config.edge
+ * @returns {PortDefinition|null}
+ */
+export function getPortOnEdgeOrNull({
+    ports,
+    tileX,
+    tileY,
+    direction,
+    edge,
+}) {
+    const target = edgeKey(edge.x, edge.y, edge.direction);
+    for (const port of ports) {
+        const placed = portAt(port, tileX, tileY, direction);
+        if (edgeKey(placed.x, placed.y, placed.direction) === target) {
+            return port;
+        }
+    }
+    return null;
+}

@@ -673,20 +673,6 @@ export class GameEngine {
     }
 
     /**
-     * The cells a definition occupies at (x, y) facing `direction`, on the layers its type
-     * declares (surface by default; a belt kind may sit on an underground axis layer).
-     * @param {ObjectType} definition
-     * @param {number} x
-     * @param {number} y
-     * @param {Direction} direction
-     * @returns {{x:number, y:number, layer:string}[]}
-     */
-    getFootprintAt(definition, x, y, direction) {
-        return definition.getPositionLayerTilesByDirection(direction).flatMap(group =>
-            group.cells.map(cell => ({x: x + cell.x, y: y + cell.y, layer: group.layer})));
-    }
-
-    /**
      * Occupies a placed object's footprint, tagged with its client id so a delete destroys it.
      * @param {number} objectRef
      * @param {{x:number, y:number, layer:string}[]} footprint

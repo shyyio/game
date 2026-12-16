@@ -1,7 +1,6 @@
 import {AbstractChunkedDrawLayer} from "@/client/layers/AbstractChunkedDrawLayer.js";
 import {TILE_SIZE} from "@/client/constants.js";
 import {chunkKeyAt} from "@/common/util.js";
-import {portAt} from "@/common/portGeometry.js";
 import {Direction} from "@/common/constants.js";
 import {BODY_STROKE} from "@/common/schematicPalette.js";
 import {ObjectClientEntry} from "@/client/state/ObjectsState.js";
@@ -174,7 +173,7 @@ export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
                 faceTexture: this._getFaceTextureOrNull(entry),
             }));
         }
-        this._rebuildAround(entry);
+        this._rebuildAround([entry]);
     }
 
     /**
@@ -186,7 +185,7 @@ export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
         if (!(entry.data instanceof ObjectClientEntry)) {
             return;
         }
-        this._rebuildAround(entry);
+        this._rebuildAround([entry]);
     }
 
     /**
@@ -222,43 +221,53 @@ export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
     }
 
     /**
-     * Re-resolves this layer's objects whose input ports a tool's preview object reaches.
-     * @param {ObjectPreviewEntry} preview
+     * Re-resolves this layer's objects on and beside what either preview places or replaces.
+     * @param {PlacementPreviewView} previous
+     * @param {PlacementPreviewView} preview
      * @returns {void}
      */
-    onCachePreviewChange(preview) {
-        for (const port of preview.data.type.getSurfacePortsByKind("outputPorts")) {
-            const placed = portAt(port, preview.tileX, preview.tileY, preview.data.direction);
-            for (const entry of this.cache.getObjectsAt(placed.x, placed.y, this._type.positionLayer)) {
-                if (entry.data.type === this._type) {
-                    this._rebuild(entry);
-                }
-            }
+    onCachePreviewChange(previous, preview) {
+        if (this._objects.size === 0) {
+            return;
+        }
+        this._rebuildAround([...previous.getPlacedEntries(), ...preview.getPlacedEntries(), ...previous.getReplacedEntries(), ...preview.getReplacedEntries()]);
+    }
+
+    /**
+     * Re-resolves the texture and pads of this layer's objects on and beside the entries' cells,
+     * whose look may follow what stands beside them.
+     * @param {(CacheEntry|ObjectPreviewEntry)[]} entries
+     * @private
+     */
+    _rebuildAround(entries) {
+        for (const neighbor of this._collectNeighbors(entries)) {
+            this._rebuild(neighbor);
         }
     }
 
     /**
-     * Re-resolves the texture and pads of this layer's objects on and beside the entry's cells,
-     * whose look may follow what stands beside them.
-     * @param {CacheEntry} entry
+     * This layer's placed objects on and beside the entries' cells, each once.
+     * @param {(CacheEntry|ObjectPreviewEntry)[]} entries
+     * @returns {CacheEntry[]}
      * @private
      */
-    _rebuildAround(entry) {
-        const rebuiltIds = new Set();
-        for (const cell of entry.cells) {
+    _collectNeighbors(entries) {
+        const neighbors = new Map();
+        for (const cell of entries.flatMap(entry => entry.cells)) {
             for (const [offsetX, offsetY] of NEIGHBORHOOD_OFFSETS) {
                 for (const neighbor of this.cache.getObjectsAt(cell.x + offsetX, cell.y + offsetY, this._type.positionLayer)) {
-                    if (neighbor.data.type === this._type && !rebuiltIds.has(neighbor.id)) {
-                        rebuiltIds.add(neighbor.id);
-                        this._rebuild(neighbor);
+                    if (neighbor.data.type === this._type) {
+                        neighbors.set(neighbor.id, neighbor);
                     }
                 }
             }
         }
+        return Array.from(neighbors.values());
     }
 
     /**
-     * Re-resolves one object's texture and lays a flooded pad over each of its connected ports.
+     * Re-resolves one object's texture and lays a flooded pad over each of its connected ports;
+     * hides it while the preview replaces it.
      * @param {CacheEntry} entry
      * @private
      */
@@ -267,6 +276,7 @@ export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
         if (sprite === undefined) {
             return;
         }
+        sprite.visible = !this.cache.getPreviewView().isReplacedById(entry.id);
         sprite.texture = this.textureCache.get(this._getTextureName(entry));
         sprite.faceTexture = this._getFaceTextureOrNull(entry);
         // The map line may follow the neighbors too.
@@ -282,7 +292,7 @@ export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
             }
         }
         const padSprites = [];
-        for (const connected of collectConnectedPads(this.cache, entry)) {
+        for (const connected of collectConnectedPads(this.cache.getPreviewView(), entry)) {
             const pad = connected.pad;
             const padSprite = new Sprite(this.textureCache.get(getPadTextureName(this._type, pad.port, connected.isFluid, shouldFlipPadCodes(entry.data.direction))));
             padSprite.position.set(pad.frame.x - sprite.texture.width / 2, pad.frame.y - sprite.texture.height / 2);
@@ -338,7 +348,7 @@ export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
      * @private
      */
     _getArtTextureName(entry) {
-        return this._type.getTextureNameAt(this.cache, entry.tileX, entry.tileY, entry.data.direction, entry.data);
+        return this._type.getTextureNameAt(this.cache.getPreviewView(), entry.tileX, entry.tileY, entry.data.direction, entry.data);
     }
 
     /**
@@ -408,7 +418,8 @@ export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
         if (this._type.mapColor !== null) {
             color = this._type.mapColor.color;
         }
-        const sprites = this._chunks.get(chunkKey).spriteList;
+        const preview = this.cache.getPreviewView();
+        const sprites = this._chunks.get(chunkKey).spriteList.filter(sprite => !preview.isReplacedById(sprite.id));
         for (const sprite of sprites) {
             const sides = this._getLineSidesBySprite(sprite);
             if (sides !== null) {
@@ -437,6 +448,6 @@ export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
      * @private
      */
     _getLineSidesBySprite(sprite) {
-        return this._type.getLineSidesAt(this.cache, sprite.tileX, sprite.tileY, sprite.direction, this.cache.get(sprite.id).data);
+        return this._type.getLineSidesAt(this.cache.getPreviewView(), sprite.tileX, sprite.tileY, sprite.direction, this.cache.get(sprite.id).data);
     }
 }

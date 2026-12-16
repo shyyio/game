@@ -11,6 +11,7 @@ import {
 import {LANE_LEVEL_SURFACE} from "@spup/sdk";
 import {getBeltKindEntryByKind, getDrawLevelByBeltKind, getBeltShape} from "../common/constants.js";
 import {getBeltTypeByKind} from "../common/objectTypes.js";
+import {collectPreviewIncomings} from "../common/geometry.js";
 import {getChevronCellIndices} from "./beltChevrons.js";
 import {getBeltLine, ELEVATED_HALO_WIDTH} from "./beltArt.js";
 
@@ -94,6 +95,16 @@ export class BeltCache {
          * @type {Map<LaneLevel, BeltDrawLayer>}
          */
         this._layers = new Map();
+        /**
+         * The way items will enter each belt a tool's preview rebends.
+         * @type {Map<number, Direction>}
+         */
+        this._previewIncomings = new Map();
+        /**
+         * The placement a tool previews, null before the first.
+         * @type {PlacementPreviewView|null}
+         */
+        this._preview = null;
     }
 
     /**
@@ -164,6 +175,58 @@ export class BeltCache {
         this._markAround(belt);
         belt.incoming = incoming;
         this._markAround(belt);
+    }
+
+    /**
+     * Draws the belts a previewed placement would rebend as placing it will, and hides the ones it
+     * would replace.
+     * @param {PlacementPreviewView} preview
+     * @returns {void}
+     */
+    setPreview(preview) {
+        this._markPreviewStale();
+        this._preview = preview;
+        this._previewIncomings = collectPreviewIncomings(preview);
+        this._markPreviewStale();
+    }
+
+    /**
+     * The way items enter a belt as drawn: as the preview would bend it, else as its lane does.
+     * @param {BeltEntry} belt
+     * @returns {Direction}
+     */
+    getDrawnIncomingByBelt(belt) {
+        const incoming = this._previewIncomings.get(belt.id);
+        if (incoming === undefined) {
+            return belt.incoming;
+        }
+        return incoming;
+    }
+
+    /**
+     * @param {BeltEntry} belt
+     * @returns {boolean}
+     */
+    isReplacedByPreview(belt) {
+        return this._preview !== null && this._preview.isReplacedById(belt.id);
+    }
+
+    /**
+     * Redraws every belt the preview bends or hides.
+     * @private
+     * @returns {void}
+     */
+    _markPreviewStale() {
+        if (this._preview === null) {
+            return;
+        }
+        const ids = [...this._previewIncomings.keys(), ...this._preview.getReplacedIds()];
+        for (const id of ids) {
+            const belt = this._belts.get(id);
+            if (belt !== undefined) {
+                this._getLayerByBelt(belt).markBeltStale(belt);
+            }
+        }
     }
 
     /**

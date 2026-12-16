@@ -55,6 +55,7 @@ export {
     SymbolVariantDefinition, // a symbol drawn with pads on only some ports, picked per instance state
     CONVEYS_ITEM,     // transport kinds for ObjectType.conveys adjacency rules
     CONVEYS_FLUID,
+    isPortConnecting, // whether two ports meeting on an edge connect
 } from "@/common/ObjectType.js";
 
 // Component+system bundles a declaration plugs into an ObjectType's `behavior` slot; the engine's
@@ -215,7 +216,7 @@ export {formatExactCount} from "@/common/util.js";
 export {rotate} from "@/common/util.js";
 
 // Where a port definition lands on an object placed at a tile and facing.
-export {portAt} from "@/common/portGeometry.js";
+export {portAt, getPortOnEdgeOrNull} from "@/common/portGeometry.js";
 
 // Mods declare NoiseChannels (declaration.noiseChannels); `game.noise` on the sim and `client.noise`
 // on the client sample them by channelId, both seeded by GameSettingsKey.SEED so terrain derives

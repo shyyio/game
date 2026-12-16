@@ -358,7 +358,7 @@ export class PlacedObjectIndex extends AbstractSystem {
         if (playerRef !== PLAYER_REF_NONE && engine.limits.isAtLimit(playerRef, type.objectTypeId)) {
             return true;
         }
-        const footprint = engine.getFootprintAt(type, message.x, message.y, message.direction);
+        const footprint = type.getFootprintAt(message.x, message.y, message.direction);
         if (!engine.space.isEveryCellFree(footprint)) {
             return true;
         }

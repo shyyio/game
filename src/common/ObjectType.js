@@ -23,7 +23,7 @@ export class PortDefinition {
      * @param [render] {boolean} the engine draws this output port's resting item, and the object's
      *     insert/sync events carry its ref (getRenderedPortEids, in outputPorts order); off for a
      *     virtual port or one the behavior draws itself
-     * @param [fluid] {boolean} an adjacent pipe network may deliver into this input port; the
+     * @param [fluid] {boolean} a fluid port: pipes connect to it, an item conveyor never does; the
      *     behavior claims it with `engine.ports.markFluid` on spawn (a pipe only ever delivers into a
      *     port `engine.ports.isFluidClaimed` answers true for)
      */
@@ -123,6 +123,21 @@ export class PlacementRule {
 // What a transport type carries, for adjacency rules.
 export const CONVEYS_ITEM = 1;
 export const CONVEYS_FLUID = 2;
+
+/**
+ * Whether two objects whose ports meet on one edge connect there: a fluid port never connects to
+ * an object conveying items.
+ * @param {PortDefinition} port
+ * @param {ObjectType} type
+ * @param {PortDefinition} otherPort
+ * @param {ObjectType} otherType
+ * @returns {boolean}
+ */
+export function isPortConnecting(port, type, otherPort, otherType) {
+    const isFluidToItems = port.fluid && otherType.conveys === CONVEYS_ITEM;
+    const isItemsToFluid = otherPort.fluid && type.conveys === CONVEYS_ITEM;
+    return !isFluidToItems && !isItemsToFluid;
+}
 
 /**
  * An alternate symbol a type draws in some state: the same body, with pads on only some ports.
@@ -423,6 +438,19 @@ export class ObjectType {
      */
     get geometry() {
         return ObjectGeometries[this.geometryName];
+    }
+
+    /**
+     * The cells an object of this type covers at (tileX, tileY) facing `direction`, each with its
+     * position layer.
+     * @param {number} tileX
+     * @param {number} tileY
+     * @param {Direction} direction
+     * @returns {{x: number, y: number, layer: string}[]}
+     */
+    getFootprintAt(tileX, tileY, direction) {
+        return this.getPositionLayerTilesByDirection(direction).flatMap(group =>
+            group.cells.map(cell => ({x: tileX + cell.x, y: tileY + cell.y, layer: group.layer})));
     }
 
     /**

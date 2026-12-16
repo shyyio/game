@@ -1,12 +1,11 @@
-import {Container} from "pixi.js";
-import {getFaceTextureOrNull, getUprightTextureName} from "@/client/schematic/objectSymbols.js";
+import {Container, Texture} from "pixi.js";
 import {AbstractDrawLayer} from "@/client/layers/AbstractDrawLayer.js";
 import {ObjectSprite} from "@/client/layers/ObjectSprite.js";
-import {ObjectsView} from "@/client/state/ObjectsState.js";
 import Mouse from "@/client/input/Mouse.js";
 import Keyboard from "@/client/input/Keyboard.js";
 import {TILE_SIZE} from "@/client/constants.js";
 import {getBlueprintAnchorAt} from "@/common/Blueprint.js";
+import {ObjectClientEntry, ObjectPreviewEntry, PlacementPreviewView} from "@/client/state/ObjectsState.js";
 import {GHOST_TINT, GHOST_ALPHA, GHOST_BLOCKED_TINT, GHOST_BLOCKED_ALPHA} from "@/client/Theme.js";
 
 /** @typedef {number} GhostEntryState */
@@ -16,6 +15,23 @@ export const GHOST_ENTRY_STATE_SKIPPED = 2;
 
 // The key held to paste around blocked entries; the ghost re-evaluates when it changes.
 export const FORCE_PASTE_KEY = "Shift";
+
+/**
+ * The preview entries that stand for `entries` of a blueprint landing at the anchor, in order.
+ * @param {BlueprintEntry[]} entries
+ * @param {ModRegistry} modRegistry
+ * @param {number} anchorX
+ * @param {number} anchorY
+ * @returns {ObjectPreviewEntry[]}
+ */
+export function buildBlueprintPreviewEntries(entries, modRegistry, anchorX, anchorY) {
+    return entries.map((entry, order) => new ObjectPreviewEntry(
+        order,
+        anchorX + entry.tileX,
+        anchorY + entry.tileY,
+        new ObjectClientEntry(modRegistry.getObjectTypeByTypeId(entry.objectTypeId), entry.direction),
+    ));
+}
 
 /**
  * Placement-preview ghost for a blueprint: one tinted ObjectSprite per entry, snapped as a whole
@@ -69,18 +85,14 @@ export class BlueprintGhostLayer extends AbstractDrawLayer {
         const bounds = blueprint.getBounds(this._modRegistry);
         this._centerTileX = (bounds.minTileX + bounds.maxTileX) / 2;
         this._centerTileY = (bounds.minTileY + bounds.maxTileY) / 2;
-        const objects = this._buildObjectsView(blueprint);
         for (const entry of blueprint.entries) {
-            const type = this._modRegistry.getObjectTypeByTypeId(entry.objectTypeId);
-            const artTextureName = type.getTextureNameAt(objects, entry.tileX, entry.tileY, entry.direction, null);
             const sprite = new ObjectSprite({
                 id: 0,
                 tileX: entry.tileX,
                 tileY: entry.tileY,
                 direction: entry.direction,
-                texture: this.textureCache.get(getUprightTextureName(this.textureCache, artTextureName, entry.direction)),
-                type,
-                faceTexture: getFaceTextureOrNull(this.textureCache, artTextureName, entry.direction),
+                texture: Texture.EMPTY,
+                type: this._modRegistry.getObjectTypeByTypeId(entry.objectTypeId),
             });
             sprite.setGhost(GHOST_TINT, GHOST_ALPHA);
             this._sprites.push(sprite);
@@ -166,30 +178,47 @@ export class BlueprintGhostLayer extends AbstractDrawLayer {
         const key = `${anchor.x},${anchor.y},${Keyboard.isKeyDown(FORCE_PASTE_KEY)}`;
         if (key !== this._snapKey) {
             this._snapKey = key;
-            this._applyStates(this._snapCallback(anchor.x, anchor.y));
+            const states = this._snapCallback(anchor.x, anchor.y);
+            this._applyStates(states);
+            this._retexture(anchor.x, anchor.y, states);
         }
         this._spriteContainer.position.set(anchor.x * TILE_SIZE, anchor.y * TILE_SIZE);
     }
 
     /**
-     * The blueprint's entries as standing objects, ids in placement order as the sim assigns them.
+     * Draws each entry joined to the shown entries and to what the preview leaves standing, as the
+     * blueprint would land at the anchor.
      * @private
-     * @param {Blueprint} blueprint
-     * @returns {ObjectsView}
+     * @param {number} anchorX
+     * @param {number} anchorY
+     * @param {GhostEntryState[]} states
+     * @returns {void}
      */
-    _buildObjectsView(blueprint) {
-        const objects = new ObjectsView(null);
-        for (const [index, entry] of blueprint.entries.entries()) {
-            const type = this._modRegistry.getObjectTypeByTypeId(entry.objectTypeId);
-            const cells = [];
-            for (const {layer, cells: layerCells} of type.getPositionLayerTilesByDirection(entry.direction)) {
-                for (const cell of layerCells) {
-                    cells.push({x: entry.tileX + cell.x, y: entry.tileY + cell.y, layer});
-                }
+    _retexture(anchorX, anchorY, states) {
+        const objects = this._getGhostView(anchorX, anchorY, states);
+        for (const [index, entry] of this._blueprint.entries.entries()) {
+            if (states[index] !== GHOST_ENTRY_STATE_SKIPPED) {
+                const type = this._modRegistry.getObjectTypeByTypeId(entry.objectTypeId);
+                this._sprites[index].setArt(this.textureCache, type.getTextureNameAt(objects, anchorX + entry.tileX, anchorY + entry.tileY, entry.direction, null));
             }
-            objects.set(index + 1, entry.tileX, entry.tileY, cells, {}, {type, direction: entry.direction});
         }
-        return objects;
+    }
+
+    /**
+     * The view the ghost joins: the previewed placement, or while it is blocked, the world with every
+     * shown entry standing at the anchor.
+     * @private
+     * @param {number} anchorX
+     * @param {number} anchorY
+     * @param {GhostEntryState[]} states
+     * @returns {PlacementPreviewView}
+     */
+    _getGhostView(anchorX, anchorY, states) {
+        if (!states.includes(GHOST_ENTRY_STATE_BLOCKED)) {
+            return this.cache.getPreviewView();
+        }
+        const shown = this._blueprint.entries.filter((entry, index) => states[index] !== GHOST_ENTRY_STATE_SKIPPED);
+        return new PlacementPreviewView(this.cache, buildBlueprintPreviewEntries(shown, this._modRegistry, anchorX, anchorY), []);
     }
 
     /**

@@ -5,10 +5,11 @@ import {ObjectsView, ObjectClientEntry, ObjectPreviewEntry} from "@/client/state
 import {AbstractBehavior} from "@/common/behaviors/AbstractBehavior.js";
 import {SyncedFieldSet, SyncedField, FIELD_ROLE_PRODUCT, FIELD_ROLE_CARGO} from "@/common/SyncedFieldSet.js";
 import {EMPTY} from "@/sim/AbstractComponent.js";
-import {ObjectType, PortDefinition} from "@/common/ObjectType.js";
+import {ObjectType, PortDefinition, CONVEYS_ITEM} from "@/common/ObjectType.js";
 import {Direction, LAYER_SURFACE} from "@/common/constants.js";
 import {chunkKeyAt} from "@/common/util.js";
 import {TILE_SIZE} from "@/client/constants.js";
+import {placeObjectInCache} from "@/test/objectCacheFixture.js";
 
 // A single-cell object on layer 0 at its primary tile.
 function cell(x, y, layer=0) {
@@ -40,11 +41,6 @@ const producerType = new ObjectType({
     geometry: "1x1",
     behavior: new ProducerBehavior(),
 });
-// Registers a surface machine facing `direction`.
-function machine(cache, id, x, y, direction) {
-    cache.set(id, x, y, [{x, y, layer: LAYER_SURFACE}], {}, {type: machineType, direction});
-}
-
 test("set then get returns the entry with derived chunk", () => {
     const cache = new ObjectsView(null);
     cache.set(1, 3, 4, cell(3, 4), {}, {type: 0});
@@ -157,16 +153,16 @@ test("getByPort resolves a rendered output port to its entry and port name", () 
 test("getInputPortAtOrNull / getOutputPortAtOrNull resolve a parent-child pair facing each other", () => {
     const cache = new ObjectsView(null);
     // Parent at (5,6) outputs up into (5,5); child at (5,5) takes input there.
-    machine(cache, 1, 5, 6, Direction.UP);
-    machine(cache, 2, 5, 5, Direction.UP);
+    placeObjectInCache(cache, {id: 1, type: machineType, tileX: 5, tileY: 6, direction: Direction.UP});
+    placeObjectInCache(cache, {id: 2, type: machineType, tileX: 5, tileY: 5, direction: Direction.UP});
 
     const consumer = cache.getInputPortAtOrNull(5, 5, Direction.UP);
     assert.strictEqual(consumer.entry.id, 2);
-    assert.strictEqual(consumer.portName, "inputPort");
+    assert.strictEqual(consumer.port.name, "inputPort");
 
     const parent = cache.getOutputPortAtOrNull(5, 5, Direction.UP);
     assert.strictEqual(parent.entry.id, 1);
-    assert.strictEqual(parent.portName, "outputPort");
+    assert.strictEqual(parent.port.name, "outputPort");
 
     // Wrong facing and an empty tile resolve to nothing.
     assert.strictEqual(cache.getInputPortAtOrNull(5, 5, Direction.DOWN), null);
@@ -175,8 +171,8 @@ test("getInputPortAtOrNull / getOutputPortAtOrNull resolve a parent-child pair f
 
 test("connectedPorts reports a entry's live output connection", () => {
     const cache = new ObjectsView(null);
-    machine(cache, 1, 5, 6, Direction.UP);
-    machine(cache, 2, 5, 5, Direction.UP);
+    placeObjectInCache(cache, {id: 1, type: machineType, tileX: 5, tileY: 6, direction: Direction.UP});
+    placeObjectInCache(cache, {id: 2, type: machineType, tileX: 5, tileY: 5, direction: Direction.UP});
 
     const connections = cache.connectedPorts(cache.get(1));
     assert.strictEqual(connections.length, 1);
@@ -193,7 +189,7 @@ test("connectedPorts reports a entry's live output connection", () => {
 
 test("an entry reports the product its behavior syncs, and EMPTY before the first one", () => {
     const cache = new ObjectsView(null);
-    cache.set(1, 2, 2, cell(2, 2), {}, new ObjectClientEntry(producerType, Direction.UP));
+    placeObjectInCache(cache, {id: 1, type: producerType, tileX: 2, tileY: 2, direction: Direction.UP});
     assert.strictEqual(cache.get(1).productItemTypeId, EMPTY);
 
     cache.apply(1, {lastOutput: ITEM_TYPE_ID});
@@ -202,7 +198,7 @@ test("an entry reports the product its behavior syncs, and EMPTY before the firs
 
 test("an object whose behavior produces nothing reports no product", () => {
     const cache = new ObjectsView(null);
-    cache.set(1, 2, 2, cell(2, 2), {}, new ObjectClientEntry(machineType, Direction.UP));
+    placeObjectInCache(cache, {id: 1, type: machineType, tileX: 2, tileY: 2, direction: Direction.UP});
     assert.strictEqual(cache.get(1).productItemTypeId, EMPTY);
 });
 
@@ -224,7 +220,7 @@ const carrierType = new ObjectType({
 
 test("an entry outputs the cargo it passes on without reporting it as a product", () => {
     const cache = new ObjectsView(null);
-    cache.set(1, 2, 2, cell(2, 2), {}, new ObjectClientEntry(carrierType, Direction.UP));
+    placeObjectInCache(cache, {id: 1, type: carrierType, tileX: 2, tileY: 2, direction: Direction.UP});
     cache.apply(1, {lastOutput: ITEM_TYPE_ID});
     assert.strictEqual(cache.get(1).productItemTypeId, EMPTY);
     assert.strictEqual(cache.get(1).outputItemTypeId, ITEM_TYPE_ID);
@@ -232,14 +228,14 @@ test("an entry outputs the cargo it passes on without reporting it as a product"
 
 test("an entry outputs the product it makes", () => {
     const cache = new ObjectsView(null);
-    cache.set(1, 2, 2, cell(2, 2), {}, new ObjectClientEntry(producerType, Direction.UP));
+    placeObjectInCache(cache, {id: 1, type: producerType, tileX: 2, tileY: 2, direction: Direction.UP});
     cache.apply(1, {lastOutput: ITEM_TYPE_ID});
     assert.strictEqual(cache.get(1).outputItemTypeId, ITEM_TYPE_ID);
 });
 
 test("a single-tile entry centers in the middle of its tile", () => {
     const cache = new ObjectsView(null);
-    machine(cache, 1, 3, 4, Direction.UP);
+    placeObjectInCache(cache, {id: 1, type: machineType, tileX: 3, tileY: 4, direction: Direction.UP});
     assert.deepStrictEqual(cache.get(1).center, {x: 3.5 * TILE_SIZE, y: 4.5 * TILE_SIZE});
 });
 
@@ -255,21 +251,98 @@ test("a multi-tile entry centers in the middle of its footprint", () => {
     assert.deepStrictEqual(cache.get(1).center, {x: 3 * TILE_SIZE, y: 3 * TILE_SIZE});
 });
 
-test("an input port finds the previewed object feeding it", () => {
-    const cache = new ObjectsView(null);
-    machine(cache, 1, 5, 5, Direction.UP);
-
-    cache.setPreview(new ObjectPreviewEntry(5, 6, new ObjectClientEntry(machineType, Direction.UP)));
-
-    assert.deepStrictEqual(cache.connectedPorts(cache.get(1)).map(connection => connection.key), ["inputPort"]);
+// A 1x1 conveyor taking from behind and handing on ahead.
+const conveyorType = new ObjectType({
+    name: "Conveyor",
+    inputPorts: [new PortDefinition("inputPort", {x: 0, y: 0, direction: Direction.UP})],
+    outputPorts: [new PortDefinition("outputPort", {x: 0, y: -1, direction: Direction.UP})],
+    internalPorts: [],
+    geometry: "1x1",
+    conveys: CONVEYS_ITEM,
 });
 
-test("a cleared preview feeds nothing", () => {
-    const cache = new ObjectsView(null);
-    machine(cache, 1, 5, 5, Direction.UP);
-    cache.setPreview(new ObjectPreviewEntry(5, 6, new ObjectClientEntry(machineType, Direction.UP)));
+// A 1x1 machine whose ports take and hand on fluid only.
+const fluidMachineType = new ObjectType({
+    name: "FluidMachine",
+    inputPorts: [new PortDefinition("inputPort", {x: 0, y: 0, direction: Direction.UP}, true, true)],
+    outputPorts: [new PortDefinition("outputPort", {x: 0, y: -1, direction: Direction.UP}, true, true)],
+    internalPorts: [],
+    geometry: "1x1",
+});
 
-    cache.setPreview(null);
+test("a fluid port connects to no item conveyor", () => {
+    const cache = new ObjectsView(null);
+    placeObjectInCache(cache, {id: 1, type: conveyorType, tileX: 5, tileY: 6, direction: Direction.UP});
+    placeObjectInCache(cache, {id: 2, type: fluidMachineType, tileX: 5, tileY: 5, direction: Direction.UP});
+    placeObjectInCache(cache, {id: 3, type: conveyorType, tileX: 5, tileY: 4, direction: Direction.UP});
+
+    assert.deepStrictEqual(cache.connectedPorts(cache.get(2)), []);
+});
+
+test("an item conveyor connects to no fluid port", () => {
+    const cache = new ObjectsView(null);
+    placeObjectInCache(cache, {id: 1, type: conveyorType, tileX: 5, tileY: 6, direction: Direction.UP});
+    placeObjectInCache(cache, {id: 2, type: fluidMachineType, tileX: 5, tileY: 5, direction: Direction.UP});
 
     assert.deepStrictEqual(cache.connectedPorts(cache.get(1)), []);
+});
+
+test("an input port finds the previewed object as its parent", () => {
+    const cache = new ObjectsView(null);
+    placeObjectInCache(cache, {id: 1, type: machineType, tileX: 5, tileY: 5, direction: Direction.UP});
+
+    cache.setPreview([new ObjectPreviewEntry(0, 5, 6, new ObjectClientEntry(machineType, Direction.UP))], []);
+
+    assert.deepStrictEqual(cache.getPreviewView().connectedPorts(cache.get(1)).map(connection => connection.key), ["inputPort"]);
+});
+
+test("an output port finds the previewed object as its child", () => {
+    const cache = new ObjectsView(null);
+    placeObjectInCache(cache, {id: 1, type: machineType, tileX: 5, tileY: 6, direction: Direction.UP});
+
+    cache.setPreview([new ObjectPreviewEntry(0, 5, 5, new ObjectClientEntry(machineType, Direction.UP))], []);
+
+    assert.deepStrictEqual(cache.getPreviewView().connectedPorts(cache.get(1)).map(connection => connection.key), ["outputPort"]);
+});
+
+test("the preview view stands the previewed object on its cells", () => {
+    const cache = new ObjectsView(null);
+
+    cache.setPreview([new ObjectPreviewEntry(0, 5, 6, new ObjectClientEntry(machineType, Direction.UP))], []);
+
+    assert.deepStrictEqual(cache.getPreviewView().getObjectsAt(5, 6, LAYER_SURFACE).map(entry => entry.data.type), [machineType]);
+});
+
+test("the preview view leaves out the objects the preview replaces", () => {
+    const cache = new ObjectsView(null);
+    placeObjectInCache(cache, {id: 1, type: machineType, tileX: 5, tileY: 6, direction: Direction.UP});
+
+    cache.setPreview([], [1]);
+
+    assert.deepStrictEqual(cache.getPreviewView().getObjectsAt(5, 6, LAYER_SURFACE), []);
+});
+
+test("the cache itself never holds the previewed object", () => {
+    const cache = new ObjectsView(null);
+
+    cache.setPreview([new ObjectPreviewEntry(0, 5, 6, new ObjectClientEntry(machineType, Direction.UP))], []);
+
+    assert.deepStrictEqual(cache.getObjectsAt(5, 6, LAYER_SURFACE), []);
+});
+
+test("a cleared preview stands nothing", () => {
+    const cache = new ObjectsView(null);
+    placeObjectInCache(cache, {id: 1, type: machineType, tileX: 5, tileY: 5, direction: Direction.UP});
+    cache.setPreview([new ObjectPreviewEntry(0, 5, 6, new ObjectClientEntry(machineType, Direction.UP))], []);
+
+    cache.clearPreview();
+
+    assert.deepStrictEqual(cache.getPreviewView().connectedPorts(cache.get(1)), []);
+});
+
+test("a later previewed object outranks an earlier one", () => {
+    const first = new ObjectPreviewEntry(0, 5, 6, new ObjectClientEntry(machineType, Direction.UP));
+    const second = new ObjectPreviewEntry(1, 5, 7, new ObjectClientEntry(machineType, Direction.UP));
+
+    assert.ok(second.id > first.id);
 });

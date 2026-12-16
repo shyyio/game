@@ -123,17 +123,17 @@ class TankObjectType extends ObjectType {
     }
 }
 
-// Fed from below at its bottom-left tile, emitting above its top-right; the fluid output port opts
-// out of item rendering.
+// Fed from below at its bottom-left tile, emitting above its top-right, both by fluid ports; the
+// output port opts out of item rendering.
 export const TankType = new TankObjectType({
     name: "Tank",
     toolId: 8,
     toolSection: TOOL_SECTION_LOGISTICS,
     inputPorts: [
-        new PortDefinition("inputPort", {x: 0, y: 1, direction: Direction.UP}),
+        new PortDefinition("inputPort", {x: 0, y: 1, direction: Direction.UP}, true, true),
     ],
     outputPorts: [
-        new PortDefinition("outputPort", {x: 1, y: -1, direction: Direction.UP}, false),
+        new PortDefinition("outputPort", {x: 1, y: -1, direction: Direction.UP}, false, true),
     ],
     geometry: "2x2",
     label: "Tank",

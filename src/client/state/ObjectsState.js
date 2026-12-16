@@ -2,9 +2,10 @@ import {EMPTY} from "@/sim/AbstractComponent.js";
 import {FIELD_ROLE_PRODUCT, FIELD_ROLE_STALL, FIELD_ROLE_CARGO} from "@/common/SyncedFieldSet.js";
 import {ChunkUnsubscribeEvent} from "@/common/CoreEvents.js";
 import {ObjectInsertEvent, ObjectSyncEvent, ObjectDeleteEvent, ObjectFieldsEvent} from "@/common/ObjectEvents.js";
-import {TILE_VARIANT_LIMIT, chunkKeyAt, tileKeyAt, tileVariantKey} from "@/common/util.js";
-import {portAt, edgeKey} from "@/common/portGeometry.js";
+import {TILE_VARIANT_LIMIT, chunkKeyAt, tileKeyAt, tileVariantKey, getOrAdd} from "@/common/util.js";
+import {portAt, getPortOnEdgeOrNull} from "@/common/portGeometry.js";
 import {Direction, LAYER_SURFACE} from "@/common/constants.js";
+import {isPortConnecting} from "@/common/ObjectType.js";
 import {DEV} from "@/common/env.js";
 import {TILE_SIZE} from "@/client/constants.js";
 import {AbstractCacheWriter, AbstractCacheView, schemaMap} from "@/client/state/ClientCache.js";
@@ -133,31 +134,46 @@ export class ObjectClientEntry {
     }
 }
 
-// The preview stands for the object placed next, which the sim gives the highest id yet.
-export const OBJECT_PREVIEW_ID = Number.MAX_SAFE_INTEGER;
+// Previewed objects stand for the objects placed next, which the sim gives the highest ids yet.
+const FIRST_OBJECT_PREVIEW_ID = 2 ** 52;
 
 /**
- * An object a tool is about to place, standing in for it where its output ports reach.
+ * An object a tool is about to place, standing in for it in the {@link PlacementPreviewView}.
  */
 export class ObjectPreviewEntry {
 
     /**
+     * @param {number} order - its place among the objects one placement places, earliest first
      * @param {number} tileX
      * @param {number} tileY
      * @param {ObjectClientEntry} data
      */
-    constructor(tileX, tileY, data) {
-        this.id = OBJECT_PREVIEW_ID;
+    constructor(order, tileX, tileY, data) {
+        this.id = FIRST_OBJECT_PREVIEW_ID + order;
         this.tileX = tileX;
         this.tileY = tileY;
         this.data = data;
+        this.cells = data.type.getFootprintAt(tileX, tileY, data.direction);
     }
 }
 
 /**
  * @typedef {Object} PortMatch
  * @property {CacheEntry} entry
- * @property {string} portName
+ * @property {PortDefinition} port
+ */
+
+/**
+ * One port of an object connected to a neighbor: the stub's geometry tile, the neighbor cell
+ * reached, and the neighbor entry.
+ * @typedef {Object} PortConnection
+ * @property {string} key the port's PortDefinition name
+ * @property {boolean} isOutput
+ * @property {number} tileX
+ * @property {number} tileY
+ * @property {number} neighborX
+ * @property {number} neighborY
+ * @property {CacheEntry|ObjectPreviewEntry} neighbor
  */
 
 /**
@@ -368,10 +384,10 @@ export class ObjectsView extends AbstractCacheView {
          */
         this._updateListeners = new ListenerList();
         /**
-         * @type {ObjectPreviewEntry|null}
+         * @type {PlacementPreviewView}
          * @private
          */
-        this._preview = null;
+        this._preview = new PlacementPreviewView(this, [], []);
         /**
          * @type {ListenerList}
          * @private
@@ -380,26 +396,39 @@ export class ObjectsView extends AbstractCacheView {
     }
 
     /**
-     * Stands an object a tool is about to place in, for {@link connectedPorts}, as the parent of
-     * the input ports its outputs reach; null for none.
-     * @param {ObjectPreviewEntry|null} preview
+     * Previews a placement: the objects it places, in placement order, and the placed objects it
+     * replaces.
+     * @param {ObjectPreviewEntry[]} placed
+     * @param {number[]} replacedIds
      * @returns {void}
      */
-    setPreview(preview) {
+    setPreview(placed, replacedIds) {
         const previous = this._preview;
-        this._preview = preview;
-        if (previous !== null) {
-            this._previewListeners.notify(previous);
+        if (previous.isEmpty() && placed.length === 0 && replacedIds.length === 0) {
+            return;
         }
-        if (preview !== null) {
-            this._previewListeners.notify(preview);
-        }
+        this._preview = new PlacementPreviewView(this, placed, replacedIds);
+        this._previewListeners.notify(previous, this._preview);
     }
 
     /**
-     * Registers a callback invoked with the preview set and the one it replaced, each time one
-     * changes.
-     * @param {function(ObjectPreviewEntry): void} listener
+     * @returns {void}
+     */
+    clearPreview() {
+        this.setPreview([], []);
+    }
+
+    /**
+     * The objects as they will stand once the previewed placement lands.
+     * @returns {PlacementPreviewView}
+     */
+    getPreviewView() {
+        return this._preview;
+    }
+
+    /**
+     * Registers a callback invoked with the preview replaced and the one set, each time one changes.
+     * @param {function(PlacementPreviewView, PlacementPreviewView): void} listener
      * @returns {function(): void} unsubscribe
      */
     onPreviewChange(listener) {
@@ -418,12 +447,7 @@ export class ObjectsView extends AbstractCacheView {
                 return;
             }
             const type = this._modRegistry.getObjectTypeByTypeId(object.objectTypeId);
-            const cells = type.getPositionLayerTilesByDirection(object.direction).flatMap(group =>
-                group.cells.map(cell => ({
-                    x: object.tileX + cell.x,
-                    y: object.tileY + cell.y,
-                    layer: group.layer,
-                })));
+            const cells = type.getFootprintAt(object.tileX, object.tileY, object.direction);
             this.set(id, object.tileX, object.tileY, cells, object.ports, new ObjectClientEntry(type, object.direction));
         });
     }
@@ -732,126 +756,274 @@ export class ObjectsView extends AbstractCacheView {
     }
 
     /**
-     * The entry with an input port at (tileX, tileY) facing `direction`, or null. The consumer
-     * sits on its own input cell.
+     * The entry with an input port at (tileX, tileY) facing `direction`, or null.
      * @param {number} tileX
      * @param {number} tileY
      * @param {Direction} direction
      * @returns {PortMatch|null}
      */
     getInputPortAtOrNull(tileX, tileY, direction) {
-        const entry = this.getObjectAtOrNull(tileX, tileY, LAYER_SURFACE);
-        if (entry === null) {
-            return null;
-        }
-        return this._getPortMatchOrNull(entry, "inputPorts", tileX, tileY, direction);
+        return getInputPortMatchOrNull(this, tileX, tileY, direction);
     }
 
     /**
-     * The entry with an output port reaching (tileX, tileY) facing `direction`, or null. The parent
-     * sits one tile back (its output reaches forward).
+     * The entry with an output port reaching (tileX, tileY) facing `direction`, or null.
      * @param {number} tileX
      * @param {number} tileY
      * @param {Direction} direction
      * @returns {PortMatch|null}
      */
     getOutputPortAtOrNull(tileX, tileY, direction) {
-        const sourceX = tileX - Direction.dx(direction);
-        const sourceY = tileY - Direction.dy(direction);
-        const entry = this.getObjectAtOrNull(sourceX, sourceY, LAYER_SURFACE);
-        if (entry === null) {
-            return null;
-        }
-        return this._getPortMatchOrNull(entry, "outputPorts", tileX, tileY, direction);
+        return getOutputPortMatchOrNull(this, tileX, tileY, direction);
     }
 
     /**
-     * The output port reaching (tileX, tileY) facing `direction`, the preview's first, or null.
-     * @private
-     * @param {number} tileX
-     * @param {number} tileY
-     * @param {Direction} direction
-     * @returns {PortMatch|null}
-     */
-    _getParentPortAtOrNull(tileX, tileY, direction) {
-        if (this._preview !== null) {
-            const previewMatch = this._getPortMatchOrNull(this._preview, "outputPorts", tileX, tileY, direction);
-            if (previewMatch !== null) {
-                return previewMatch;
-            }
-        }
-        return this.getOutputPortAtOrNull(tileX, tileY, direction);
-    }
-
-    /**
-     * The `portKind` port of `entry` whose rotated world cell is (portX, portY) facing `facing`, or
-     * null.
-     * @param {CacheEntry|ObjectPreviewEntry} entry
-     * @param {("inputPorts"|"outputPorts")} portKind
-     * @param {number} portX
-     * @param {number} portY
-     * @param {Direction} facing
-     * @returns {PortMatch|null}
-     * @private
-     */
-    _getPortMatchOrNull(entry, portKind, portX, portY, facing) {
-        const target = edgeKey(portX, portY, facing);
-        for (const candidate of entry.data.type.getSurfacePortsByKind(portKind)) {
-            const placed = portAt(candidate, entry.tileX, entry.tileY, entry.data.direction);
-            if (edgeKey(placed.x, placed.y, placed.direction) === target) {
-                return {entry, portName: candidate.name};
-            }
-        }
-        return null;
-    }
-
-    /**
-     * The ports of `entry` connected to a neighbor: the stub's geometry tile (tileX/tileY), the
-     * neighbor cell reached (neighborX/neighborY), and the neighbor entry. Two objects connect
-     * where one's output port and the other's input port share a cell and facing — derived from
-     * each definition's rotated ports (mod-agnostic).
      * @param {CacheEntry|{tileX: number, tileY: number, data: object}} entry - needs data.type, data.direction
-     * @returns {{key: string, isOutput: boolean, tileX: number, tileY: number, neighborX: number, neighborY: number, neighbor: CacheEntry}[]}
+     * @returns {PortConnection[]}
      */
     connectedPorts(entry) {
-        const type = entry.data.type;
-        const direction = entry.data.direction;
-        const connections = [];
-
-        for (const port of type.getSurfacePortsByKind("outputPorts")) {
-            const placed = portAt(port, entry.tileX, entry.tileY, direction);
-            const consumer = this.getInputPortAtOrNull(placed.x, placed.y, placed.direction);
-            if (consumer !== null) {
-                // An output port's stub sits on the emitting tile; the cell it reaches is the neighbor's.
-                connections.push({
-                    key: port.name,
-                    isOutput: true,
-                    tileX: placed.x - Direction.dx(placed.direction),
-                    tileY: placed.y - Direction.dy(placed.direction),
-                    neighborX: placed.x,
-                    neighborY: placed.y,
-                    neighbor: consumer.entry,
-                });
-            }
-        }
-
-        for (const port of type.getSurfacePortsByKind("inputPorts")) {
-            const placed = portAt(port, entry.tileX, entry.tileY, direction);
-            const parent = this._getParentPortAtOrNull(placed.x, placed.y, placed.direction);
-            if (parent !== null) {
-                // An input port's stub sits on its own cell; the parent is the tile behind it.
-                connections.push({
-                    key: port.name,
-                    isOutput: false,
-                    tileX: placed.x,
-                    tileY: placed.y,
-                    neighborX: placed.x - Direction.dx(placed.direction),
-                    neighborY: placed.y - Direction.dy(placed.direction),
-                    neighbor: parent.entry,
-                });
-            }
-        }
-
-        return connections;
+        return collectConnectedPorts(this, entry);
     }
+}
+
+/**
+ * The objects as they will stand once a previewed placement lands: the cache's objects less those
+ * it replaces, and the objects it places.
+ */
+export class PlacementPreviewView {
+
+    /**
+     * @param {ObjectsView} objects
+     * @param {ObjectPreviewEntry[]} placed
+     * @param {number[]} replacedIds
+     */
+    constructor(objects, placed, replacedIds) {
+        this._objects = objects;
+        this._placed = Object.freeze(Array.from(placed));
+        this._replacedIds = new Set(replacedIds);
+        /** @type {Map<number, ObjectPreviewEntry[]>} */
+        this._placedByTileKey = new Map();
+        /** @type {Map<string, ObjectPreviewEntry[]>} */
+        this._placedByCellKey = new Map();
+        for (const entry of this._placed) {
+            getOrAdd(this._placedByTileKey, tileKeyAt(entry.tileX, entry.tileY), () => []).push(entry);
+            for (const cell of entry.cells) {
+                getOrAdd(this._placedByCellKey, getPreviewCellKey(cell.x, cell.y, cell.layer), () => []).push(entry);
+            }
+        }
+    }
+
+    /**
+     * Whether the preview neither places nor replaces anything.
+     * @returns {boolean}
+     */
+    isEmpty() {
+        return this._placed.length === 0 && this._replacedIds.size === 0;
+    }
+
+    /**
+     * @returns {ObjectPreviewEntry[]}
+     */
+    getPlacedEntries() {
+        return this._placed;
+    }
+
+    /**
+     * @returns {number[]}
+     */
+    getReplacedIds() {
+        return Array.from(this._replacedIds);
+    }
+
+    /**
+     * @returns {CacheEntry[]}
+     */
+    getReplacedEntries() {
+        return Array.from(this._replacedIds, id => this._objects.get(id)).filter(entry => entry !== null);
+    }
+
+    /**
+     * @param {number} id
+     * @returns {boolean}
+     */
+    isReplacedById(id) {
+        return this._replacedIds.has(id);
+    }
+
+    /**
+     * Every entry whose primary tile is (tileX, tileY).
+     * @param {number} tileX
+     * @param {number} tileY
+     * @returns {(CacheEntry|ObjectPreviewEntry)[]}
+     */
+    getAtTile(tileX, tileY) {
+        if (this.isEmpty()) {
+            return this._objects.getAtTile(tileX, tileY);
+        }
+        const entries = this._objects.getAtTile(tileX, tileY).filter(entry => !this._replacedIds.has(entry.id));
+        const placed = this._placedByTileKey.get(tileKeyAt(tileX, tileY));
+        if (placed === undefined) {
+            return entries;
+        }
+        return [...entries, ...placed];
+    }
+
+    /**
+     * Every object covering (tileX, tileY) on `layer`, bottom-up (placed last).
+     * @param {number} tileX
+     * @param {number} tileY
+     * @param {string} layer
+     * @returns {(CacheEntry|ObjectPreviewEntry)[]}
+     */
+    getObjectsAt(tileX, tileY, layer) {
+        if (this.isEmpty()) {
+            return this._objects.getObjectsAt(tileX, tileY, layer);
+        }
+        const entries = this._objects.getObjectsAt(tileX, tileY, layer).filter(entry => !this._replacedIds.has(entry.id));
+        const placed = this._placedByCellKey.get(getPreviewCellKey(tileX, tileY, layer));
+        if (placed === undefined) {
+            return entries;
+        }
+        return [...entries, ...placed];
+    }
+
+    /**
+     * The topmost object covering (tileX, tileY) on `layer`, or null.
+     * @param {number} tileX
+     * @param {number} tileY
+     * @param {string} layer
+     * @returns {CacheEntry|ObjectPreviewEntry|null}
+     */
+    getObjectAtOrNull(tileX, tileY, layer) {
+        if (this.isEmpty()) {
+            return this._objects.getObjectAtOrNull(tileX, tileY, layer);
+        }
+        const entries = this.getObjectsAt(tileX, tileY, layer);
+        if (entries.length === 0) {
+            return null;
+        }
+        return entries[entries.length - 1];
+    }
+
+    /**
+     * @param {CacheEntry|{tileX: number, tileY: number, data: object}} entry - needs data.type, data.direction
+     * @returns {PortConnection[]}
+     */
+    connectedPorts(entry) {
+        return collectConnectedPorts(this, entry);
+    }
+}
+
+/**
+ * @param {number} tileX
+ * @param {number} tileY
+ * @param {string} layer
+ * @returns {string}
+ */
+function getPreviewCellKey(tileX, tileY, layer) {
+    return `${tileKeyAt(tileX, tileY)}/${layer}`;
+}
+
+/**
+ * The entry with an input port at (tileX, tileY) facing `direction`, or null. The consumer sits on
+ * its own input cell.
+ * @param {ObjectsView|PlacementPreviewView} objects
+ * @param {number} tileX
+ * @param {number} tileY
+ * @param {Direction} direction
+ * @returns {PortMatch|null}
+ */
+function getInputPortMatchOrNull(objects, tileX, tileY, direction) {
+    const entry = objects.getObjectAtOrNull(tileX, tileY, LAYER_SURFACE);
+    if (entry === null) {
+        return null;
+    }
+    return getPortMatchOrNull(entry, "inputPorts", tileX, tileY, direction);
+}
+
+/**
+ * The entry with an output port reaching (tileX, tileY) facing `direction`, or null. The parent
+ * sits one tile back (its output reaches forward).
+ * @param {ObjectsView|PlacementPreviewView} objects
+ * @param {number} tileX
+ * @param {number} tileY
+ * @param {Direction} direction
+ * @returns {PortMatch|null}
+ */
+function getOutputPortMatchOrNull(objects, tileX, tileY, direction) {
+    const entry = objects.getObjectAtOrNull(tileX - Direction.dx(direction), tileY - Direction.dy(direction), LAYER_SURFACE);
+    if (entry === null) {
+        return null;
+    }
+    return getPortMatchOrNull(entry, "outputPorts", tileX, tileY, direction);
+}
+
+/**
+ * The `portKind` port of `entry` whose rotated world cell is (portX, portY) facing `facing`, or
+ * null.
+ * @param {CacheEntry|ObjectPreviewEntry} entry
+ * @param {("inputPorts"|"outputPorts")} portKind
+ * @param {number} portX
+ * @param {number} portY
+ * @param {Direction} facing
+ * @returns {PortMatch|null}
+ */
+function getPortMatchOrNull(entry, portKind, portX, portY, facing) {
+    const port = getPortOnEdgeOrNull({
+        ports: entry.data.type.getSurfacePortsByKind(portKind),
+        tileX: entry.tileX,
+        tileY: entry.tileY,
+        direction: entry.data.direction,
+        edge: {x: portX, y: portY, direction: facing},
+    });
+    if (port === null) {
+        return null;
+    }
+    return {entry, port};
+}
+
+/**
+ * The ports of `entry` connected to a neighbor: two objects connect where one's output port and
+ * the other's input port share a cell and facing, and the two may connect.
+ * @param {ObjectsView|PlacementPreviewView} objects
+ * @param {CacheEntry|{tileX: number, tileY: number, data: object}} entry - needs data.type, data.direction
+ * @returns {PortConnection[]}
+ */
+function collectConnectedPorts(objects, entry) {
+    const type = entry.data.type;
+    const direction = entry.data.direction;
+    const connections = [];
+    for (const port of type.getSurfacePortsByKind("outputPorts")) {
+        const placed = portAt(port, entry.tileX, entry.tileY, direction);
+        const consumer = getInputPortMatchOrNull(objects, placed.x, placed.y, placed.direction);
+        if (consumer !== null && isPortConnecting(port, type, consumer.port, consumer.entry.data.type)) {
+            // An output port's stub sits on the emitting tile; the cell it reaches is the neighbor's.
+            connections.push({
+                key: port.name,
+                isOutput: true,
+                tileX: placed.x - Direction.dx(placed.direction),
+                tileY: placed.y - Direction.dy(placed.direction),
+                neighborX: placed.x,
+                neighborY: placed.y,
+                neighbor: consumer.entry,
+            });
+        }
+    }
+    for (const port of type.getSurfacePortsByKind("inputPorts")) {
+        const placed = portAt(port, entry.tileX, entry.tileY, direction);
+        const parent = getOutputPortMatchOrNull(objects, placed.x, placed.y, placed.direction);
+        if (parent !== null && isPortConnecting(port, type, parent.port, parent.entry.data.type)) {
+            // An input port's stub sits on its own cell; the parent is the tile behind it.
+            connections.push({
+                key: port.name,
+                isOutput: false,
+                tileX: placed.x,
+                tileY: placed.y,
+                neighborX: placed.x - Direction.dx(placed.direction),
+                neighborY: placed.y - Direction.dy(placed.direction),
+                neighbor: parent.entry,
+            });
+        }
+    }
+    return connections;
 }

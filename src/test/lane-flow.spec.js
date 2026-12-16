@@ -71,14 +71,14 @@ test("a lane head ingests a producer parenting its flank", async () => {
     assert.equal(itemCells(engine), 1, "the item rides the lane");
 });
 
-// A lane has one input, its head's parent edge; every other port on the head is inert. A machine on
-// the flank of a head whose parent cell lies across the seam backs up, and becomes the parent only
-// once that cell is gone.
-test("a machine on the flank of a head with a parent cell is inert until that cell is deleted", async () => {
+// A lane has one input, its head's parent edge; every other port on the head is inert. An older
+// machine on the flank of a head whose newer parent cell lies across the seam backs up, and becomes
+// the parent only once that cell is gone.
+test("an older machine on the flank of a head with a parent cell is inert until that cell is deleted", async () => {
     const engine = await setup();
+    const producerOut = placeProducer(engine, -1, 63, Direction.RIGHT);
     placeLane(engine, 0, 63, Direction.UP); // chunk 0: the head, fed across the seam
     placeLane(engine, 0, 64, Direction.UP); // chunk 1: its parent
-    const producerOut = placeProducer(engine, -1, 63, Direction.RIGHT);
     engine.ports.setItem(producerOut, CARGO);
     const head = getLaneRefAt(engine, 0, 63);
     assert.equal(engine.lanes.getParentEdgeByCellEid(engine.placed.getEidAt(0, 63, LAYER_SURFACE)), Direction.UP, "fed from behind");
@@ -98,13 +98,13 @@ test("a machine on the flank of a head with a parent cell is inert until that ce
     assert.equal(engine.lanes.getParentEdgeByCellEid(engine.placed.getEidAt(0, 63, LAYER_SURFACE)), Direction.RIGHT);
 });
 
-// Flanks parent the head cell only: a parent dead-ending into a cell mid-lane backs up.
-test("a parent into a mid-lane cell's flank backs up", async () => {
+// An older parent dead-ending into the flank of a cell a newer belt continues mid-lane backs up.
+test("an older parent into a mid-lane cell's flank backs up", async () => {
     const engine = await setup();
+    const producerOut = placeProducer(engine, 4, 5, Direction.RIGHT);
     placeLane(engine, 5, 4, Direction.UP);
     placeLane(engine, 5, 5, Direction.UP);
     placeLane(engine, 5, 6, Direction.UP); // (5,5) is now mid-lane
-    const producerOut = placeProducer(engine, 4, 5, Direction.RIGHT);
     engine.ports.setItem(producerOut, CARGO);
 
     for (let i = 0; i < 8; i += 1) {

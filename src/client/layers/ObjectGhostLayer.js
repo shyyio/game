@@ -1,5 +1,4 @@
-import {Container} from "pixi.js";
-import {getFaceTextureOrNull, getUprightTextureName} from "@/client/schematic/objectSymbols.js";
+import {Container, Texture} from "pixi.js";
 import {AbstractDrawLayer} from "@/client/layers/AbstractDrawLayer.js";
 import {ObjectSprite} from "@/client/layers/ObjectSprite.js";
 import Mouse from "@/client/input/Mouse.js";
@@ -57,16 +56,15 @@ export class ObjectGhostLayer extends AbstractDrawLayer {
         this._anchorTileY = tileY;
         this._direction = direction;
         this._snapKey = null;
-        const artTextureName = this._type.getTextureNameAt(this.cache, tileX, tileY, direction, null);
         const sprite = new ObjectSprite({
             id: 0,
             tileX,
             tileY,
             direction,
-            texture: this.textureCache.get(getUprightTextureName(this.textureCache, artTextureName, direction)),
+            texture: Texture.EMPTY,
             type: this._type,
-            faceTexture: getFaceTextureOrNull(this.textureCache, artTextureName, direction),
         });
+        sprite.setArt(this.textureCache, this._type.getTextureNameAt(this.cache.getPreviewView(), tileX, tileY, direction, null));
         let ghostTint;
         let ghostAlpha;
         if (isBlocked) {
@@ -117,6 +115,17 @@ export class ObjectGhostLayer extends AbstractDrawLayer {
             ghostAlpha = GHOST_ALPHA;
         }
         this._sprite.setGhost(ghostTint, ghostAlpha);
+    }
+
+    /**
+     * Draws the ghost as it would join what stands around the snapped tile once placed.
+     * @private
+     * @param {number} baseX
+     * @param {number} baseY
+     * @returns {void}
+     */
+    _retexture(baseX, baseY) {
+        this._sprite.setArt(this.textureCache, this._type.getTextureNameAt(this.cache.getPreviewView(), baseX, baseY, this._direction, null));
     }
 
     clear() {
@@ -170,6 +179,7 @@ export class ObjectGhostLayer extends AbstractDrawLayer {
             if (key !== this._snapKey) {
                 this._snapKey = key;
                 this._tint(this._snapCallback(base.x, base.y, this._direction));
+                this._retexture(base.x, base.y);
             }
         }
         this._pinCentroidTo(target.x, target.y);

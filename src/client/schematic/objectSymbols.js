@@ -20,6 +20,10 @@ const BODY_INSET = 8;
 const PAD_HALF_WIDTH = 15;
 const PAD_HALF_HEIGHT = 8;
 const PAD_RADIUS = 4;
+// How far a pad's code stays clear of its outline.
+const PAD_CODE_MARGIN = 5;
+// How far a fluid pad's code reaches into each of its points.
+const PAD_CODE_POINT_OVERLAP = 1;
 const PAD_LINE_WIDTH = 2;
 // A pad's outer stroke edge lies on the footprint edge, and the body edge runs through its center.
 const PORT_INSET = PAD_HALF_HEIGHT + PAD_LINE_WIDTH / 2;
@@ -231,7 +235,7 @@ export function collectConnectedPads(cache, entry) {
         }
         const isPiped = isFluidConveyorAt(cache, neighborX, neighborY);
         if (isPiped || linkedPortNames.has(pad.port.name)) {
-            connected.push(new ConnectedPadEntry(pad, isPiped));
+            connected.push(new ConnectedPadEntry(pad, isPiped || pad.port.fluid));
         }
     }
     return connected;
@@ -777,6 +781,19 @@ function getPortCode(modRegistry, type, port) {
  * @param {PortPadEntry} pad
  */
 function tracePad(context, pad) {
+    if (pad.port.fluid) {
+        traceFluidPad(context, pad);
+    } else {
+        traceItemPad(context, pad);
+    }
+}
+
+/**
+ * An item port: a square-cornered slot.
+ * @param {CanvasRenderingContext2D} context
+ * @param {PortPadEntry} pad
+ */
+function traceItemPad(context, pad) {
     context.beginPath();
     context.roundRect(
         pad.centerX - PAD_HALF_WIDTH,
@@ -785,6 +802,38 @@ function tracePad(context, pad) {
         2 * PAD_HALF_HEIGHT,
         PAD_RADIUS,
     );
+}
+
+/**
+ * A fluid port: a hexagon pointed at both ends, told apart from an item slot by shape alone.
+ * @param {CanvasRenderingContext2D} context
+ * @param {PortPadEntry} pad
+ */
+function traceFluidPad(context, pad) {
+    const left = pad.centerX - PAD_HALF_WIDTH;
+    const right = pad.centerX + PAD_HALF_WIDTH;
+    const top = pad.centerY - PAD_HALF_HEIGHT;
+    const bottom = pad.centerY + PAD_HALF_HEIGHT;
+    context.beginPath();
+    context.moveTo(left, pad.centerY);
+    context.lineTo(left + PAD_HALF_HEIGHT, top);
+    context.lineTo(right - PAD_HALF_HEIGHT, top);
+    context.lineTo(right, pad.centerY);
+    context.lineTo(right - PAD_HALF_HEIGHT, bottom);
+    context.lineTo(left + PAD_HALF_HEIGHT, bottom);
+    context.closePath();
+}
+
+/**
+ * How wide a pad's code may run: a fluid pad's pointed ends leave less room.
+ * @param {PortPadEntry} pad
+ * @returns {number}
+ */
+function getPadCodeWidth(pad) {
+    if (pad.port.fluid) {
+        return 2 * (PAD_HALF_WIDTH - PAD_HALF_HEIGHT + PAD_CODE_POINT_OVERLAP);
+    }
+    return 2 * PAD_HALF_WIDTH - PAD_CODE_MARGIN;
 }
 
 /**
@@ -799,7 +848,7 @@ function strokePadCode(context, pad, code, color, isFlipped) {
         return;
     }
     let capHeight = PAD_CODE_MAX_CAP;
-    while (measureStrokeText(code, capHeight) > 2 * PAD_HALF_WIDTH - 5) {
+    while (measureStrokeText(code, capHeight) > getPadCodeWidth(pad)) {
         capHeight -= 0.25;
     }
     context.strokeStyle = color.css;

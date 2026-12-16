@@ -1,7 +1,7 @@
 import {Sprite} from "pixi.js";
 import {TILE_SIZE} from "@/client/constants.js";
 import {Direction} from "@/common/constants.js";
-import {getFaceOffset} from "@/client/schematic/objectSymbols.js";
+import {getFaceOffset, getFaceTextureOrNull, getUprightTextureName} from "@/client/schematic/objectSymbols.js";
 
 /**
  * Object sprite, centered on its type's geometry and rotated to its facing, with its symbol's face
@@ -69,6 +69,17 @@ export class ObjectSprite extends Sprite {
         this._face.anchor.set(0.5);
         this._face.position.set(this._faceOffset.x, this._faceOffset.y);
         this._face.angle = -this.angle;
+    }
+
+    /**
+     * Draws the art `artTextureName` names at this sprite's facing, its face upright over it.
+     * @param {TextureCache} textureCache
+     * @param {string} artTextureName
+     * @returns {void}
+     */
+    setArt(textureCache, artTextureName) {
+        this.texture = textureCache.get(getUprightTextureName(textureCache, artTextureName, this.direction));
+        this.faceTexture = getFaceTextureOrNull(textureCache, artTextureName, this.direction);
     }
 
     /**

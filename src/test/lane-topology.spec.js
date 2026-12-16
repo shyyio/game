@@ -266,6 +266,33 @@ test("a machine placed beside a finished lane head takes its flank as the input 
     assert.ok(delivered, "the item waiting in the machine's output port rides the lane");
 });
 
+test("a machine placed beside a cell inside a lane outranks the older belt behind it", async () => {
+    const engine = await setup();
+    placeLane(engine, 5, 6, Direction.UP);
+    placeLane(engine, 5, 5, Direction.UP);
+    placeLane(engine, 5, 4, Direction.UP);
+
+    engine.applyMessage(new CreateObjectMessage(TestMachineType.objectTypeId, 4, 5, Direction.RIGHT));
+
+    const cell = engine.placed.getEidAt(5, 5, LAYER_SURFACE);
+    assert.equal(engine.lanes.getParentEdgeByCellEid(cell), Direction.RIGHT, "the newer machine parents the cell");
+    assert.equal(engine.lanes.getInputPortEidByLaneRef(getLaneRefAt(engine, 5, 5)), engine.ports.getPortEidAt(5, 5, Direction.RIGHT), "and feeds the lane split off at it");
+    assert.notEqual(getLaneRefAt(engine, 5, 6), getLaneRefAt(engine, 5, 5), "the belt behind ends its own lane");
+});
+
+test("a belt placed behind a cell after the machine beside it outranks the machine", async () => {
+    const engine = await setup();
+    engine.applyMessage(new CreateObjectMessage(TestMachineType.objectTypeId, 4, 5, Direction.RIGHT));
+    placeLane(engine, 5, 5, Direction.UP);
+    placeLane(engine, 5, 4, Direction.UP);
+
+    placeLane(engine, 5, 6, Direction.UP);
+
+    const cell = engine.placed.getEidAt(5, 5, LAYER_SURFACE);
+    assert.equal(engine.lanes.getParentEdgeByCellEid(cell), Direction.UP, "the newer belt parents the cell");
+    assert.equal(getLaneRefAt(engine, 5, 6), getLaneRefAt(engine, 5, 5), "and continues its lane through it");
+});
+
 // Taking it away again puts the head back on its straight back edge.
 test("deleting the machine returns the head to its back edge", async () => {
     const engine = await setup();

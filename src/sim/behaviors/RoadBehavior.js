@@ -7,14 +7,14 @@ export class RoadBehavior extends AbstractBehavior {
 
     onSpawn(engine, eid, type, message) {
         const objectRef = engine.placed.getObjectRefByEid(eid);
-        for (const cell of engine.getFootprintAt(type, message.x, message.y, message.direction)) {
+        for (const cell of type.getFootprintAt(message.x, message.y, message.direction)) {
             engine.workers.roads.addRoad(cell.x, cell.y, objectRef);
         }
     }
 
     onDespawn(engine, eid) {
         const position = engine.Position;
-        for (const cell of engine.getFootprintAt(this.type, position.x[eid], position.y[eid], position.direction[eid])) {
+        for (const cell of this.type.getFootprintAt(position.x[eid], position.y[eid], position.direction[eid])) {
             engine.workers.roads.removeRoad(cell.x, cell.y);
         }
     }

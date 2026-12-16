@@ -266,7 +266,7 @@ test("deleting in a foreign chunk is rejected and leaves occupancy intact", asyn
     game.dispatchMessage(new CreateObjectMessage(BlenderType.objectTypeId, 5, 5, Direction.UP), alice);
     const eid = engine.placed.getEidsByTypeId(BlenderType.objectTypeId)[0];
     const objectRef = engine.placed.getObjectRefByEid(eid);
-    const footprint = engine.getFootprintAt(BlenderType, 5, 5, Direction.UP);
+    const footprint = BlenderType.getFootprintAt(5, 5, Direction.UP);
 
     game.dispatchMessage(new DeleteObjectMessage(objectRef), bob);
     assert.equal(machineCount(game), 1, "stranger's delete rejected");

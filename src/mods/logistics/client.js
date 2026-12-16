@@ -119,6 +119,7 @@ export class LogisticsClientMod extends AbstractClientMod {
                 this._predictNeighborGateModes(client, entry);
             }
         });
+        client.objects.onPreviewChange((previous, preview) => this._belts.setPreview(preview));
         client.objects.onRemove(entry => {
             if (isBeltType(entry.data.type)) {
                 this._onBeltRemoved(entry);

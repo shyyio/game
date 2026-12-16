@@ -74,7 +74,7 @@ export class AbstractDrawLayer extends Container {
             cache.onUpdate(entry => this.onCacheUpdate(entry));
         }
         if (this.onCachePreviewChange !== AbstractDrawLayer.prototype.onCachePreviewChange) {
-            cache.onPreviewChange(preview => this.onCachePreviewChange(preview));
+            cache.onPreviewChange((previous, preview) => this.onCachePreviewChange(previous, preview));
         }
     }
 
@@ -121,12 +121,13 @@ export class AbstractDrawLayer extends Container {
     onCacheUpdate(entry) {}
 
     /**
-     * Optional hook: a tool's preview object was set or replaced, called with each; registered only
-     * when overridden.
-     * @param {ObjectPreviewEntry} preview
+     * Optional hook: a tool's placement preview changed, called with the one replaced and the one
+     * set; registered only when overridden.
+     * @param {PlacementPreviewView} previous
+     * @param {PlacementPreviewView} preview
      * @returns {void}
      */
-    onCachePreviewChange(preview) {}
+    onCachePreviewChange(previous, preview) {}
 
     /**
      * Handles an event whose class matches {@link eventClasses}; never called otherwise, so only

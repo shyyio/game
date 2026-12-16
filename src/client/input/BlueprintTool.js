@@ -14,11 +14,21 @@ import {
     GHOST_ENTRY_STATE_BLOCKED,
     GHOST_ENTRY_STATE_SKIPPED,
     FORCE_PASTE_KEY,
+    buildBlueprintPreviewEntries,
 } from "@/client/layers/BlueprintGhostLayer.js";
 
 const NOTHING_COPIED = "Nothing copied";
 // Undo places a paste's overwrites back in one message.
 const BLOCKED_REASON_OVERWRITES_TOO_MANY = "Overwrites too many objects";
+
+/**
+ * Whether an entry blocks the paste; forced, a blocked entry is skipped instead.
+ * @param {BlueprintPlacement} placement
+ * @returns {boolean}
+ */
+function isPasteBlocked(placement) {
+    return placement.blockedCells.length > 0;
+}
 
 /**
  * @typedef {Object} BlueprintPlacement
@@ -107,6 +117,7 @@ export class BlueprintTool extends AbstractTool {
     onDeactivate() {
         this._blueprint = null;
         this._client.toolPreview.setPaste(null);
+        this._client.objects.clearPreview();
         this._ghostLayer.clear();
         this._placementFeedbackLayer.clear();
     }
@@ -127,6 +138,7 @@ export class BlueprintTool extends AbstractTool {
     }
 
     onTileExit(tileX, tileY) {
+        this._client.objects.clearPreview();
         this._ghostLayer.hide();
         this._placementFeedbackLayer.clear();
     }
@@ -136,9 +148,8 @@ export class BlueprintTool extends AbstractTool {
         if (anchor === null) {
             return;
         }
-        const isForced = Keyboard.isKeyDown(FORCE_PASTE_KEY);
-        const placement = this._evaluate(anchor.x, anchor.y, isForced);
-        if (!isForced && placement.blockedReason !== null) {
+        const placement = this._evaluate(anchor.x, anchor.y, Keyboard.isKeyDown(FORCE_PASTE_KEY));
+        if (isPasteBlocked(placement)) {
             this._client.drawPlacementBlockedReason(placement.blockedTile.x, placement.blockedTile.y, placement.blockedReason);
             return;
         }
@@ -196,7 +207,8 @@ export class BlueprintTool extends AbstractTool {
     }
 
     /**
-     * Repaints the placement feedback as the ghost snaps; returns each entry's state for its tint.
+     * Repaints the placement feedback and previews the placement as the ghost snaps; returns each
+     * entry's state for its tint.
      * @private
      * @param {number} anchorX
      * @param {number} anchorY
@@ -210,7 +222,25 @@ export class BlueprintTool extends AbstractTool {
             clear: placement.clearCells,
             shouldShowTarget: true,
         });
+        if (isPasteBlocked(placement)) {
+            this._client.objects.clearPreview();
+        } else {
+            this._client.objects.setPreview(this._collectPreviewEntries(anchorX, anchorY, placement), placement.overwriteIds);
+        }
         return placement.states;
+    }
+
+    /**
+     * The entries the paste places at the anchor, in placement order.
+     * @private
+     * @param {number} anchorX
+     * @param {number} anchorY
+     * @param {BlueprintPlacement} placement
+     * @returns {ObjectPreviewEntry[]}
+     */
+    _collectPreviewEntries(anchorX, anchorY, placement) {
+        const entries = this._blueprint.entries.filter((entry, index) => placement.states[index] === GHOST_ENTRY_STATE_CLEAR);
+        return buildBlueprintPreviewEntries(entries, this._client.modRegistry, anchorX, anchorY);
     }
 
     /**

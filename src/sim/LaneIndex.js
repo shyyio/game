@@ -9,7 +9,8 @@ import {
     NO_TICK,
 } from "@/common/constants.js";
 import {chunkKeyAt} from "@/common/util.js";
-import {portAt} from "@/common/portGeometry.js";
+import {portAt, getPortOnEdgeOrNull} from "@/common/portGeometry.js";
+import {isPortConnecting} from "@/common/ObjectType.js";
 import {
     LaneCreatedEvent,
     LaneSyncBatchEvent,
@@ -632,13 +633,36 @@ export class LaneIndex extends AbstractSystem {
         for (const definition of type.getActivePortsByKind("inputPorts")) {
             const edge = portAt(definition, position.x[eid], position.y[eid], direction);
             for (const producer of engine.ports.getProducerEidsByPortEid(engine.ports.getPortEidAt(edge.x, edge.y, edge.direction))) {
-                if (this._getOutLevelByEid(producer) === inLevel) {
+                if (this._getOutLevelByEid(producer) === inLevel && this._isProducerConnecting(producer, edge, definition, type)) {
                     eids.push(producer);
                     edges.push(edge);
                 }
             }
         }
         return {eids, edges};
+    }
+
+    /**
+     * Whether the producer's output port on `edge` connects to the cell's input port there.
+     * @private
+     * @param {number} producerEid
+     * @param {Vec} edge
+     * @param {PortDefinition} inputPort
+     * @param {ObjectType} type - the cell's
+     * @returns {boolean}
+     */
+    _isProducerConnecting(producerEid, edge, inputPort, type) {
+        const engine = this.engine;
+        const position = engine.Position;
+        const producerType = engine.placed.getObjectTypeByTypeId(engine.placed.getObjectTypeIdByEid(producerEid));
+        const outputPort = getPortOnEdgeOrNull({
+            ports: producerType.getActivePortsByKind("outputPorts"),
+            tileX: position.x[producerEid],
+            tileY: position.y[producerEid],
+            direction: position.direction[producerEid],
+            edge,
+        });
+        return isPortConnecting(outputPort, producerType, inputPort, type);
     }
 
     /**
@@ -656,12 +680,7 @@ export class LaneIndex extends AbstractSystem {
         if (candidates.eids.length === 0) {
             return {edge: Direction.UP, portEid: this._getInputPortEidByCellEid(eid), parent: NO_EID};
         }
-        // A lane cell outranks any other object, so a machine beside a head never cuts the line behind it.
-        let contenders = candidates.eids.filter(candidateEid => this.cells.getRowByEid(candidateEid) >= 0);
-        if (contenders.length === 0) {
-            contenders = candidates.eids;
-        }
-        const winnerEid = this._getBehaviorByCellEid(eid).chooseParent(this.engine, contenders);
+        const winnerEid = this._getBehaviorByCellEid(eid).chooseParent(this.engine, candidates.eids);
         const index = candidates.eids.indexOf(winnerEid);
         const edge = candidates.edges[index];
         let parentCellEid = NO_EID;

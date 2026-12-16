@@ -128,7 +128,13 @@ export class ObjectTool extends AbstractTool {
             clear: result.clearCells,
             shouldShowTarget: true,
         });
-        return result.blockedCells.length > 0;
+        const isBlocked = result.blockedCells.length > 0;
+        if (isBlocked || result.isAlreadyPlaced) {
+            this._cache.clearPreview();
+        } else {
+            this._cache.setPreview([new ObjectPreviewEntry(0, baseX, baseY, new ObjectClientEntry(this._type, direction))], result.overwriteIds);
+        }
+        return isBlocked;
     }
 
     onActivate() {
@@ -142,7 +148,7 @@ export class ObjectTool extends AbstractTool {
 
     onDeactivate() {
         this._active = false;
-        this._cache.setPreview(null);
+        this._cache.clearPreview();
         for (const unsubscribe of this._unsubscribes) {
             unsubscribe();
         }
@@ -166,7 +172,7 @@ export class ObjectTool extends AbstractTool {
     }
 
     onTileExit(tileX, tileY) {
-        this._cache.setPreview(null);
+        this._cache.clearPreview();
         this._ghostLayer.clear();
         this._placementFeedbackLayer.clear();
     }
@@ -207,6 +213,5 @@ export class ObjectTool extends AbstractTool {
         // The ghost floats onto its target (cursor, or screen center in center-lock): just (re)create
         // the sprite; the layer pins it and drives the snapped feedback via _previewFollow each frame.
         this._ghostLayer.showGhost(tileX, tileY, direction, false);
-        this._cache.setPreview(new ObjectPreviewEntry(tileX, tileY, new ObjectClientEntry(this._type, direction)));
     }
 }

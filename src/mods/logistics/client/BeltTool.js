@@ -26,9 +26,7 @@ import {
 } from "../common/constants.js";
 import {getBeltTypeByKind, getLayerByBeltType, isBeltType, TOOL_SECTION_LOGISTICS} from "../common/objectTypes.js";
 import {
-    inferBeltParent,
-    inferElevatedBeltParent,
-    getIncomingDirection,
+    getBeltIncomingByEntry,
     getTunnelPartnerOrNull,
     getUndergroundBeltsToCreate,
 } from "../common/geometry.js";
@@ -57,12 +55,11 @@ function shouldBeltConnectToParent(kind, beltDirection, parentDirection, level) 
 }
 
 /**
- * What a tap lays at a tile: the belt kind the tool's level calls for, and the tile it bends from.
+ * What a tap lays: the belt kind the tool's level calls for, its type and its layer.
  * @typedef {Object} BeltPlacement
  * @property {BeltType} kind
  * @property {ObjectType} type
  * @property {string} layer - the position layer the kind occupies
- * @property {Direction} incoming - the way items travel as they enter the belt
  */
 
 /**
@@ -130,7 +127,7 @@ export class BeltTool extends AbstractTool {
     }
 
     onDeactivate() {
-        this._cache.setPreview(null);
+        this._cache.clearPreview();
         // Leaving the tool drops the level, so opening it from the toolbar always starts on the
         // ground; a tap on a placed belt sets the level before selecting it instead.
         this.setLevel(LANE_LEVEL_SURFACE);
@@ -202,7 +199,7 @@ export class BeltTool extends AbstractTool {
     }
 
     onTileExit(tileX, tileY) {
-        this._cache.setPreview(null);
+        this._cache.clearPreview();
         this._ghostLayer.clear();
         this._placementFeedbackLayer.clear();
     }
@@ -236,24 +233,31 @@ export class BeltTool extends AbstractTool {
     }
 
     /**
-     * Draws the placement ghost, bent from its inferred parent, with per-tile feedback.
+     * Draws the placement ghost, bent from its inferred parent, with per-tile feedback, and the
+     * placed belts it would rebend as placing it will.
      * @private
      * @returns {void}
      */
     _showGhost(tileX, tileY, direction) {
-        // The last ghost must not parent this one.
-        this._cache.setPreview(null);
-        const placement = this._resolvePlacement(tileX, tileY, direction);
-        this._cache.setPreview(new ObjectPreviewEntry(tileX, tileY, new ObjectClientEntry(getBeltTypeByKind(placement.kind), direction)));
+        const placement = this._resolvePlacement(direction);
         const occupant = this._cache.getObjectAtOrNull(tileX, tileY, placement.layer);
         const isBlocked = this._getTileBlockedReasonOrNull(tileX, tileY, direction, placement) !== null;
         const isOverwrite = occupant !== null && !isBlocked;
         this._placementFeedbackLayer.showTile({tileX, tileY, isBlocked, isOverwrite});
+        const ghost = new ObjectPreviewEntry(0, tileX, tileY, new ObjectClientEntry(placement.type, direction));
+        if (isBlocked) {
+            this._cache.clearPreview();
+        } else if (isOverwrite) {
+            this._cache.setPreview([ghost], [occupant.id]);
+        } else {
+            this._cache.setPreview([ghost], []);
+        }
         if (placement.kind === BELT_TUNNEL_UP) {
             this._showTunnelPreview(tileX, tileY, direction);
             return;
         }
-        this._ghostLayer.showGhost(tileX, tileY, direction, placement.kind, placement.incoming, isBlocked);
+        const incoming = getBeltIncomingByEntry(this._cache.getPreviewView(), ghost);
+        this._ghostLayer.showGhost(tileX, tileY, direction, placement.kind, incoming, isBlocked);
     }
 
     /**
@@ -276,23 +280,15 @@ export class BeltTool extends AbstractTool {
     }
 
     /**
-     * What a tile takes: the armed transition when the level step left one, the tool's own level
-     * otherwise.
+     * The next kind laid facing `direction`, with its type and the layer it occupies.
      * @private
+     * @param {Direction} direction
      * @returns {BeltPlacement}
      */
-    _resolvePlacement(tileX, tileY, direction) {
+    _resolvePlacement(direction) {
         const kind = this._getNextKind();
-        if (this._armedKinds.length > 0) {
-            return this._buildPlacement(kind, direction, direction);
-        }
-        let parent;
-        if (this._level === LANE_LEVEL_SURFACE) {
-            parent = inferBeltParent(this._cache, tileX, tileY, direction);
-        } else {
-            parent = inferElevatedBeltParent(this._cache, tileX, tileY, direction);
-        }
-        return this._buildPlacement(kind, direction, getIncomingDirection(direction, tileX, tileY, parent));
+        const type = getBeltTypeByKind(kind);
+        return {kind, type, layer: getLayerByBeltType(type, direction)};
     }
 
     /**
@@ -306,15 +302,6 @@ export class BeltTool extends AbstractTool {
             return this._armedKinds[0];
         }
         return getBeltKindByLevelsOrNull(this._level, this._level);
-    }
-
-    /**
-     * @private
-     * @returns {BeltPlacement}
-     */
-    _buildPlacement(kind, direction, incoming) {
-        const type = getBeltTypeByKind(kind);
-        return {kind, type, layer: getLayerByBeltType(type, direction), incoming};
     }
 
     /**
@@ -439,7 +426,7 @@ export class BeltTool extends AbstractTool {
      * @returns {string|null} why no belt was laid, null when one was
      */
     _placeBelt(tileX, tileY, direction) {
-        const placement = this._resolvePlacement(tileX, tileY, direction);
+        const placement = this._resolvePlacement(direction);
         // The server would drop an ungated or mod-vetoed placement anyway.
         const blockedReason = this._getTileBlockedReasonOrNull(tileX, tileY, direction, placement);
         if (blockedReason !== null) {
