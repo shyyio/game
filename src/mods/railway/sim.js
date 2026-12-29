@@ -4,6 +4,7 @@ import {StationSlotConfigEntry} from "./sim/StationBehavior.js";
 import {GuidePriceCache} from "./sim/GuidePriceCache.js";
 import {TRAIN_TABLE, TrainCache} from "./sim/TrainCache.js";
 import {StationType} from "./common/objectTypes.js";
+import {StationSidingCache} from "./common/StationSidingCache.js";
 import {ConfigureStationSlotMessage, StationSnapshotRequestMessage} from "./common/messages.js";
 import {StationSnapshotEvent} from "./common/events.js";
 import {
@@ -28,7 +29,8 @@ export class RailwaySimMod extends AbstractSimMod {
      * @returns {void}
      */
     init(engine) {
-        engine.registerSystem(new RailPlacementSystem(engine));
+        const sidings = engine.provide(StationSidingCache, new StationSidingCache());
+        engine.registerSystem(new RailPlacementSystem(engine, sidings));
     }
 
     /**

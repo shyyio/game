@@ -2,13 +2,16 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {DeleteObjectMessage, EMPTY} from "@spup/sdk";
 import {
-    BUYER_PLAYER_REF, ITEM_TYPE_RAIL_CARGO, SELLER_PLAYER_REF, configureSlot, feedSlot, getBalance, getSlotPorts,
+    BUYER_PLAYER_REF, ITEM_TYPE_RAIL_CARGO, SELLER_PLAYER_REF, configureSlot, feedSlot, getBalance, getSiteByStationEid, getSlotPorts,
     getTrackIdNear, makeRailwayGame, placeStationByTrack, runTicks, runTicksUntil,
 } from "@/test/railwayFixture.js";
 import {
     RAILWAY_STARTING_BALANCE, SLOT_MODE_BUY, SLOT_MODE_SELL, TRAIN_CAPACITY, TRAIN_SPEED_TILES, TRAIN_STATE_TO_HOME,
 } from "../common/constants.js";
 import {TrainMovedBatchEvent, TrainRouteSetEvent} from "../common/events.js";
+import {getRailNetworkBySeed} from "../common/railNetwork.js";
+import {SIDING_TILES} from "../common/railSiding.js";
+import {getStationSidingOrNull} from "../common/stationSite.js";
 import {TRAIN_TABLE} from "./TrainCache.js";
 import {CapturingSession} from "@/test/CapturingSession.js";
 
@@ -151,7 +154,11 @@ test("a moving train is saved exactly where it is", async () => {
     const moved = late.events.find(event => event instanceof TrainMovedBatchEvent);
     const row = game.serialize().tables.find(table => table.name === TRAIN_TABLE).rows.find(each => each.homeRef === trainRef);
     assert.equal(row.trackId, route.trackIds[0]);
-    assert.equal(row.trackDistance, route.fromDistance + moved.distances[moved.trainRefs.indexOf(trainRef)]);
+    const siding = getSiding(game, buyerEid);
+    const extraTiles = siding.length - SIDING_TILES;
+    const distance = route.fromDistance + moved.distances[moved.trainRefs.indexOf(trainRef)] - extraTiles;
+    assert.equal(row.sidingStart, -1);
+    assert.ok(Math.abs(row.trackDistance - distance) < 1e-6);
 });
 
 test("a session connecting while a train is out is told its route and where it is", async () => {
@@ -235,4 +242,50 @@ test("a train turned home parks there and serves its next slot", async () => {
     configureSlot(game, session, buyerEid, 2, SLOT_MODE_SELL, BUYER_PRICE, TRIP_AMOUNT);
     configureSlot(game, session, buyerEid, 1, SLOT_MODE_BUY, BUYER_PRICE, TRIP_AMOUNT);
     runTicksUntil(game, () => getOutputItem(game, buyerEid, 1) === ITEM_TYPE_RAIL_CARGO, MAX_TRIP_TICKS);
+});
+
+/**
+ * @param {Game} game
+ * @param {number} stationEid
+ * @returns {RailSidingEntry}
+ */
+function getSiding(game, stationEid) {
+    return getStationSidingOrNull(getRailNetworkBySeed(game.seed), getSiteByStationEid(game, stationEid));
+}
+
+test("a train's trip turns into its seller's siding and ends in its own", async () => {
+    const {game, session, buyerEid, sellerEid} = await makeTrade();
+    configureSlot(game, session, buyerEid, 2, SLOT_MODE_BUY, BUYER_PRICE, TRIP_AMOUNT);
+    runTicksUntil(game, () => getOutputItem(game, buyerEid, 2) === ITEM_TYPE_RAIL_CARGO, MAX_TRIP_TICKS);
+    const routes = session.events.filter(event => event instanceof TrainRouteSetEvent);
+    assert.equal(routes[0].sidingStarts.at(-1), getSiding(game, sellerEid).start);
+    assert.equal(routes.at(-1).sidingStarts.at(-1), getSiding(game, buyerEid).start);
+});
+
+test("a train setting out starts from inside its station", async () => {
+    const {game, session, buyerEid} = await makeTrade();
+    configureSlot(game, session, buyerEid, 2, SLOT_MODE_BUY, BUYER_PRICE, TRIP_AMOUNT);
+    runTicks(game, 1);
+    const route = session.events.find(event => event instanceof TrainRouteSetEvent);
+    const moved = session.events.find(event => event instanceof TrainMovedBatchEvent);
+    assert.ok(Math.abs(route.fromDistance + moved.distances[0] - getSiding(game, buyerEid).stopDistance) < 1e-6);
+});
+
+test("a train saved inside a siding goes on from there", async () => {
+    const {game, session, buyerEid, sellerEid} = await makeTrade();
+    configureSlot(game, session, buyerEid, 2, SLOT_MODE_BUY, BUYER_PRICE, TRIP_AMOUNT);
+    runTicks(game, 1);
+    runTicksUntil(game, () => getTrainRow(game, buyerEid).state === TRAIN_STATE_TO_HOME, MAX_TRIP_TICKS);
+    const sellerSiding = getSiding(game, sellerEid);
+    const row = getTrainRow(game, buyerEid);
+    assert.equal(row.sidingStart, sellerSiding.start);
+    const buyerRef = game.simEngine.placed.getObjectRefByEid(buyerEid);
+    const {game: restored} = await makeRailwayGame();
+    restored.loadSnapshot(structuredClone(game.serialize()));
+    const watcher = new CapturingSession(LATE_PLAYER_REF);
+    restored.connect(watcher);
+    runTicks(restored, 1);
+    assert.equal(watcher.events.find(event => event instanceof TrainRouteSetEvent).sidingStarts[0], sellerSiding.start);
+    const restoredBuyerEid = restored.simEngine.placed.getEidByObjectRefOrNull(buyerRef);
+    runTicksUntil(restored, () => getOutputItem(restored, restoredBuyerEid, 2) === ITEM_TYPE_RAIL_CARGO, MAX_TRIP_TICKS);
 });

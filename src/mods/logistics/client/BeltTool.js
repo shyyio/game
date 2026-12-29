@@ -313,9 +313,9 @@ export class BeltTool extends AbstractTool {
      * @returns {string|null}
      */
     _getTileBlockedReasonOrNull(tileX, tileY, direction, placement) {
-        const veto = this._client.getPlacementBlockedReasonOrNull(placement.type, tileX, tileY, direction);
-        if (veto !== null) {
-            return veto;
+        const block = this._client.getPlacementBlockOrNull(placement.type, tileX, tileY, direction);
+        if (block !== null) {
+            return block.reason;
         }
         if (!this._isConnected(tileX, tileY, direction, placement)) {
             if (placement.kind === BELT_TUNNEL_UP) {

@@ -1,5 +1,5 @@
 // The scenario-only seed sources an NPC station sells from: each makes its seed out of nothing,
-// into the station slot above it.
+// into the station slot it faces.
 
 import {
     AbstractModDeclaration,

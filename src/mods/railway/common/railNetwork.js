@@ -1,5 +1,4 @@
-import {CHUNK_SIZE, TILE_HALF, chunkKeyAt, chunkOrigin, getOrAdd, tileHash} from "@spup/sdk";
-import {TRAIN_TILES} from "./constants.js";
+import {CHUNK_SIZE, TILE_HALF, chunkKeyAt, chunkOrigin, clamp, getOrAdd, tileHash} from "@spup/sdk";
 
 // One junction per cell of this many tiles.
 const CELL_TILES = 256;
@@ -21,14 +20,14 @@ const HASH_RANGE = 0x100000000;
 // Keeps a Z-leg off the junction boxes either side of its band.
 const LEG_CLEARANCE = 14;
 // How far each directed track runs right of its edge's centerline.
-const TRACK_OFFSET = 1;
+export const TRACK_OFFSET = 1;
 // Tracks stop this far from a junction's center, where its moves take over.
 const JUNCTION_RADIUS = 6;
 const CURVE_SAMPLES = 8;
 // Rail tiles are found by sampling every track and move this often.
 const RASTER_STEP_TILES = 0.25;
 // Rail points sit on tile centers.
-const TILE_CENTER = 0.5;
+export const TILE_CENTER = 0.5;
 const ARM_COUNT = 4;
 
 // Headings with y down; a right turn is the next index.
@@ -44,10 +43,11 @@ const EDGE_EAST = 0;
  */
 
 /**
- * Where a train stops beside a tile: a distance along one track.
+ * A place along one track, or on a siding of it.
  * @typedef {Object} RailStop
  * @property {number} trackId
  * @property {number} distance
+ * @property {RailSidingEntry|null} siding null on the track itself
  */
 
 /**
@@ -69,6 +69,43 @@ export function measureCumulative(points) {
         cumulative.push(cumulative[k - 1] + Math.hypot(points[k][0] - points[k - 1][0], points[k][1] - points[k - 1][1]));
     }
     return cumulative;
+}
+
+/**
+ * @param {number[]} cumulative ascending, two at least
+ * @param {number} along
+ * @returns {number} the segment `along` falls in, the first or last one past the ends
+ */
+export function getSegmentIndexAt(cumulative, along) {
+    let low = 0;
+    let high = cumulative.length - 1;
+    while (high - low > 1) {
+        const middle = (low + high) >> 1;
+        if (cumulative[middle] < along) {
+            low = middle;
+        } else {
+            high = middle;
+        }
+    }
+    return low;
+}
+
+/**
+ * @param {RailPoint[]} points
+ * @param {number[]} cumulative the distance along the polyline at each point
+ * @param {number} along clamped to the polyline's ends
+ * @returns {RailPoint}
+ */
+export function getPolylinePointAt(points, cumulative, along) {
+    const k = getSegmentIndexAt(cumulative, along);
+    const [ax, ay] = points[k];
+    const [bx, by] = points[k + 1];
+    const length = cumulative[k + 1] - cumulative[k];
+    let fraction = 0;
+    if (length > 0) {
+        fraction = clamp((along - cumulative[k]) / length, 0, 1);
+    }
+    return [ax + (bx - ax) * fraction, ay + (by - ay) * fraction];
 }
 
 export class RailJunctionEntry {
@@ -134,19 +171,18 @@ export class RailMoveEntry {
     }
 }
 
-// The fields one bucketed segment holds: ax, ay, bx, by, trackId, distance at a.
-const SEGMENT_FIELDS = 6;
+// The fields one bucketed segment holds: ax, ay, bx, by, trackId.
+const SEGMENT_FIELDS = 5;
 const NO_TRACK = -1;
 
 /**
- * One chunk's rail tiles, and the stop each track tile gives.
+ * One chunk's rail tiles, and the track through each.
  */
 class RailChunkEntry {
 
     constructor() {
         this.isRail = new Uint8Array(CHUNK_SIZE * CHUNK_SIZE);
-        this.stopTrackIds = new Int32Array(CHUNK_SIZE * CHUNK_SIZE).fill(NO_TRACK);
-        this.stopDistances = new Float64Array(CHUNK_SIZE * CHUNK_SIZE);
+        this.trackIds = new Int32Array(CHUNK_SIZE * CHUNK_SIZE).fill(NO_TRACK);
     }
 }
 
@@ -263,29 +299,17 @@ export class RailNetworkIndex {
     }
 
     /**
-     * @param {ObjectType} type
+     * The track running through a tile; null for any other tile.
      * @param {number} tileX
      * @param {number} tileY
-     * @param {Direction} direction
-     * @returns {boolean} whether an object placed there would stand on a rail tile
+     * @returns {number|null}
      */
-    isFootprintOnRails(type, tileX, tileY, direction) {
-        return type.geometry.getTilesByDirection(direction).some(tile => this.isRailTileAt(tileX + tile.x, tileY + tile.y));
-    }
-
-    /**
-     * Where a train stops for a tile a track runs through; null for any other tile.
-     * @param {number} tileX
-     * @param {number} tileY
-     * @returns {RailStop|null}
-     */
-    getStopAtOrNull(tileX, tileY) {
-        const chunk = this._getOrAddChunkAt(tileX, tileY);
-        const cell = getCellIndex(tileX, tileY);
-        if (chunk.stopTrackIds[cell] === NO_TRACK) {
+    getTrackIdAtOrNull(tileX, tileY) {
+        const trackId = this._getOrAddChunkAt(tileX, tileY).trackIds[getCellIndex(tileX, tileY)];
+        if (trackId === NO_TRACK) {
             return null;
         }
-        return {trackId: chunk.stopTrackIds[cell], distance: chunk.stopDistances[cell]};
+        return trackId;
     }
 
     /**
@@ -303,9 +327,9 @@ export class RailNetworkIndex {
             }
         }
         for (const track of this.tracks) {
-            this._bucketPolyline(track, track.cumulative, track.trackId);
+            this._bucketPolyline(track, track.trackId);
             for (const move of this._movesByTrackId[track.trackId]) {
-                this._bucketPolyline(move, move.cumulative, NO_TRACK);
+                this._bucketPolyline(move, NO_TRACK);
             }
         }
     }
@@ -313,18 +337,17 @@ export class RailNetworkIndex {
     /**
      * @private
      * @param {RailTrackEntry|RailMoveEntry} rail
-     * @param {number[]} cumulative
      * @param {number} trackId NO_TRACK for a move
      * @returns {void}
      */
-    _bucketPolyline(rail, cumulative, trackId) {
+    _bucketPolyline(rail, trackId) {
         const points = rail.points;
         for (let k = 0; k < points.length - 1; k += 1) {
             const [ax, ay] = points[k];
             const [bx, by] = points[k + 1];
             for (const chunkKey of getChunkKeysAround(ax, ay, bx, by, TRACK_OFFSET + 1)) {
                 const segments = getOrAdd(this._segmentsByChunkKey, chunkKey, () => []);
-                segments.push(ax, ay, bx, by, trackId, cumulative[k]);
+                segments.push(ax, ay, bx, by, trackId);
                 getOrAdd(this._railsByChunkKey, chunkKey, () => new Set()).add(rail);
             }
         }
@@ -389,10 +412,8 @@ export class RailNetworkIndex {
                     continue;
                 }
                 mark(x + leftX, y + leftY);
-                if (cell !== -1 && chunk.stopTrackIds[cell] === NO_TRACK) {
-                    const track = this.tracks[trackId];
-                    chunk.stopTrackIds[cell] = trackId;
-                    chunk.stopDistances[cell] = Math.min(track.length, Math.max(TRAIN_TILES, segments[s + 5] + along));
+                if (cell !== -1 && chunk.trackIds[cell] === NO_TRACK) {
+                    chunk.trackIds[cell] = trackId;
                 }
             }
         }
@@ -1022,7 +1043,7 @@ function roundCorners(points, radius) {
  * @param {RailPoint} b
  * @returns {number[]} the unit vector from a to b, then the distance
  */
-function getUnit(a, b) {
+export function getUnit(a, b) {
     const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
     return [(b[0] - a[0]) / length, (b[1] - a[1]) / length, length];
 }

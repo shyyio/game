@@ -1,10 +1,28 @@
 import {Container} from "pixi.js";
 import {AbstractDrawLayer} from "@/client/layers/AbstractDrawLayer.js";
 import {ObjectGhostSprite} from "@/client/layers/ObjectGhostSprite.js";
+import {getObjectCenter} from "@/client/layers/objectArtPlacement.js";
 import Mouse from "@/client/input/Mouse.js";
 import {TILE_SIZE} from "@/client/constants.js";
 import {Direction} from "@/common/constants.js";
 import {GHOST_TINT, GHOST_ALPHA, GHOST_BLOCKED_TINT, GHOST_BLOCKED_ALPHA} from "@/client/Theme.js";
+
+/**
+ * Where an object lands: its origin tile and facing.
+ */
+export class ObjectPlacement {
+
+    /**
+     * @param {number} tileX
+     * @param {number} tileY
+     * @param {Direction} direction
+     */
+    constructor(tileX, tileY, direction) {
+        this.tileX = tileX;
+        this.tileY = tileY;
+        this.direction = direction;
+    }
+}
 
 /**
  * Placement-preview ghost: one tinted ObjectGhostSprite at the hovered tile, pinned to screen center in
@@ -29,8 +47,21 @@ export class ObjectGhostLayer extends AbstractDrawLayer {
         // Ghost floats on the cursor; `_snapCallback` re-evaluates placement on each new snapped tile.
         this._followCursor = false;
         this._snapCallback = null;
+        /**
+         * Sites the ghost beside the cursor; null for a type placed right at it.
+         * @type {function(number, number): (ObjectPlacement|null)|null}
+         */
+        this._getSiteOrNull = null;
         this._direction = Direction.UP;
+        // The facing the sprite has: `_direction`, or its site's.
+        this._spriteDirection = Direction.UP;
         this._snapKey = null;
+        /**
+         * The last target a site was looked up for; null to look it up again.
+         * @type {Point|null}
+         */
+        this._siteTarget = null;
+        this._site = null;
     }
 
     get layerIndex() {
@@ -61,7 +92,7 @@ export class ObjectGhostLayer extends AbstractDrawLayer {
         this._anchorTileX = tileX;
         this._anchorTileY = tileY;
         this._direction = direction;
-        this._snapKey = null;
+        this._spriteDirection = direction;
         const sprite = new ObjectGhostSprite(this._type, tileX, tileY, direction);
         sprite.setArt(this.stampCache, this._type.getTextureNameAt(this.cache.getPreviewView(), tileX, tileY, direction, null));
         let ghostTint;
@@ -82,7 +113,7 @@ export class ObjectGhostLayer extends AbstractDrawLayer {
     /**
      * Enables the cursor-follow preview: off center-lock the ghost floats centered on the cursor, and
      * on each new snapped tile `callback(baseX, baseY, direction)` re-evaluates placement (updating the
-     * feedback) and returns whether it's blocked.
+     * feedback) and returns whether it's blocked as a whole.
      * @param {function(number, number, Direction): boolean} callback
      */
     setFollowCursor(callback) {
@@ -91,11 +122,21 @@ export class ObjectGhostLayer extends AbstractDrawLayer {
     }
 
     /**
+     * Rests the ghost on the site `getSiteOrNull(x, y)` finds for the cursor, in tiles, while it finds one.
+     * @param {function(number, number): (ObjectPlacement|null)} getSiteOrNull
+     * @returns {void}
+     */
+    setSiteLookup(getSiteOrNull) {
+        this._getSiteOrNull = getSiteOrNull;
+    }
+
+    /**
      * Forces the next cursor-follow frame to re-evaluate placement even on the same tile (e.g. after a
      * placement changed positions).
      */
     invalidateSnap() {
         this._snapKey = null;
+        this._siteTarget = null;
     }
 
     /**
@@ -121,10 +162,11 @@ export class ObjectGhostLayer extends AbstractDrawLayer {
      * @private
      * @param {number} baseX
      * @param {number} baseY
+     * @param {Direction} direction
      * @returns {void}
      */
-    _retexture(baseX, baseY) {
-        this._sprite.setArt(this.stampCache, this._type.getTextureNameAt(this.cache.getPreviewView(), baseX, baseY, this._direction, null));
+    _retexture(baseX, baseY, direction) {
+        this._sprite.setArt(this.stampCache, this._type.getTextureNameAt(this.cache.getPreviewView(), baseX, baseY, direction, null));
     }
 
     clear() {
@@ -135,7 +177,7 @@ export class ObjectGhostLayer extends AbstractDrawLayer {
         }
         this._anchorTileX = null;
         this._anchorTileY = null;
-        this._snapKey = null;
+        this.invalidateSnap();
     }
 
     /**
@@ -173,25 +215,48 @@ export class ObjectGhostLayer extends AbstractDrawLayer {
             return;
         }
         if (this._followCursor) {
-            const base = this.snapBase(this._direction);
-            const key = `${base.x},${base.y},${this._direction}`;
+            const placement = this._getPlacementAt(target, this._direction);
+            const key = `${placement.tileX},${placement.tileY},${placement.direction}`;
             if (key !== this._snapKey) {
                 this._snapKey = key;
-                this._tint(this._snapCallback(base.x, base.y, this._direction));
-                this._retexture(base.x, base.y);
+                this._turnTo(placement.direction);
+                this._tint(this._snapCallback(placement.tileX, placement.tileY, placement.direction));
+                this._retexture(placement.tileX, placement.tileY, placement.direction);
+            }
+            if (placement === this._site) {
+                const center = getObjectCenter(this._type, placement.tileX, placement.tileY, placement.direction);
+                this._pinCentroidTo(center.x, center.y);
+                return;
             }
         }
         this._pinCentroidTo(target.x, target.y);
     }
 
     /**
-     * The base tile the floating ghost currently snaps to for `direction`, or null when there's no
-     * live target (no ghost/viewport, or the cursor hasn't moved yet). Synchronous, so a tap reads it
-     * without waiting for the ticker.
+     * Turns the ghost to face `direction`.
+     * @private
      * @param {Direction} direction
-     * @returns {Point|null}
+     * @returns {void}
      */
-    snapBase(direction) {
+    _turnTo(direction) {
+        if (direction === this._spriteDirection) {
+            return;
+        }
+        this._spriteDirection = direction;
+        this._spriteContainer.removeChild(this._sprite);
+        this._sprite.destroy({children: true});
+        this._sprite = new ObjectGhostSprite(this._type, this._anchorTileX, this._anchorTileY, direction);
+        this._spriteContainer.addChild(this._sprite);
+    }
+
+    /**
+     * Where the ghost currently lands facing `direction`, or the site found for it with a facing of
+     * its own; null when there's no live target (no ghost/viewport, or the cursor hasn't moved yet).
+     * Synchronous, so a tap reads it without waiting for the ticker.
+     * @param {Direction} direction
+     * @returns {ObjectPlacement|null}
+     */
+    getPlacementOrNull(direction) {
         if (this._sprite === null || this.viewport === null) {
             return null;
         }
@@ -199,11 +264,45 @@ export class ObjectGhostLayer extends AbstractDrawLayer {
         if (target === null) {
             return null;
         }
-        const centroid = this._centroidOffset(direction);
-        return {
-            x: Math.round(target.x / TILE_SIZE - centroid.x - 0.5),
-            y: Math.round(target.y / TILE_SIZE - centroid.y - 0.5),
-        };
+        return this._getPlacementAt(target, direction);
+    }
+
+    /**
+     * The site found for a world point, looked up once while the point rests.
+     * @private
+     * @param {Point} target
+     * @returns {ObjectPlacement|null}
+     */
+    _getTargetSiteOrNull(target) {
+        if (this._getSiteOrNull === null) {
+            return null;
+        }
+        const isResting = this._siteTarget !== null && this._siteTarget.x === target.x && this._siteTarget.y === target.y;
+        if (!isResting) {
+            this._siteTarget = {x: target.x, y: target.y};
+            this._site = this._getSiteOrNull(target.x / TILE_SIZE, target.y / TILE_SIZE);
+        }
+        return this._site;
+    }
+
+    /**
+     * The site found for a world point, or the placement centered nearest it.
+     * @private
+     * @param {Point} target
+     * @param {Direction} direction
+     * @returns {ObjectPlacement}
+     */
+    _getPlacementAt(target, direction) {
+        const site = this._getTargetSiteOrNull(target);
+        if (site !== null) {
+            return site;
+        }
+        const centroid = this._type.geometry.getCenterOffsetByDirection(direction);
+        return new ObjectPlacement(
+            Math.round(target.x / TILE_SIZE - centroid.x - 0.5),
+            Math.round(target.y / TILE_SIZE - centroid.y - 0.5),
+            direction,
+        );
     }
 
     /**
@@ -227,17 +326,5 @@ export class ObjectGhostLayer extends AbstractDrawLayer {
      */
     _pinCentroidTo(x, y) {
         this._spriteContainer.position.set(x - this._sprite.position.x, y - this._sprite.position.y);
-    }
-
-    /**
-     * The geometry centroid (in tiles) for `direction`, so a 1x1 pins on its tile and a 2x2 on its
-     * center.
-     * @private
-     * @returns {Point}
-     */
-    _centroidOffset(direction) {
-        // The geometry is a filled rectangle from (0,0) to its corner, so its centroid is corner/2.
-        const corner = this._type.geometry.getCornerByDirection(direction);
-        return {x: corner.x / 2, y: corner.y / 2};
     }
 }

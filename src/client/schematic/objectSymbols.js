@@ -32,6 +32,8 @@ const PAD_CODE_MAX_CAP = 6;
 const PAD_CODE_MAX_ITEMS = 2;
 const PAD_CODE_WILDCARD = "*";
 const MIN_ICON_SIZE = 10;
+// The icon never takes more of the body's width than this.
+const ICON_MAX_WIDTH_FRACTION = 0.75;
 // A tool icon's side, and the icon's own clearance inside it for its stroke.
 const TOOL_ICON_SIZE = TILE_SIZE;
 const TOOL_ICON_MARGIN = 4;
@@ -42,6 +44,8 @@ const LABEL_MAX_HEIGHT_FRACTION = 0.6;
 const LABEL_MAX_CAP_HEIGHT = 8;
 const SMALL_LABEL_MAX_CAP_HEIGHT = 4;
 const LABEL_BOTTOM_MARGIN = 3;
+// The least room kept between the body's sides and the label or icon.
+const FACE_SIDE_MARGIN = 6;
 // The least room kept between a pad and the label or icon beside it.
 const PAD_GAP = 2;
 const PAD_ART_PREFIX = "pad/";
@@ -477,8 +481,8 @@ function drawFace(context, type, pads, icon, direction) {
     const body = getTurnedBodyRect(type, direction);
     const padFrames = pads.map(pad => turnRect(pad.frame, bounds, direction));
     context.translate(-body.x, -body.y);
-    let roomLeft = body.left;
-    let roomRight = body.right;
+    let roomLeft = body.left + FACE_SIDE_MARGIN;
+    let roomRight = body.right - FACE_SIDE_MARGIN;
     for (const frame of padFrames) {
         if (frame.left <= body.left && body.left <= frame.right) {
             roomLeft = Math.max(roomLeft, frame.right + PAD_GAP);
@@ -487,7 +491,7 @@ function drawFace(context, type, pads, icon, direction) {
             roomRight = Math.min(roomRight, frame.left - PAD_GAP);
         }
     }
-    const roomWidth = Math.min(body.width - 12, roomRight - roomLeft);
+    const roomWidth = roomRight - roomLeft;
     const centerX = (roomLeft + roomRight) / 2;
     let maxCapHeight = LABEL_MAX_CAP_HEIGHT;
     if (body.width < TILE_SIZE) {
@@ -501,13 +505,14 @@ function drawFace(context, type, pads, icon, direction) {
     }
     const labelTop = labelBottom - fit.inkHeight;
     strokeLabelLines(context, fit, centerX, labelTop + fit.capHeight / 2);
+    const maxIconWidth = Math.min(roomWidth, body.width * ICON_MAX_WIDTH_FRACTION);
     const freeIconTop = body.top + BODY_LINE_WIDTH;
-    const freeIconSize = Math.min(roomWidth, labelTop - freeIconTop - PAD_HALF_HEIGHT);
+    const freeIconSize = Math.min(maxIconWidth, labelTop - freeIconTop - PAD_HALF_HEIGHT);
     let iconTop = body.top + PAD_HALF_HEIGHT;
     if (getFreeHalfWidthAt(padFrames, body.top, centerX) - PAD_GAP >= freeIconSize / 2) {
         iconTop = freeIconTop;
     }
-    const iconSize = Math.min(roomWidth, labelTop - iconTop - PAD_HALF_HEIGHT);
+    const iconSize = Math.min(maxIconWidth, labelTop - iconTop - PAD_HALF_HEIGHT);
     drawIcon(context, icon, centerX, (iconTop + labelTop) / 2, iconSize);
 }
 

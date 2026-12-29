@@ -1,10 +1,14 @@
 // A train's length along its route, in tiles.
 export const TRAIN_TILES = 8;
 
+// A station's footprint facing up, in tiles; its track runs past the side it faces.
+export const STATION_WIDTH = 4;
+export const STATION_HEIGHT = 2;
+
 // The items one train carries, and one station slot buffers.
 export const TRAIN_CAPACITY = 20;
 
-// The item slots along a station, each with an input port below and an output port above.
+// The item slots along a station, each with an input and an output port away from the track.
 export const STATION_SLOT_COUNT = 4;
 
 // How many stations, and so trains, one player may have.

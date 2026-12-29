@@ -18,8 +18,24 @@ export class SelectionPreviewEntry {
 }
 
 /**
- * What the active tool previews in the world: the selection being spanned and the blueprint held
- * to paste, for mods mirroring them.
+ * An object held where it cannot stand.
+ */
+export class BlockedPlacementEntry {
+
+    /**
+     * @param {ObjectPreviewEntry} entry
+     * @param {Point[]|null} outsideTiles the tiles beyond the object that block it; null when it is
+     *     blocked as a whole
+     */
+    constructor(entry, outsideTiles) {
+        this.entry = entry;
+        this.outsideTiles = outsideTiles;
+    }
+}
+
+/**
+ * What the active tool previews in the world: the selection being spanned, the blueprint held to
+ * paste, and the object held where it cannot stand, for mods mirroring them.
  */
 export class ToolPreviewCache {
 
@@ -28,8 +44,11 @@ export class ToolPreviewCache {
         this._selection = null;
         /** @type {Blueprint|null} */
         this._paste = null;
+        /** @type {BlockedPlacementEntry|null} */
+        this._blockedPlacement = null;
         this._selectionListeners = new ListenerList();
         this._pasteListeners = new ListenerList();
+        this._blockedPlacementListeners = new ListenerList();
     }
 
     /**
@@ -72,6 +91,18 @@ export class ToolPreviewCache {
     }
 
     /**
+     * @param {BlockedPlacementEntry|null} entry
+     * @returns {void}
+     */
+    setBlockedPlacement(entry) {
+        if (entry === this._blockedPlacement) {
+            return;
+        }
+        this._blockedPlacement = entry;
+        this._blockedPlacementListeners.notify(entry);
+    }
+
+    /**
      * @param {function(SelectionPreviewEntry|null): void} listener
      * @returns {function(): void} unsubscribe
      */
@@ -85,5 +116,13 @@ export class ToolPreviewCache {
      */
     onPasteChange(listener) {
         return this._pasteListeners.add(listener);
+    }
+
+    /**
+     * @param {function(BlockedPlacementEntry|null): void} listener
+     * @returns {function(): void} unsubscribe
+     */
+    onBlockedPlacementChange(listener) {
+        return this._blockedPlacementListeners.add(listener);
     }
 }

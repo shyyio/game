@@ -26,6 +26,7 @@ import {
     HoverTooltip,
     TooltipSide,
     HudLayer,
+    PlacementBlockEntry,
 } from "@spup/sdk/client";
 import {LANE_LEVEL_SURFACE, LANE_LEVEL_BURIED, LANE_LEVEL_ELEVATED_1} from "@spup/sdk";
 
@@ -152,16 +153,16 @@ export class LogisticsClientMod extends AbstractClientMod {
      * @param {number} tileY
      * @param {Direction} direction
      * @param {Client} client
-     * @returns {string|null}
+     * @returns {PlacementBlockEntry|null}
      */
-    getPlacementBlockedReasonOrNull(type, tileX, tileY, direction, client) {
+    getPlacementBlockOrNull(type, tileX, tileY, direction, client) {
         const isBlocked = isPlacementBlockedByGate(
             this._createOccupantLookup(client),
             occupant => isGateType(occupant.type),
             type, tileX, tileY, direction,
         );
         if (isBlocked) {
-            return "Blocked by a gate";
+            return new PlacementBlockEntry("Blocked by a gate", null);
         }
         return null;
     }

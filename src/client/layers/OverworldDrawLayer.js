@@ -1,17 +1,14 @@
 import {Graphics} from "pixi.js";
 import {AbstractDrawLayer} from "@/client/layers/AbstractDrawLayer.js";
 import {CHUNK_PX, TILE_SIZE, ViewMode} from "@/client/constants.js";
-import {CHUNK_SIZE, REGION_SIZE} from "@/common/constants.js";
+import {CHUNK_SIZE} from "@/common/constants.js";
 import {chunkOrigin, chunkPosition} from "@/common/util.js";
 import {BODY_STROKE} from "@/common/schematicPalette.js";
 
-const REGION_HALF_PX = (REGION_SIZE / 2) * CHUNK_PX;
-
 /**
- * Renders the baked overworld: a region-wide chunk grid over the terrain layer's ground, plus one
- * Graphics of colored tile runs per cached chunk. Not chunk-mounted — overworld mode has no chunk
- * subscriptions; content comes straight from the overworld state. Claim fills and labels come
- * from the claims layer above.
+ * Renders the baked overworld: one Graphics of colored tile runs per cached chunk. Not
+ * chunk-mounted: overworld mode has no chunk subscriptions, so content comes straight from the
+ * overworld state. Claim fills and labels come from the claims layer above.
  */
 export class OverworldDrawLayer extends AbstractDrawLayer {
 
@@ -29,7 +26,6 @@ export class OverworldDrawLayer extends AbstractDrawLayer {
          * @type {Map<number, OverworldChunkState>}
          */
         this._entries = new Map();
-        this._background = null;
         this._lastCullKey = null;
         this.visible = false;
         state.subscribe("overworld.byChunk", (chunk, entry) => {
@@ -52,16 +48,12 @@ export class OverworldDrawLayer extends AbstractDrawLayer {
     }
 
     /**
-     * Shown only in overworld mode; the backdrop builds lazily on first show.
+     * Shown only in overworld mode.
      * @param {ViewMode} mode
      * @returns {void}
      */
     setViewMode(mode) {
         this.visible = mode === ViewMode.OVERWORLD;
-        if (this.visible && this._background === null) {
-            this._background = this._buildBackground();
-            this.addChildAt(this._background, 0);
-        }
         if (this.visible) {
             this._lastCullKey = null;
         }
@@ -154,25 +146,5 @@ export class OverworldDrawLayer extends AbstractDrawLayer {
             }
             graphics.fill(color.color);
         }
-    }
-
-    /**
-     * The region-wide backdrop: white fill plus chunk outlines, matching the map-mode grid look
-     * at chunk (not tile) granularity.
-     * @private
-     * @returns {Graphics}
-     */
-    _buildBackground() {
-        const graphics = new Graphics();
-        for (let i = 0; i <= REGION_SIZE; i += 1) {
-            const offset = -REGION_HALF_PX + i * CHUNK_PX;
-            graphics
-                .moveTo(offset, -REGION_HALF_PX)
-                .lineTo(offset, REGION_HALF_PX)
-                .moveTo(-REGION_HALF_PX, offset)
-                .lineTo(REGION_HALF_PX, offset);
-        }
-        graphics.stroke({color: 0x000000, pixelLine: true, alpha: 0.2});
-        return graphics;
     }
 }

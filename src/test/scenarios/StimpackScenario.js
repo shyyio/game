@@ -4,7 +4,7 @@ import {buildSeedSpawnerPackage} from "@/test/scenarios/seedSpawner.js";
 import {
     FACTORY_HEIGHT, FACTORY_WIDTH, STIMPACK_FACTORY_PLAYER_REF, buildStimpackFactory, getInletTilesAt, tileKeyAt,
 } from "@/test/stimpackLine.js";
-import {findBuyerStationSiteOrNull, isTileOpen, placeBuyerStation, placeSeedStation, planSeedBeltsOrNull} from "@/test/stimpackRail.js";
+import {getBuyerStationSiteOrNull, isTileOpen, placeBuyerStation, placeSeedStation, planSeedBeltsOrNull} from "@/test/stimpackRail.js";
 import {getRailNetworkBySeed} from "@/mods/railway/common/railNetwork.js";
 import {RAILWAY_SETTING_BALANCE} from "@/mods/railway/common/constants.js";
 import {CHUNK_SIZE} from "@/common/constants.js";
@@ -74,7 +74,7 @@ export class StimpackScenario extends AbstractScenario {
                 }
                 const near = {x: origin.x + Math.floor(FACTORY_WIDTH / 2), y: origin.y + FACTORY_HEIGHT};
                 const reserved = reserveFactoryBox(origin, occupied);
-                const site = findBuyerStationSiteOrNull(game, rails, near, reserved, playerRef);
+                const site = getBuyerStationSiteOrNull(game, rails, near, reserved, playerRef);
                 if (site === null) {
                     continue;
                 }

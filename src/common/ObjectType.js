@@ -102,6 +102,8 @@ export class PlacementRule {
      *     placement may overwrite
      * @param {boolean} [config.isCopyable] - a copy takes the object into a blueprint; off for
      *     one the sim spawns from another placement
+     * @param {boolean} [config.shouldSnapToSite] - its mod picks the site nearest the cursor and the
+     *     facing there
      */
     constructor({
         shouldReplaceSameKind = false,
@@ -110,6 +112,7 @@ export class PlacementRule {
         shouldDragToPlace = false,
         isConveyor = false,
         isCopyable = true,
+        shouldSnapToSite = false,
     } = {}) {
         this.shouldReplaceSameKind = shouldReplaceSameKind;
         this.shouldAdvanceOnPlace = shouldAdvanceOnPlace;
@@ -117,6 +120,7 @@ export class PlacementRule {
         this.shouldDragToPlace = shouldDragToPlace;
         this.isConveyor = isConveyor;
         this.isCopyable = isCopyable;
+        this.shouldSnapToSite = shouldSnapToSite;
     }
 }
 

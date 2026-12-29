@@ -1,7 +1,7 @@
 import {Direction, NO_TICK} from "@/common/constants.js";
 
 // The snapshot shape a save carries. Bump on any shape change, with a SAVE_MIGRATIONS entry.
-export const SAVE_FORMAT = 17;
+export const SAVE_FORMAT = 18;
 
 /**
  * @typedef {Object} FieldSnapshot
@@ -166,6 +166,12 @@ export const SAVE_MIGRATIONS = new Map([
             snapshot.components.filter(component => !REPLACED_BY_STATION_COMPONENTS.has(component.name)),
             STATION_COMPONENTS,
         ),
+    })],
+    // Format 18 saves which siding a train's front is in; no train was in one before it.
+    [17, snapshot => ({
+        ...snapshot,
+        saveFormat: 18,
+        tables: addField(snapshot.tables === undefined ? [] : snapshot.tables, "Train", "sidingStart", "real", -1),
     })],
 ]);
 

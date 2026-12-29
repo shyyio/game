@@ -2,7 +2,8 @@
 // the same positional objectTypeIds, same wire order, same items. Builds every in-repo mod through
 // tools/build-mod.js and freezes the result next to the static loadout.
 import {getRailNetworkBySeed} from "@/mods/railway/common/railNetwork.js";
-import {getStationSiteNearOrNull} from "@/test/stationSiteSearch.js";
+import {claimStationSite} from "@/test/railwayFixture.js";
+import {getStationSiteByTrackOrNull} from "@/test/stationSiteSearch.js";
 
 import {test, after} from "node:test";
 import assert from "node:assert/strict";
@@ -15,9 +16,6 @@ import {Game} from "@/sim/Game.js";
 import {GameEngine} from "@/sim/GameEngine.js";
 import {CapturingSession} from "@/test/CapturingSession.js";
 import {CreateObjectMessage} from "@/common/CoreMessages.js";
-import {ClaimChunkMessage} from "@/common/ClaimMessages.js";
-import {Direction} from "@/common/constants.js";
-import {chunkKeyAt} from "@/common/util.js";
 import {ModRegistry} from "@/common/ModRegistry.js";
 import {MOD_PART_SIM, MOD_PART_CLIENT} from "@/common/ModManifest.js";
 import {simLoadout, MOD_DIRS} from "@/mods/loadout.js";
@@ -125,10 +123,9 @@ test("a packaged loadout runs a game", async () => {
     // right entities if it shares the core's ObjectType instances with the declaration.
     const station = registry.objectTypes.find(type => type.name === "TrainStation");
     const rails = getRailNetworkBySeed(game.simEngine.seed);
-    const [x, y] = rails.tracks[0].points[0];
-    const site = getStationSiteNearOrNull(rails, Math.floor(x), Math.floor(y), () => true);
-    game.dispatchMessage(new ClaimChunkMessage(chunkKeyAt(site.tileX, site.tileY)), session);
-    game.dispatchMessage(new CreateObjectMessage(station.objectTypeId, site.tileX, site.tileY, Direction.UP), session);
+    const site = getStationSiteByTrackOrNull(rails, 0, () => true);
+    claimStationSite(game, session, site);
+    game.dispatchMessage(new CreateObjectMessage(station.objectTypeId, site.tileX, site.tileY, site.direction), session);
     game.runTick();
 
     assert.equal(game.simEngine.placed.getEidsByTypeId(station.objectTypeId).length, 1);

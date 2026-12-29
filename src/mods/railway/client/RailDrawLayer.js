@@ -4,7 +4,7 @@ import {
 import {RAIL} from "../common/railPalette.js";
 
 // Above the resource patches, under everything standing on the ground.
-const RAIL_LAYER_INDEX = 2;
+export const RAIL_LAYER_INDEX = 2;
 const RAIL_LINE_WIDTH = 8;
 // Chunks drawn per frame, so a fast pan never hitches.
 const MOUNT_CHUNKS_PER_FRAME = 4;
@@ -132,7 +132,8 @@ export class RailDrawLayer extends AbstractDrawLayer {
         }
         this._unmountOverview();
         const visibleLines = this._lines.filter(line => line.right >= left && line.left <= right && line.bottom >= top && line.top <= bottom);
-        this._overview = this.addChild(drawLines(visibleLines));
+        this._overview = this.addChild(new Graphics());
+        drawMapLines(this._overview, visibleLines.map(line => line.points));
         this._drawnWindowKey = windowKey;
     }
 
@@ -187,7 +188,7 @@ export class RailDrawLayer extends AbstractDrawLayer {
                 drawParapets(graphics, junction);
             }
         }
-        graphics.stroke({width: RAIL_LINE_WIDTH, color: RAIL.color, cap: "round", join: "round"});
+        strokeRails(graphics, RAIL.color);
         return graphics;
     }
 
@@ -230,16 +231,45 @@ export class RailDrawLayer extends AbstractDrawLayer {
 }
 
 /**
- * @param {RailLineEntry[]} lines
- * @returns {Graphics}
+ * Draws lines a pixel wide, as rails show past world zoom.
+ * @param {Graphics} graphics
+ * @param {RailPoint[][]} lines
+ * @returns {void}
  */
-function drawLines(lines) {
-    const graphics = new Graphics();
+export function drawMapLines(graphics, lines) {
+    if (lines.length === 0) {
+        return;
+    }
     for (const line of lines) {
-        drawPolyline(graphics, line.points);
+        drawPolyline(graphics, line);
     }
     graphics.stroke({color: RAIL.color, pixelLine: true});
-    return graphics;
+}
+
+/**
+ * Draws lines at the rails' width.
+ * @param {Graphics} graphics
+ * @param {RailPoint[][]} lines
+ * @param {number} color
+ * @returns {void}
+ */
+export function drawRailLines(graphics, lines, color) {
+    if (lines.length === 0) {
+        return;
+    }
+    for (const line of lines) {
+        drawPolyline(graphics, line);
+    }
+    strokeRails(graphics, color);
+}
+
+/**
+ * @param {Graphics} graphics
+ * @param {number} color
+ * @returns {void}
+ */
+function strokeRails(graphics, color) {
+    graphics.stroke({width: RAIL_LINE_WIDTH, color, cap: "round", join: "round"});
 }
 
 /**

@@ -283,6 +283,17 @@ export class StatusMessageLayer extends Container {
     }
 
     /**
+     * @param {DestroyOptions} options
+     * @returns {void}
+     */
+    destroy(options) {
+        if (this._textTimer !== null) {
+            window.clearTimeout(this._textTimer);
+        }
+        super.destroy(options);
+    }
+
+    /**
      * Repaints for the current theme.
      * @returns {void}
      */

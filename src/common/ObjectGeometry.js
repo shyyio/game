@@ -42,6 +42,27 @@ export class ObjectGeometry {
     }
 
     /**
+     * The world tiles this geometry covers at (tileX, tileY) facing `direction`.
+     * @param {number} tileX
+     * @param {number} tileY
+     * @param {Direction} direction
+     * @returns {Vec[]}
+     */
+    getTilesAt(tileX, tileY, direction) {
+        return this.getTilesByDirection(direction).map(tile => ({x: tileX + tile.x, y: tileY + tile.y}));
+    }
+
+    /**
+     * The footprint's center from its base tile's center, in tiles.
+     * @param {Direction} direction
+     * @returns {Vec}
+     */
+    getCenterOffsetByDirection(direction) {
+        const corner = this.getCornerByDirection(direction);
+        return {x: corner.x / 2, y: corner.y / 2};
+    }
+
+    /**
      * Whether this geometry at (tileX, tileY) facing `direction` crosses a chunk boundary; placement
      * rejects it, so every object lives in exactly one chunk (chunk-keyed sync/position assume that).
      * @param {number} tileX
@@ -51,7 +72,7 @@ export class ObjectGeometry {
      */
     isSpanningChunks(tileX, tileY, direction) {
         const base = chunkKeyAt(tileX, tileY);
-        return this.getTilesByDirection(direction).some(tile => chunkKeyAt(tileX + tile.x, tileY + tile.y) !== base);
+        return this.getTilesAt(tileX, tileY, direction).some(tile => chunkKeyAt(tile.x, tile.y) !== base);
     }
 }
 

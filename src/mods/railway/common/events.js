@@ -25,8 +25,9 @@ export class TradeSettledEvent extends AbstractChunkRoutedEvent {
 }
 
 /**
- * Train `trainRef` set out along the tracks `trackIds`, from a distance along the first to one
- * along the last. A train already out carries on: its distance along the new route is the one it had.
+ * Train `trainRef` set out along the tracks `trackIds`, from a distance along the first to the stop
+ * in the last siding it turns into. A train already out carries on: its distance along the new route
+ * is the one it had.
  */
 export class TrainRouteSetEvent extends AbstractEvent {
 
@@ -34,21 +35,31 @@ export class TrainRouteSetEvent extends AbstractEvent {
         trainRef: "int64",
         trackIds: "int32[]",
         fromDistance: "float",
-        toDistance: "float",
+        sidingTrackIndexes: "int32[]",
+        sidingStarts: "float[]",
     };
 
     /**
-     * @param {number} trainRef its home station's objectRef
-     * @param {number[]} trackIds
-     * @param {number} fromDistance
-     * @param {number} toDistance
+     * @param {Object} config
+     * @param {number} config.trainRef its home station's objectRef
+     * @param {number[]} config.trackIds
+     * @param {number} config.fromDistance
+     * @param {number[]} config.sidingTrackIndexes which of `trackIds` each siding is on
+     * @param {number[]} config.sidingStarts where along its track each siding leaves
      */
-    constructor(trainRef, trackIds, fromDistance, toDistance) {
+    constructor({
+        trainRef,
+        trackIds,
+        fromDistance,
+        sidingTrackIndexes,
+        sidingStarts,
+    }) {
         super();
         this.trainRef = trainRef;
         this.trackIds = trackIds;
         this.fromDistance = fromDistance;
-        this.toDistance = toDistance;
+        this.sidingTrackIndexes = sidingTrackIndexes;
+        this.sidingStarts = sidingStarts;
     }
 }
 
@@ -74,7 +85,7 @@ export class TrainMovedBatchEvent extends AbstractEvent {
 }
 
 /**
- * Train `trainRef` left the tracks for a station's siding.
+ * Train `trainRef` left the tracks for its station.
  */
 export class TrainParkedEvent extends AbstractEvent {
 

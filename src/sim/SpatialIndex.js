@@ -116,6 +116,15 @@ export class SpatialIndex {
     }
 
     /**
+     * @param {number} x
+     * @param {number} y
+     * @returns {boolean} whether the tile is free on every layer
+     */
+    isTileFree(x, y) {
+        return this._layerNames.every(layer => !this._cellByKey.has(this._getCellKeyAt(x, y, layer)));
+    }
+
+    /**
      * userData stored at cell {x, y, layer} or null
      * @param {number} x
      * @param {number} y

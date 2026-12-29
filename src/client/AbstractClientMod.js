@@ -138,15 +138,27 @@ export class AbstractClientMod {
 
     /**
      * Client-side mirror of a sim placement rule the derived ObjectTool cannot know (a pipe
-     * bridging fluid types): the player-facing reason the placement is blocked, or null to allow it.
+     * bridging fluid types): what blocks the placement, or null to allow it.
      * @param {ObjectType} type
      * @param {number} tileX
      * @param {number} tileY
      * @param {Direction} direction
      * @param {Client} client
-     * @returns {string|null}
+     * @returns {PlacementBlockEntry|null}
      */
-    getPlacementBlockedReasonOrNull(type, tileX, tileY, direction, client) {
+    getPlacementBlockOrNull(type, tileX, tileY, direction, client) {
+        return null;
+    }
+
+    /**
+     * Optional hook: where a type whose placement snaps to a site goes for a cursor there, and which
+     * way it faces; null to leave it at the cursor.
+     * @param {ObjectType} type
+     * @param {number} x in tiles
+     * @param {number} y in tiles
+     * @returns {ObjectPlacement|null}
+     */
+    getSnappedPlacementOrNull(type, x, y) {
         return null;
     }
 

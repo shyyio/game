@@ -1,6 +1,4 @@
 import {AbstractBehavior, AbstractComponent, AbstractSystem, EMPTY, FieldDefinition, NO_EID} from "@spup/sdk";
-import {getRailNetworkBySeed} from "../common/railNetwork.js";
-import {getStationStopOrNull} from "../common/stationSite.js";
 import {SLOT_MODE_BUY, SLOT_MODE_NONE, SLOT_MODE_SELL, STATION_SLOT_COUNT, TRAIN_CAPACITY} from "../common/constants.js";
 
 const STATION_SLOT_FIELDS = ["slot0", "slot1", "slot2", "slot3"];
@@ -160,10 +158,6 @@ export class StationBehavior extends AbstractBehavior {
         engine.components.register(new StationComponent());
         engine.components.register(new StationSlotComponent());
         engine.registerSystem(new StationSlotSystem(engine));
-    }
-
-    canSpawn(engine, type, message) {
-        return getStationStopOrNull(getRailNetworkBySeed(engine.seed), message.x, message.y) !== null;
     }
 
     onSpawn(engine, eid, type, message) {

@@ -1,18 +1,30 @@
-import {AbstractClientMod, CounterEntry, GameSettingsKey, SymbolIconEntry, strokeCircle, strokePolyline} from "@spup/sdk/client";
+import {AbstractClientMod, CHUNK_SIZE, CounterEntry, GameSettingsKey, ObjectPlacement, PlacementBlockEntry, SymbolIconEntry, chunkOrigin, strokeCircle, strokePolyline} from "@spup/sdk/client";
 import {getRailNetworkBySeed} from "./common/railNetwork.js";
 import {StationType} from "./common/objectTypes.js";
-import {getStationStopOrNull} from "./common/stationSite.js";
+import {
+    PLACEMENT_OBSTRUCTION_CHUNK_BORDER, PLACEMENT_OBSTRUCTION_NO_TRACK, PLACEMENT_OBSTRUCTION_OCCUPIED, PLACEMENT_OBSTRUCTION_ON_RAILS,
+    StationSite, getPlacementObstructionOrNull, getStationSiding, getStationSiteNearOrNull,
+} from "./common/stationSite.js";
+import {StationSidingCache} from "./common/StationSidingCache.js";
 import {TradeSettledEvent} from "./common/events.js";
 import {RAILWAY_SETTING_BALANCE} from "./common/constants.js";
 import {RailDrawLayer} from "./client/RailDrawLayer.js";
+import {SidingDrawLayer} from "./client/SidingDrawLayer.js";
 import {TrainDrawLayer} from "./client/TrainDrawLayer.js";
 import {RAILWAY_SCHEMA, RailwayWriter} from "./client/RailwayState.js";
 import {StationConfigLayer} from "./client/StationConfigLayer.js";
 import {COIN_COLOR, drawCoinIcon} from "./client/icons.js";
 import {TRADE_SPLAT_JITTER, formatTradeAmount, getSplatColorByAmount} from "./client/splats.js";
 
-const BLOCKED_REASON_ON_RAILS = "On the rails";
-const BLOCKED_REASON_OFF_TRACK = "Needs a track beside it";
+const BLOCKED_REASON_BY_CAUSE = {
+    [PLACEMENT_OBSTRUCTION_NO_TRACK]: "Needs straight track beside it",
+    [PLACEMENT_OBSTRUCTION_OCCUPIED]: "No room for its track",
+    [PLACEMENT_OBSTRUCTION_CHUNK_BORDER]: "Too close to a chunk border",
+    [PLACEMENT_OBSTRUCTION_ON_RAILS]: "On the rails",
+};
+
+// How far from the cursor, in tiles, a station still snaps to a track.
+const STATION_SNAP_TILES = 5;
 
 // This mod's row in the core counter list.
 const BALANCE_COUNTER = "railwayBalance";
@@ -34,7 +46,9 @@ export class RailwayClientMod extends AbstractClientMod {
          * @type {RailNetworkIndex|null}
          */
         this._rails = null;
+        this._sidings = new StationSidingCache();
         this._railLayer = new RailDrawLayer();
+        this._sidingLayer = new SidingDrawLayer(this._sidings);
         this._trainLayer = new TrainDrawLayer();
         this._configLayer = null;
     }
@@ -60,10 +74,16 @@ export class RailwayClientMod extends AbstractClientMod {
     init(client) {
         client.cache.register("railway", RAILWAY_SCHEMA, new RailwayWriter(client.cache, client.session));
         this._configLayer = new StationConfigLayer(client.app, client.cache, client.session, client.modRegistry.items);
-        this._setSeed(client.cache.view("gameSettings").getValueByKey(GameSettingsKey.SEED));
+        client.toolPreview.onBlockedPlacementChange(blocked => this._sidingLayer.setBlockedPlacement(blocked));
+        client.objects.onSet(entry => this._addSiding(entry));
+        client.objects.onRemove(entry => this._sidings.remove(entry.id));
+        client.cache.subscribe("overworld.byChunk", (chunkKey, chunk) => {
+            this._sidingLayer.setOverworldStationTiles(chunkKey, collectStationTiles(chunkKey, chunk));
+        });
+        this._setSeed(client, client.cache.view("gameSettings").getValueByKey(GameSettingsKey.SEED));
         client.cache.subscribe("gameSettings.values", (key, value) => {
             if (key === GameSettingsKey.SEED) {
-                this._setSeed(value);
+                this._setSeed(client, value);
             }
         });
         client.cache.subscribe("playerSettings.values", (key, value) => {
@@ -90,17 +110,37 @@ export class RailwayClientMod extends AbstractClientMod {
 
     /**
      * @private
+     * @param {Client} client
      * @param {number|undefined} seed undefined until synced, and again when a reconnect wipes the cache
      * @returns {void}
      */
-    _setSeed(seed) {
+    _setSeed(client, seed) {
         if (seed === undefined) {
             this._rails = null;
         } else {
             this._rails = getRailNetworkBySeed(seed);
         }
         this._railLayer.setRails(this._rails);
+        this._sidingLayer.setRails(this._rails);
         this._trainLayer.setRails(this._rails);
+        this._sidings.reset();
+        for (const entry of client.objects.values()) {
+            this._addSiding(entry);
+        }
+    }
+
+    /**
+     * Keeps a placed station's siding, once the rails are known.
+     * @private
+     * @param {CacheEntry} entry
+     * @returns {void}
+     */
+    _addSiding(entry) {
+        if (this._rails === null || entry.data.type !== StationType) {
+            return;
+        }
+        const site = new StationSite(entry.tileX, entry.tileY, entry.data.direction);
+        this._sidings.add(entry.id, getStationSiding(this._rails, site));
     }
 
     /**
@@ -108,7 +148,7 @@ export class RailwayClientMod extends AbstractClientMod {
      * @returns {AbstractDrawLayer[]}
      */
     drawLayers(client) {
-        return [this._railLayer, this._trainLayer];
+        return [this._railLayer, this._sidingLayer, this._trainLayer];
     }
 
     /**
@@ -145,25 +185,71 @@ export class RailwayClientMod extends AbstractClientMod {
     }
 
     /**
-     * Mirrors RailPlacementSystem and StationBehavior.canSpawn: nothing stands on a rail tile, and a
-     * station stands beside a track.
+     * Mirrors RailPlacementSystem.
      * @param {ObjectType} type
      * @param {number} tileX
      * @param {number} tileY
      * @param {Direction} direction
      * @param {Client} client
-     * @returns {string|null}
+     * @returns {PlacementBlockEntry|null}
      */
-    getPlacementBlockedReasonOrNull(type, tileX, tileY, direction, client) {
-        if (this._rails === null) {
+    getPlacementBlockOrNull(type, tileX, tileY, direction, client) {
+        const rails = this._rails;
+        if (rails === null) {
             return null;
         }
-        if (this._rails.isFootprintOnRails(type, tileX, tileY, direction)) {
-            return BLOCKED_REASON_ON_RAILS;
+        const obstruction = getPlacementObstructionOrNull({
+            rails,
+            sidings: this._sidings,
+            type,
+            tileX,
+            tileY,
+            direction,
+            isTileFree: (x, y) => client.objects.isTileFree(x, y),
+        });
+        if (obstruction === null) {
+            return null;
         }
-        if (type === StationType && getStationStopOrNull(this._rails, tileX, tileY) === null) {
-            return BLOCKED_REASON_OFF_TRACK;
-        }
-        return null;
+        return new PlacementBlockEntry(BLOCKED_REASON_BY_CAUSE[obstruction.cause], obstruction.tiles);
     }
+
+    /**
+     * Snaps a station to the straight track nearest the cursor, facing it.
+     * @param {ObjectType} type
+     * @param {number} x in tiles
+     * @param {number} y in tiles
+     * @returns {ObjectPlacement|null}
+     */
+    getSnappedPlacementOrNull(type, x, y) {
+        if (type !== StationType || this._rails === null) {
+            return null;
+        }
+        const site = getStationSiteNearOrNull(this._rails, x, y, STATION_SNAP_TILES);
+        if (site === null) {
+            return null;
+        }
+        return new ObjectPlacement(site.tileX, site.tileY, site.direction);
+    }
+}
+
+/**
+ * @param {number} chunkKey
+ * @param {OverworldChunkState|undefined} chunk undefined once it is dropped
+ * @returns {RailTile[]} the tiles stations cover in the chunk
+ */
+function collectStationTiles(chunkKey, chunk) {
+    const tiles = [];
+    if (chunk === undefined) {
+        return tiles;
+    }
+    const origin = chunkOrigin(chunkKey);
+    for (const [run, start] of chunk.runStarts.entries()) {
+        if (chunk.runTypeIds[run] !== StationType.objectTypeId) {
+            continue;
+        }
+        for (let tile = start; tile < start + chunk.runLengths[run]; tile++) {
+            tiles.push({x: origin.x + tile % CHUNK_SIZE, y: origin.y + Math.floor(tile / CHUNK_SIZE)});
+        }
+    }
+    return tiles;
 }

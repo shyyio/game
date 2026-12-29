@@ -52,9 +52,10 @@ export {StampSprite} from "@/client/stamps/StampSprite.js";
 // `client.itemLayer`. PORT_SPRITE_KEY namespaces resting output port item sprites.
 export {ItemDrawLayer} from "@/client/layers/ItemDrawLayer.js";
 export {PORT_SPRITE_KEY} from "@/client/layers/PortItemDrawLayer.js";
+export {PlacementBlockEntry} from "@/client/input/PlacementBlockEntry.js";
 // The derived-default placement-preview ghost (single sprite + center-lock); paired with ObjectTool.
-export {ObjectGhostLayer} from "@/client/layers/ObjectGhostLayer.js";
-// The active tool's selection and held blueprint (`client.toolPreview`), for a mod mirroring them.
+export {ObjectGhostLayer, ObjectPlacement} from "@/client/layers/ObjectGhostLayer.js";
+// What the active tool previews (`client.toolPreview`), for a mod mirroring it.
 export {ToolPreviewCache, SelectionPreviewEntry} from "@/client/state/ToolPreviewCache.js";
 
 // Same framed-panel toolkit the core Friends/Inspect panels use, for a mod-contributed HUD panel.
@@ -178,6 +179,7 @@ export {claimColor} from "@/client/Theme.js";
 // Shared placement-ghost palette + center-lock target-tile marker, for tool ghost layers.
 export {
     GHOST_TINT,
+    GHOST_ALPHA,
     GHOST_BLOCKED_TINT,
     GHOST_BLOCKED_ALPHA,
     OVERWRITE_TILE_COLOR,

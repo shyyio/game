@@ -5,6 +5,7 @@ import {BLOCKED_REASON_CROSSES_CHUNK, BLOCKED_REASON_OCCUPIED, BLOCKED_REASON_OF
 /**
  * @typedef {Object} PlacementCells
  * @property {Point[]} blockedCells
+ * @property {Point[]} blockedOutsideCells the tiles beyond the geometry that block it
  * @property {Point[]} overwriteCells the occupied cells, or every cell when the same object already stands there
  * @property {Point[]} clearCells
  * @property {number[]} overwriteIds the occupants an overwrite deletes
@@ -15,8 +16,8 @@ import {BLOCKED_REASON_CROSSES_CHUNK, BLOCKED_REASON_OCCUPIED, BLOCKED_REASON_OF
 /**
  * Classifies each geometry cell of `type` placed at (tileX, tileY) facing `direction`: crossing the
  * base chunk, off every resource patch when the type needs one, or holding a non-overwritable occupant is blocked; holding
- * an overwritable occupant is overwrite (collected for deletion); otherwise clear. The whole
- * placement's veto (chunk, limit, mod) outranks any cell's reason.
+ * an overwritable occupant is overwrite (collected for deletion); otherwise clear. What blocks the
+ * placement itself (chunk, limit, mod) outranks any cell's reason.
  * @param {Client} client
  * @param {ObjectType} type
  * @param {number} tileX
@@ -26,8 +27,8 @@ import {BLOCKED_REASON_CROSSES_CHUNK, BLOCKED_REASON_OCCUPIED, BLOCKED_REASON_OF
  */
 export function evaluatePlacement(client, type, tileX, tileY, direction) {
     if (isAlreadyPlacedAt(client, type, tileX, tileY, direction)) {
-        const overwriteCells = type.geometry.getTilesByDirection(direction).map(cell => ({x: tileX + cell.x, y: tileY + cell.y}));
-        return {blockedCells: [], overwriteCells, clearCells: [], overwriteIds: [], blockedReason: null, isAlreadyPlaced: true};
+        const overwriteCells = type.geometry.getTilesAt(tileX, tileY, direction);
+        return {blockedCells: [], blockedOutsideCells: [], overwriteCells, clearCells: [], overwriteIds: [], blockedReason: null, isAlreadyPlaced: true};
     }
     const base = chunkKeyAt(tileX, tileY);
 
@@ -35,8 +36,7 @@ export function evaluatePlacement(client, type, tileX, tileY, direction) {
     const bodyByKey = new Map();
     const overwriteIds = new Set();
     let blockedReason = null;
-    for (const cell of type.geometry.getTilesByDirection(direction)) {
-        const world = {x: tileX + cell.x, y: tileY + cell.y};
+    for (const world of type.geometry.getTilesAt(tileX, tileY, direction)) {
         const key = `${world.x},${world.y}`;
         if (chunkKeyAt(world.x, world.y) !== base) {
             bodyByKey.set(key, {cell: world, state: "blocked"});
@@ -83,7 +83,7 @@ export function evaluatePlacement(client, type, tileX, tileY, direction) {
             if (body !== undefined) {
                 body.state = "blocked";
                 body.id = undefined;
-            } else if (!blockedCells.some(c => c.x === world.x && c.y === world.y)) {
+            } else if (!hasTile(blockedCells, world)) {
                 blockedCells.push(world);
             }
         }
@@ -101,20 +101,49 @@ export function evaluatePlacement(client, type, tileX, tileY, direction) {
         }
     }
 
-    const veto = client.getPlacementBlockedReasonOrNull(type, tileX, tileY, direction);
-    if (veto !== null) {
-        for (const cell of overwriteCells) {
-            blockedCells.push(cell);
+    const block = client.getPlacementBlockOrNull(type, tileX, tileY, direction);
+    if (block !== null) {
+        const freeCells = [...overwriteCells, ...clearCells];
+        const isCausing = cell => block.tiles === null || hasTile(block.tiles, cell);
+        const blockedOutsideCells = [];
+        if (block.tiles !== null) {
+            for (const tile of block.tiles) {
+                if (!hasTile(freeCells, tile) && !hasTile(blockedCells, tile)) {
+                    blockedOutsideCells.push(tile);
+                }
+            }
         }
-        for (const cell of clearCells) {
-            blockedCells.push(cell);
-        }
-        return {blockedCells, overwriteCells: [], clearCells: [], overwriteIds: [], blockedReason: veto, isAlreadyPlaced: false};
+        return {
+            blockedCells: [...blockedCells, ...freeCells.filter(cell => isCausing(cell))],
+            blockedOutsideCells,
+            overwriteCells: [],
+            clearCells: freeCells.filter(cell => !isCausing(cell)),
+            overwriteIds: [],
+            blockedReason: block.reason,
+            isAlreadyPlaced: false,
+        };
     }
 
     // Overwrites survive only if no body cell got re-blocked above.
     const finalOverwriteIds = overwriteCells.map(cell => bodyByKey.get(`${cell.x},${cell.y}`).id);
-    return {blockedCells, overwriteCells, clearCells, overwriteIds: finalOverwriteIds, blockedReason, isAlreadyPlaced: false};
+    return {
+        blockedCells,
+        blockedOutsideCells: [],
+        overwriteCells,
+        clearCells,
+        overwriteIds: finalOverwriteIds,
+        blockedReason,
+        isAlreadyPlaced: false,
+    };
+}
+
+/**
+ * @param {Point[]} tiles
+ * @param {Point} tile
+ * @returns {boolean}
+ */
+function hasTile(tiles, tile) {
+    return tiles.some(each => each.x === tile.x && each.y === tile.y);
 }
 
 /**

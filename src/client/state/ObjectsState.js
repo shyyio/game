@@ -718,6 +718,21 @@ export class ObjectsView extends AbstractCacheView {
     }
 
     /**
+     * @param {number} tileX
+     * @param {number} tileY
+     * @returns {boolean} whether no object covers the tile on any layer
+     */
+    isTileFree(tileX, tileY) {
+        const tileKey = tileKeyAt(tileX, tileY);
+        for (const code of this._layerCodes.values()) {
+            if (this._byCell.has(tileVariantKey(tileKey, code))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * The object of `type` occupying (tileX, tileY) on its position layer, or null.
      * @param {number} tileX
      * @param {number} tileY

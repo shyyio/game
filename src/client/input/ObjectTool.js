@@ -3,6 +3,7 @@ import {Direction} from "@/common/constants.js";
 import {DeleteObjectMessage, CreateObjectMessage} from "@/common/CoreMessages.js";
 import Haptics from "@/client/Haptics.js";
 import {Blueprint, BlueprintEntry} from "@/common/Blueprint.js";
+import {BlockedPlacementEntry} from "@/client/state/ToolPreviewCache.js";
 import {evaluatePlacement} from "@/client/input/placementEvaluation.js";
 import {getIconTextureNameByType} from "@/client/schematic/objectSymbols.js";
 import {ObjectClientEntry, ObjectPreviewEntry} from "@/client/state/ObjectsState.js";
@@ -34,13 +35,17 @@ export class ObjectTool extends AbstractTool {
         this._dragToPlace = type.placement.shouldDragToPlace;
         this._placementFeedbackLayer = client.placementFeedbackLayer;
         // A non-directional type keeps _rotation null: rotate() no-ops, the rotate buttons hide
-        // (orientable), and placement always faces UP.
-        this._rotation = type.directional ? client.toolRotation : null;
+        // (orientable), and placement always faces UP. A snapping type faces the way its site does.
+        const isTurnable = type.directional && !type.placement.shouldSnapToSite;
+        this._rotation = isTurnable ? client.toolRotation : null;
         this._active = false;
         // Cache-listener unsubscribes, held only while active.
         this._unsubscribes = [];
         // The floating ghost calls back to repaint the placement feedback as it snaps.
         this._ghostLayer.setFollowCursor((baseX, baseY, direction) => this._previewFollow(baseX, baseY, direction));
+        if (type.placement.shouldSnapToSite) {
+            this._ghostLayer.setSiteLookup((x, y) => client.getSnappedPlacementOrNull(type, x, y));
+        }
     }
 
     get label() {
@@ -71,21 +76,20 @@ export class ObjectTool extends AbstractTool {
     }
 
     onTap(tileX, tileY) {
-        const direction = this._placementDirection();
         // Snap and evaluate synchronously from the live cursor/rotation, so a tap never trusts a
         // ticker-stale preview.
-        const base = this._ghostLayer.snapBase(direction);
-        if (base === null) {
+        const placement = this._ghostLayer.getPlacementOrNull(this._placementDirection());
+        if (placement === null) {
             return;
         }
-        const blockedReason = this._placeAt(base.x, base.y, direction);
+        const blockedReason = this._placeAt(placement.tileX, placement.tileY, placement.direction);
         if (blockedReason !== null) {
-            this._client.drawPlacementBlockedReason(base.x, base.y, blockedReason);
+            this._client.drawPlacementBlockedReason(placement.tileX, placement.tileY, blockedReason);
             return;
         }
         if (this._client.centerLock.enabled && this._advanceOnPlace) {
             // Advances the center-lock crosshair one tile so consecutive taps lay a line.
-            this._client.centerLock.advance(tileX, tileY, direction);
+            this._client.centerLock.advance(tileX, tileY, placement.direction);
         }
     }
 
@@ -116,25 +120,48 @@ export class ObjectTool extends AbstractTool {
 
     /**
      * Repaints the placement feedback (green target where it lands) as the ghost snaps. Returns
-     * whether it's blocked, for the ghost tint.
+     * whether it's blocked as a whole, for the ghost tint.
      * @private
      * @returns {boolean}
      */
     _previewFollow(baseX, baseY, direction) {
         const result = evaluatePlacement(this._client, this._type, baseX, baseY, direction);
+        const isBlocked = result.blockedReason !== null;
+        const isBlockedAsWhole = result.overwriteCells.length + result.clearCells.length === 0;
+        let targetCells = result.clearCells;
+        if (isBlocked) {
+            targetCells = [];
+        }
         this._placementFeedbackLayer.show({
             blocked: result.blockedCells,
             overwrite: result.overwriteCells,
-            clear: result.clearCells,
+            clear: targetCells,
             shouldShowTarget: true,
         });
-        const isBlocked = result.blockedCells.length > 0;
-        if (isBlocked || result.isAlreadyPlaced) {
+        const entry = new ObjectPreviewEntry(0, baseX, baseY, new ObjectClientEntry(this._type, direction));
+        if (isBlocked) {
+            let outsideTiles = result.blockedOutsideCells;
+            if (isBlockedAsWhole) {
+                outsideTiles = null;
+            }
             this._cache.clearPreview();
+            this._client.toolPreview.setBlockedPlacement(new BlockedPlacementEntry(entry, outsideTiles));
+        } else if (result.isAlreadyPlaced) {
+            this._clearPreview();
         } else {
-            this._cache.setPreview([new ObjectPreviewEntry(0, baseX, baseY, new ObjectClientEntry(this._type, direction))], result.overwriteIds);
+            this._client.toolPreview.setBlockedPlacement(null);
+            this._cache.setPreview([entry], result.overwriteIds);
         }
-        return isBlocked;
+        return isBlockedAsWhole;
+    }
+
+    /**
+     * @private
+     * @returns {void}
+     */
+    _clearPreview() {
+        this._cache.clearPreview();
+        this._client.toolPreview.setBlockedPlacement(null);
     }
 
     onActivate() {
@@ -148,7 +175,7 @@ export class ObjectTool extends AbstractTool {
 
     onDeactivate() {
         this._active = false;
-        this._cache.clearPreview();
+        this._clearPreview();
         for (const unsubscribe of this._unsubscribes) {
             unsubscribe();
         }
@@ -160,7 +187,7 @@ export class ObjectTool extends AbstractTool {
     }
 
     /**
-     * The facing a placement uses: the shared rotation, or UP for a non-directional type.
+     * The facing a placement uses: the shared rotation, or UP for a type that is not turned by hand.
      * @private
      * @returns {Direction}
      */
@@ -172,7 +199,7 @@ export class ObjectTool extends AbstractTool {
     }
 
     onTileExit(tileX, tileY) {
-        this._cache.clearPreview();
+        this._clearPreview();
         this._ghostLayer.clear();
         this._placementFeedbackLayer.clear();
     }
@@ -205,7 +232,7 @@ export class ObjectTool extends AbstractTool {
     }
 
     /**
-     * Draws the ghost (tinted red when any cell is blocked) and the per-tile geometry feedback
+     * Draws the ghost (tinted red when it is blocked as a whole) and the per-tile geometry feedback
      * (blocked red, overwrite blue, clear green target).
      * @private
      */

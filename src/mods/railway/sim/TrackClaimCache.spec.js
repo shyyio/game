@@ -1,9 +1,11 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {buildRailNetwork} from "../common/railNetwork.js";
-import {TrainRouteEntry, TrainRouteSpanEntry, buildTrainRoute} from "../common/trainRoute.js";
+import {RouteSidingEntry, TrainRouteEntry, TrainRouteSpanEntry, buildTrainRoute} from "../common/trainRoute.js";
+import {buildSidingOrNull} from "../common/railSiding.js";
 import {TRAIN_TILES} from "../common/constants.js";
 import {NO_TRAIN_REF, TRAIN_GAP_TILES, TrackClaimCache, isInWaitCycle} from "./TrackClaimCache.js";
+import {getSidingByTrackId} from "@/test/railSidingFixture.js";
 
 const rails = buildRailNetwork(1337);
 const LEADER_REF = 1;
@@ -98,15 +100,17 @@ test("a train with the track to itself waits on no train", () => {
  * @returns {TrainRouteEntry}
  */
 function buildLoopRoute(firstTrackId, secondTrackId, length) {
-    const buildSpan = (trackId, start) => new TrainRouteSpanEntry({
+    const buildSpan = (trackId, trackIndex, start) => new TrainRouteSpanEntry({
         isMove: false,
+        siding: null,
+        trackIndex,
         rail: {points: [[0, 0], [length, 0]], cumulative: [0, length]},
         trackId,
         from: 0,
         start,
         length,
     });
-    return new TrainRouteEntry([firstTrackId, secondTrackId], 0, length, [buildSpan(firstTrackId, 0), buildSpan(secondTrackId, length)]);
+    return new TrainRouteEntry([firstTrackId, secondTrackId], 0, length, [buildSpan(firstTrackId, 0, 0), buildSpan(secondTrackId, 1, length)]);
 }
 
 test("two trains filling a loop wait on each other", () => {
@@ -134,4 +138,59 @@ test("a train whose route ends just past a junction may run to its end", () => {
     const fromLength = rails.getTrackById(move.fromTrackId).length;
     const route = buildTrainRoute(rails, [move.fromTrackId, move.toTrackId], fromLength - 2 * TRAIN_TILES, 2);
     assert.equal(claims.getReservation(route, 2 * TRAIN_TILES - STEP, STEP).limit, route.length);
+});
+
+// Clear of the long track's ends.
+const siding = getSidingByTrackId(rails, track.trackId, 3 * TRAIN_TILES);
+const intoSiding = buildTrainRoute(rails, [track.trackId], 0, siding.stopDistance, [new RouteSidingEntry(0, siding)]);
+const throughSiding = buildTrainRoute(rails, [track.trackId], 0, track.length, [new RouteSidingEntry(0, siding)]);
+const pastSiding = buildTrainRoute(rails, [track.trackId], 0, track.length);
+
+test("a train stopped in a siding leaves the track beside it clear", () => {
+    const claims = new TrackClaimCache(rails);
+    const front = siding.start - 1;
+    const freeLimit = claims.getReservation(pastSiding, front, STEP).limit;
+    claims.add(LEADER_REF, intoSiding, intoSiding.length, intoSiding.length);
+    assert.equal(claims.getReservation(pastSiding, front, STEP).limit, freeLimit);
+});
+
+test("a train bound for a siding waits on the one in it", () => {
+    const claims = new TrackClaimCache(rails);
+    claims.add(LEADER_REF, intoSiding, intoSiding.length, intoSiding.length);
+    const reservation = claims.getReservation(intoSiding, siding.start - TRAIN_GAP_TILES, STEP);
+    assert.equal(reservation.blockerRef, LEADER_REF);
+    assert.ok(reservation.limit < intoSiding.length - TRAIN_TILES);
+});
+
+test("a train leaving a siding waits for one passing its far switch", () => {
+    const claims = new TrackClaimCache(rails);
+    const passing = siding.trackEnd + TRAIN_TILES / 2;
+    claims.add(LEADER_REF, pastSiding, passing, passing + STEP);
+    const reservation = claims.getReservation(throughSiding, siding.stopDistance, STEP);
+    assert.equal(reservation.blockerRef, LEADER_REF);
+    assert.ok(reservation.limit <= siding.start + siding.length - TRAIN_GAP_TILES);
+});
+
+test("a train going from one siding into the next waits for one passing between them", () => {
+    const next = buildSidingOrNull(rails, track.trackId, siding.trackEnd + 1);
+    const route = buildTrainRoute(rails, [track.trackId], 0, next.stopDistance, [new RouteSidingEntry(0, siding), new RouteSidingEntry(0, next)]);
+    const claims = new TrackClaimCache(rails);
+    const passing = siding.trackEnd + TRAIN_TILES / 2;
+    claims.add(LEADER_REF, pastSiding, passing, passing);
+    assert.equal(claims.getReservation(route, siding.stopDistance, STEP).blockerRef, LEADER_REF);
+});
+
+test("a train leaving a siding goes ahead of one that has not reserved its far switch", () => {
+    const claims = new TrackClaimCache(rails);
+    claims.add(FOLLOWER_REF, pastSiding, siding.start, siding.start + TRAIN_TILES);
+    assert.equal(claims.getReservation(throughSiding, siding.stopDistance, STEP).blockerRef, NO_TRAIN_REF);
+});
+
+test("a train leaving a siding waits for one stopped within a gap of its far switch", () => {
+    const claims = new TrackClaimCache(rails);
+    const stopped = siding.trackEnd - TRAIN_GAP_TILES / 2;
+    claims.add(LEADER_REF, pastSiding, stopped, stopped);
+    const reservation = claims.getReservation(throughSiding, siding.stopDistance, STEP);
+    assert.equal(reservation.blockerRef, LEADER_REF);
+    assert.ok(reservation.limit <= siding.start + siding.length - TRAIN_GAP_TILES);
 });

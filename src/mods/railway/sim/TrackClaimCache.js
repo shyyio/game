@@ -29,7 +29,7 @@ export class ReservationEntry {
 }
 
 /**
- * A stretch of one track a train holds.
+ * A stretch of one track or siding a train holds.
  */
 class TrackClaimEntry {
 
@@ -61,7 +61,7 @@ class MoveClaimEntry {
 }
 
 /**
- * The track stretches and junction moves moving trains hold, and how far a train may reserve past them.
+ * The track and siding stretches and the junction moves moving trains hold, and how far a train may reserve past them.
  */
 export class TrackClaimCache {
 
@@ -72,6 +72,8 @@ export class TrackClaimCache {
         this._rails = rails;
         /** @type {Map<number, TrackClaimEntry[]>} */
         this._trackClaimsByTrackId = new Map();
+        /** @type {Map<string, TrackClaimEntry[]>} */
+        this._trackClaimsBySidingKey = new Map();
         /** @type {Map<number, MoveClaimEntry[]>} */
         this._moveClaimsByJunctionId = new Map();
         /**
@@ -102,10 +104,22 @@ export class TrackClaimCache {
                 claimLists.push(claims);
                 continue;
             }
-            const claims = getOrAdd(this._trackClaimsByTrackId, span.trackId, () => []);
+            const claims = this._getOrAddTrackClaimsBySpan(span);
             claims.push(new TrackClaimEntry(trainRef, span.getTrackDistanceAt(from), span.getTrackDistanceAt(reservedTo)));
             claimLists.push(claims);
         }
+    }
+
+    /**
+     * @private
+     * @param {TrainRouteSpanEntry} span along a track or a siding
+     * @returns {TrackClaimEntry[]}
+     */
+    _getOrAddTrackClaimsBySpan(span) {
+        if (span.siding === null) {
+            return getOrAdd(this._trackClaimsByTrackId, span.trackId, () => []);
+        }
+        return getOrAdd(this._trackClaimsBySidingKey, span.siding.key, () => []);
     }
 
     /**
@@ -152,7 +166,7 @@ export class TrackClaimCache {
      * @returns {ReservationEntry}
      */
     _getClaimReservation(route, distance, target) {
-        for (const span of route.spans) {
+        for (const [index, span] of route.spans.entries()) {
             if (span.end <= distance || span.start >= target) {
                 continue;
             }
@@ -165,16 +179,21 @@ export class TrackClaimCache {
             }
             const trackFrom = span.getTrackDistanceAt(distance);
             const trackTo = span.getTrackDistanceAt(target);
+            const isJoiningTrack = distance <= span.start && index > 0 && route.spans[index - 1].siding !== null;
             let blocker = null;
-            for (const claim of this._trackClaimsByTrackId.get(span.trackId) || []) {
+            for (const claim of this._getOrAddTrackClaimsBySpan(span)) {
                 // A claim whose tail is behind this front is a train behind, which waits on this one.
                 const isAhead = claim.from >= trackFrom && claim.from < trackTo + TRAIN_GAP_TILES;
-                if (isAhead && (blocker === null || claim.from < blocker.from)) {
+                // A train passing the switch, or within a gap of it, comes first.
+                const isPassingSwitch = isJoiningTrack && claim.from < trackFrom && claim.to > trackFrom - TRAIN_GAP_TILES;
+                if ((isAhead || isPassingSwitch) && (blocker === null || claim.from < blocker.from)) {
                     blocker = claim;
                 }
             }
             if (blocker !== null) {
-                return new ReservationEntry(span.start + (blocker.from - span.from) - TRAIN_GAP_TILES, blocker.trainRef);
+                const clearTiles = Math.max(0, blocker.from - trackFrom);
+                const clearFrom = Math.max(distance, span.start);
+                return new ReservationEntry(clearFrom + clearTiles - TRAIN_GAP_TILES, blocker.trainRef);
             }
         }
         return new ReservationEntry(target, NO_TRAIN_REF);

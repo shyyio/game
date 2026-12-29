@@ -1,7 +1,8 @@
 import {NO_EID, PLAYER_REF_NONE, PlayerSettingsUpdateEvent} from "@spup/sdk";
 import {getRailNetworkBySeed} from "../common/railNetwork.js";
-import {getStationStopOrNull} from "../common/stationSite.js";
-import {getTrainRouteOrNull, getDistancesFrom, joinTrainRoutes} from "../common/trainRoute.js";
+import {buildSidingOrNull} from "../common/railSiding.js";
+import {StationSidingCache} from "../common/StationSidingCache.js";
+import {getTrainRouteOrNull, getDistancesFrom, isStopAhead, joinTrainRoutes} from "../common/trainRoute.js";
 import {TradeSettledEvent, TrainMovedBatchEvent, TrainParkedEvent, TrainRouteSetEvent} from "../common/events.js";
 import {
     METRICS_ENTRY_TYPE_TRADE_EXECUTED, METRICS_TRADE_SIDE_BUY, METRICS_TRADE_SIDE_SELL, RAILWAY_SETTING_BALANCE, SLOT_MODE_BUY, SLOT_MODE_SELL, STATION_SLOT_COUNT, TRAIN_SPEED_TILES,
@@ -17,8 +18,28 @@ const SELLER_RETRY_TICKS = 10;
 // Ticks a train in a wait cycle waits before it runs through the trains it waits on.
 const TRAIN_STUCK_TICKS = 30;
 
+// The siding start saved for a front in no siding.
+const NO_SIDING_START = -1;
+
+/**
+ * Where a moving train's front is saved.
+ */
+class SavedFrontEntry {
+
+    /**
+     * @param {number} trackId
+     * @param {number} distance
+     * @param {number} sidingStart NO_SIDING_START off a siding
+     */
+    constructor(trackId, distance, sidingStart) {
+        this.trackId = trackId;
+        this.distance = distance;
+        this.sidingStart = sidingStart;
+    }
+}
+
 // The front a parked train is saved with; it stands on no track.
-const PARKED_FRONT = {trackId: -1, distance: 0};
+const PARKED_FRONT = new SavedFrontEntry(-1, 0, NO_SIDING_START);
 
 // The train fields saved under their own names.
 const TRAIN_SAVED_FIELDS = [
@@ -29,6 +50,7 @@ const TRAIN_TABLE_FIELDS = [
     ...TRAIN_SAVED_FIELDS.map(name => ({name, kind: "integer"})),
     {name: "trackId", kind: "integer"},
     {name: "trackDistance", kind: "real"},
+    {name: "sidingStart", kind: "real"},
 ];
 
 /**
@@ -61,7 +83,7 @@ class TrainEntry {
         this.lockedCount = 0;
         this.price = 0;
         // Where a loaded train's front stood when saved, until it is routed on from there.
-        /** @type {RailStop|null} */
+        /** @type {SavedFrontEntry|null} */
         this.savedFront = null;
     }
 
@@ -176,7 +198,7 @@ export class TrainCache {
             if (train.savedFront !== null) {
                 front = train.savedFront;
             } else if (train.isMoving) {
-                front = train.route.getStopAt(train.distance);
+                front = buildSavedFront(train.route.getStopAt(train.distance));
             }
             const row = {};
             for (const name of TRAIN_SAVED_FIELDS) {
@@ -184,6 +206,7 @@ export class TrainCache {
             }
             row.trackId = front.trackId;
             row.trackDistance = front.distance;
+            row.sidingStart = front.sidingStart;
             rows.push(row);
         }
         return [{name: TRAIN_TABLE, fields: TRAIN_TABLE_FIELDS, rows}];
@@ -206,7 +229,7 @@ export class TrainCache {
                 train[name] = row[name];
             }
             if (train.isMoving) {
-                train.savedFront = {trackId: row.trackId, distance: row.trackDistance};
+                train.savedFront = new SavedFrontEntry(row.trackId, row.trackDistance, row.sidingStart);
             }
             this._trains.set(train.homeRef, train);
         }
@@ -220,18 +243,17 @@ export class TrainCache {
      * @returns {void}
      */
     _routeFromSavedFront(game, rails, train) {
-        const front = train.savedFront;
+        const front = getStopBySavedFront(rails, train.savedFront);
         train.savedFront = null;
         let destinationRef = train.homeRef;
         if (train.state === TRAIN_STATE_TO_SELLER) {
             destinationRef = train.sellerRef;
         }
-        const destinationEid = game.simEngine.placed.getEidByObjectRefOrNull(destinationRef);
-        if (destinationEid === null) {
+        if (game.simEngine.placed.getEidByObjectRefOrNull(destinationRef) === null) {
             this._sendHome(game, rails, train, front);
             return;
         }
-        this._setRoute(game, train, getTrainRouteOrNull(rails, front, this._getStopByEid(game, rails, destinationEid)), front);
+        this._setRoute(game, train, getTrainRouteOrNull(rails, front, this._getStopByObjectRef(game, destinationRef)), front);
     }
 
     /**
@@ -359,7 +381,7 @@ export class TrainCache {
             return;
         }
         const homeEid = this._getStationEid(game, train.homeRef);
-        const homeStop = this._getStopByEid(game, rails, homeEid);
+        const homeStop = this._getStopByObjectRef(game, train.homeRef);
         const slots = this._getSlots(game).store;
         const firstSlotIndex = train.slotIndex;
         for (let step = 0; step < STATION_SLOT_COUNT; step++) {
@@ -465,14 +487,14 @@ export class TrainCache {
         }
         const cheapest = offers.filter(offer => offer.price === lowestPrice);
         for (const offer of cheapest) {
-            offer.stop = this._getStopByEid(game, rails, offer.stationEid);
+            offer.stop = this._getStopByObjectRef(game, game.simEngine.placed.getObjectRefByEid(offer.stationEid));
         }
         if (cheapest.length === 1) {
             return cheapest[0];
         }
         const distances = getDistancesFrom(rails, fromStop);
         const getDistance = stop => {
-            if (stop.trackId === fromStop.trackId && stop.distance >= fromStop.distance) {
+            if (isStopAhead(fromStop, stop)) {
                 return stop.distance - fromStop.distance;
             }
             return distances[stop.trackId] + stop.distance;
@@ -627,7 +649,7 @@ export class TrainCache {
      * @returns {void}
      */
     _sendHome(game, rails, train, fromStop) {
-        const homeStop = this._getStopByObjectRef(game, rails, train.homeRef);
+        const homeStop = this._getStopByObjectRef(game, train.homeRef);
         const route = getTrainRouteOrNull(rails, fromStop, homeStop);
         if (route === null) {
             this._unload(game, train);
@@ -668,14 +690,16 @@ export class TrainCache {
             this._park(game, train);
             return;
         }
+        train.waitTicks = 0;
         if (train.route === null) {
             train.route = route;
             train.distance = fromStop.distance - route.fromDistance;
+            game.bus.publishToAll(this._buildRouteSetEvent(train));
+            game.bus.publishToAll(new TrainMovedBatchEvent([train.homeRef], [train.distance]));
         } else {
             train.route = joinTrainRoutes(this._getRails(game), train.route, train.distance, route);
+            game.bus.publishToAll(this._buildRouteSetEvent(train));
         }
-        train.waitTicks = 0;
-        game.bus.publishToAll(this._buildRouteSetEvent(train));
     }
 
     /**
@@ -684,28 +708,23 @@ export class TrainCache {
      * @returns {TrainRouteSetEvent}
      */
     _buildRouteSetEvent(train) {
-        return new TrainRouteSetEvent(train.homeRef, train.route.trackIds, train.route.fromDistance, train.route.toDistance);
+        const {trackIds, fromDistance, sidingSpans} = train.route;
+        return new TrainRouteSetEvent({
+            trainRef: train.homeRef,
+            trackIds,
+            fromDistance,
+            sidingTrackIndexes: sidingSpans.map(span => span.trackIndex),
+            sidingStarts: sidingSpans.map(span => span.siding.start),
+        });
     }
 
     /**
      * @private
-     * @returns {RailStop}
+     * @returns {RailStop} where a train stops in the station, and sets out from
      */
-    _getStopByEid(game, rails, stationEid) {
-        const position = game.simEngine.Position;
-        const stop = getStationStopOrNull(rails, position.x[stationEid], position.y[stationEid]);
-        if (stop === null) {
-            throw new Error(`No stop by station ${stationEid}`);
-        }
-        return stop;
-    }
-
-    /**
-     * @private
-     * @returns {RailStop}
-     */
-    _getStopByObjectRef(game, rails, objectRef) {
-        return this._getStopByEid(game, rails, this._getStationEid(game, objectRef));
+    _getStopByObjectRef(game, objectRef) {
+        const siding = game.simEngine.resolve(StationSidingCache).getSidingByObjectRef(objectRef);
+        return {trackId: siding.trackId, distance: siding.stopDistance, siding};
     }
 
     /**
@@ -805,4 +824,29 @@ export class TrainCache {
         const position = game.simEngine.Position;
         game.bus.publish(new TradeSettledEvent(position.x[stationEid], position.y[stationEid], objectRef, amount));
     }
+}
+
+/**
+ * @param {RailStop} stop
+ * @returns {SavedFrontEntry}
+ */
+function buildSavedFront(stop) {
+    let sidingStart = NO_SIDING_START;
+    if (stop.siding !== null) {
+        sidingStart = stop.siding.start;
+    }
+    return new SavedFrontEntry(stop.trackId, stop.distance, sidingStart);
+}
+
+/**
+ * @param {RailNetworkIndex} rails
+ * @param {SavedFrontEntry} front
+ * @returns {RailStop}
+ */
+function getStopBySavedFront(rails, front) {
+    let siding = null;
+    if (front.sidingStart !== NO_SIDING_START) {
+        siding = buildSidingOrNull(rails, front.trackId, front.sidingStart);
+    }
+    return {trackId: front.trackId, distance: front.distance, siding};
 }

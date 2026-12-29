@@ -92,17 +92,15 @@ test("a tile far from every junction and track is not a rail tile", () => {
     assert.ok(freeTiles > 0);
 });
 
-test("a tile beside a track stops trains a train length or more along it", () => {
+test("a tile a track runs through names that track", () => {
     const track = network.tracks.find(each => each.length > 3 * TRAIN_TILES);
     const [x, y] = track.points[0];
-    const stop = network.getStopAtOrNull(Math.floor(x), Math.floor(y));
-    assert.equal(stop.trackId, track.trackId);
-    assert.ok(stop.distance >= TRAIN_TILES);
+    assert.equal(network.getTrackIdAtOrNull(Math.floor(x), Math.floor(y)), track.trackId);
 });
 
-test("a tile on no track has no stop", () => {
+test("a tile inside a junction names no track", () => {
     const junction = network.junctions[network.tracks[0].toJunctionId];
-    assert.equal(network.getStopAtOrNull(Math.floor(junction.x), Math.floor(junction.y)), null);
+    assert.equal(network.getTrackIdAtOrNull(Math.floor(junction.x), Math.floor(junction.y)), null);
 });
 
 test("a chunk a track crosses lists that track", () => {

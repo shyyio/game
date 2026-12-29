@@ -566,3 +566,15 @@ test("a format-16 save drops the trading terminals' column and gains empty stati
     const restored = await makeGameEngine();
     assert.doesNotThrow(() => restored.snapshots.deserialize(migrated));
 });
+
+test("a format-17 save's trains gain the siding their front is in, none for all of them", async () => {
+    const engine = await makeGameEngine();
+    const snapshot = engine.snapshots.serialize();
+    snapshot.saveFormat = 17;
+    snapshot.tables = [{name: "Train", fields: [{name: "homeRef", kind: "integer"}], rows: [{homeRef: 5}]}];
+
+    const [table] = migrateSnapshot(snapshot).tables;
+
+    assert.deepEqual(table.fields.at(-1), {name: "sidingStart", kind: "real"});
+    assert.equal(table.rows[0].sidingStart, -1);
+});

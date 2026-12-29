@@ -1,4 +1,4 @@
-import {AbstractClientMod, EMPTY, Direction, chunkKeyAt} from "@spup/sdk/client";
+import {AbstractClientMod, EMPTY, Direction, chunkKeyAt, PlacementBlockEntry} from "@spup/sdk/client";
 import {PipeFluidDrawLayer} from "./client/PipeFluidDrawLayer.js";
 import {NetworkDebugDrawLayer} from "./client/NetworkDebugDrawLayer.js";
 import {collectPipeArt, collectSymbolIcons} from "./client/art.js";
@@ -67,9 +67,9 @@ export class FluidsClientMod extends AbstractClientMod {
      * @param {number} tileY
      * @param {Direction} direction
      * @param {Client} client
-     * @returns {string|null}
+     * @returns {PlacementBlockEntry|null}
      */
-    getPlacementBlockedReasonOrNull(type, tileX, tileY, direction, client) {
+    getPlacementBlockOrNull(type, tileX, tileY, direction, client) {
         if (!isPipeType(type)) {
             return null;
         }
@@ -91,7 +91,7 @@ export class FluidsClientMod extends AbstractClientMod {
             return candidates;
         });
         if (joined === null) {
-            return "Would mix fluids";
+            return new PlacementBlockEntry("Would mix fluids", null);
         }
         return null;
     }

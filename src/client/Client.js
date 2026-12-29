@@ -33,10 +33,12 @@ import {METRICS_SCHEMA, MetricsWriter, MetricsView} from "@/client/state/Metrics
 import {CLOCK_SCHEMA, ClockWriter, ClockView} from "@/client/state/ClockState.js";
 import {OBJECTS_SCHEMA, ObjectsWriter} from "@/client/state/ObjectsState.js";
 import {INSPECT_SCHEMA, InspectWriter, InspectView} from "@/client/state/InspectState.js";
+import {PlacementBlockEntry} from "@/client/input/PlacementBlockEntry.js";
 import {Direction, GameSettingsKey} from "@/common/constants.js";
 import {chunkKeyAt} from "@/common/util.js";
 import {OVERWORLD_SCHEMA, OverworldWriter, OverworldView} from "@/client/state/OverworldState.js";
 import {OverworldDrawLayer} from "@/client/layers/OverworldDrawLayer.js";
+import {OverworldGridDrawLayer} from "@/client/layers/OverworldGridDrawLayer.js";
 import {GridDrawLayer} from "@/client/layers/GridDrawLayer.js";
 import {ResourcePatchDrawLayer} from "@/client/layers/ResourcePatchDrawLayer.js";
 import {ResourcePatchIndex} from "@/common/ResourcePatchIndex.js";
@@ -386,6 +388,7 @@ export class Client {
         // The overworld renderer, active below the overworld zoom threshold.
         this.overworldLayer = new OverworldDrawLayer(this.modRegistry, this.cache);
         this.drawLayerRegistry.add(this.overworldLayer);
+        this.drawLayerRegistry.add(new OverworldGridDrawLayer());
         this.drawLayerRegistry.add(new DotGridLayer());
         this.drawLayerRegistry.add(this.gridDrawLayer);
         this.drawLayerRegistry.add(this.resourcePatchLayer);
@@ -500,26 +503,43 @@ export class Client {
     }
 
     /**
-     * Why the whole placement is blocked, mirroring the sim's gates in order: the chunk, the type's
+     * What blocks the placement, mirroring the sim's gates in order: the chunk, the type's
      * limit, then the client mods. Null when nothing blocks it.
      * @param {ObjectType} type
      * @param {number} tileX
      * @param {number} tileY
      * @param {Direction} direction
-     * @returns {string|null}
+     * @returns {PlacementBlockEntry|null}
      */
-    getPlacementBlockedReasonOrNull(type, tileX, tileY, direction) {
+    getPlacementBlockOrNull(type, tileX, tileY, direction) {
         const buildBlockedReason = this.getBuildBlockedReasonOrNull(tileX, tileY);
         if (buildBlockedReason !== null) {
-            return buildBlockedReason;
+            return new PlacementBlockEntry(buildBlockedReason, null);
         }
         if (this.isPlacementLimitReached(type)) {
-            return getLimitReachedReason(type);
+            return new PlacementBlockEntry(getLimitReachedReason(type), null);
         }
         for (const mod of this.modRegistry.clientMods) {
-            const blockedReason = mod.getPlacementBlockedReasonOrNull(type, tileX, tileY, direction, this);
-            if (blockedReason !== null) {
-                return blockedReason;
+            const block = mod.getPlacementBlockOrNull(type, tileX, tileY, direction, this);
+            if (block !== null) {
+                return block;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Where the mod that sites the type puts it for a cursor there; null when none does.
+     * @param {ObjectType} type
+     * @param {number} x in tiles
+     * @param {number} y in tiles
+     * @returns {ObjectPlacement|null}
+     */
+    getSnappedPlacementOrNull(type, x, y) {
+        for (const mod of this.modRegistry.clientMods) {
+            const placement = mod.getSnappedPlacementOrNull(type, x, y);
+            if (placement !== null) {
+                return placement;
             }
         }
         return null;

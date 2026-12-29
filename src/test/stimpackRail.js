@@ -5,13 +5,15 @@ import {CreateObjectMessage} from "@/common/CoreMessages.js";
 import {Direction, PLAYER_REF_NONE} from "@/common/constants.js";
 import {NO_EID} from "@/sim/AbstractComponent.js";
 import {chunkKeyAt} from "@/common/util.js";
+import {portAt} from "@/common/portGeometry.js";
 import {CapturingSession} from "@/test/CapturingSession.js";
 import {BeltType} from "@/mods/logistics/common/objectTypes.js";
 import {ITEM_TYPE_CABBAGE_SEED, ITEM_TYPE_MUSHROOM_SPORE} from "@/mods/base-game/common/constants.js";
 import {StationType} from "@/mods/railway/common/objectTypes.js";
 import {ConfigureStationSlotMessage} from "@/mods/railway/common/messages.js";
+import {getRailNetworkBySeed} from "@/mods/railway/common/railNetwork.js";
 import {SLOT_MODE_BUY, SLOT_MODE_SELL, TRAIN_CAPACITY} from "@/mods/railway/common/constants.js";
-import {getStationSiteNearOrNull} from "@/test/stationSiteSearch.js";
+import {getSiteTiles, getStationSiteByTrackOrNull, getStationSitesNear} from "@/test/stationSiteSearch.js";
 import {CabbageSeedSpawnerType, MushroomSporeSpawnerType} from "@/test/scenarios/seedSpawner.js";
 import {findTilePathOrNull, tileKeyAt} from "@/test/stimpackLine.js";
 
@@ -42,12 +44,15 @@ const SEED_TRADES = [
 // How far, in tiles, a seed belt may stray from the station it leaves.
 const ROUTE_RADIUS = 128;
 
+// How far, in tiles, a factory's station may stand from it.
+const STATION_REACH = 64;
+
 // How many of the nearest tracks a seed station is looked for beside.
 const SELLER_TRACK_CANDIDATES = 400;
 
 /**
- * A site for a factory's station: by a track, on the player's claims, clear of everything reserved,
- * with the row above it, where its belts start, clear too.
+ * The nearest site for a factory's station: by a track, on the player's claims, clear of
+ * everything reserved, with the tiles its belts start on clear too.
  * @param {Game} game
  * @param {RailNetworkIndex} rails
  * @param {{x: number, y: number}} near
@@ -55,11 +60,22 @@ const SELLER_TRACK_CANDIDATES = 400;
  * @param {number} playerRef
  * @returns {StationSite|null}
  */
-export function findBuyerStationSiteOrNull(game, rails, near, occupied, playerRef) {
-    const isFree = (tileX, tileY) => game.claims.getOwnerByChunkKey(chunkKeyAt(tileX, tileY)) === playerRef
-        && isTileOpen(rails, tileX, tileY, occupied) && isTileOpen(rails, tileX, tileY - 1, occupied)
-        && chunkKeyAt(tileX, tileY - 1) === chunkKeyAt(tileX, tileY);
-    return getStationSiteNearOrNull(rails, near.x, near.y, isFree);
+export function getBuyerStationSiteOrNull(game, rails, near, occupied, playerRef) {
+    const isFree = (tileX, tileY) => game.claims.getOwnerByChunkKey(chunkKeyAt(tileX, tileY)) === playerRef && !occupied.has(tileKeyAt(tileX, tileY));
+    const nearest = getStationSitesNear(rails, near.x, near.y, STATION_REACH, isFree)
+        .find(site => getSlotTiles(site).every(tile => isTileOpen(rails, tile.x, tile.y, occupied)));
+    if (nearest === undefined) {
+        return null;
+    }
+    return nearest;
+}
+
+/**
+ * @param {StationSite} site
+ * @returns {Vec[]} the tile outside each seed's slot, facing away from the station
+ */
+function getSlotTiles(site) {
+    return SEED_TRADES.map((trade, slotIndex) => portAt(StationType.outputPorts[slotIndex], site.tileX, site.tileY, site.direction));
 }
 
 /**
@@ -81,19 +97,21 @@ export function planSeedBeltsOrNull({
     reserved,
 }) {
     const taken = new Set(reserved);
-    for (const tileKey of getStationTileKeys(site)) {
+    for (const tileKey of getStationTileKeys(rails, site)) {
         taken.add(tileKey);
     }
-    const starts = SEED_TRADES.map((trade, slotIndex) => ({x: site.tileX + StationType.outputPorts[slotIndex].x, y: site.tileY - 1}));
+    const starts = getSlotTiles(site);
     for (const start of starts) {
         taken.add(tileKeyAt(start.x, start.y));
-        taken.add(tileKeyAt(start.x, start.y - 1));
+        const ahead = getTileAhead(start);
+        taken.add(tileKeyAt(ahead.x, ahead.y));
     }
     const belts = [];
     for (const [slotIndex, trade] of SEED_TRADES.entries()) {
         const start = starts[slotIndex];
         taken.delete(tileKeyAt(start.x, start.y));
-        taken.delete(tileKeyAt(start.x, start.y - 1));
+        const ahead = getTileAhead(start);
+        taken.delete(tileKeyAt(ahead.x, ahead.y));
         const inlet = inletTiles.find(each => each.itemTypeId === trade.itemTypeId);
         const route = routeBeltOrNull(rails, start, {x: inlet.x, y: belowBoxY}, taken);
         if (route === null) {
@@ -112,6 +130,14 @@ export function planSeedBeltsOrNull({
 }
 
 /**
+ * @param {Vec} tile
+ * @returns {Vec} the tile it faces
+ */
+function getTileAhead(tile) {
+    return {x: tile.x + Direction.dx(tile.direction), y: tile.y + Direction.dy(tile.direction)};
+}
+
+/**
  * Places the factory's station at the site, sets its slots to buy the seeds, and lays its belts.
  * @param {Game} game
  * @param {StationSite} site
@@ -122,7 +148,8 @@ export function planSeedBeltsOrNull({
  */
 export function placeBuyerStation(game, site, belts, occupied, playerRef) {
     const engine = game.simEngine;
-    const objectRef = placeStation(engine, site, occupied);
+    const rails = getRailNetworkBySeed(engine.seed);
+    const objectRef = placeStation(engine, rails, site, occupied);
     const session = new CapturingSession(playerRef);
     for (const [slotIndex, trade] of SEED_TRADES.entries()) {
         game.dispatchMessage(new ConfigureStationSlotMessage(objectRef, slotIndex, SLOT_MODE_BUY, trade.itemTypeId, trade.buyPrice, TRAIN_CAPACITY), session);
@@ -142,13 +169,12 @@ export function placeBuyerStation(game, site, belts, occupied, playerRef) {
 export function placeSeedStation(game, rails, near, occupied) {
     const site = findSeedStationSite(game, rails, near, occupied);
     const engine = game.simEngine;
-    const objectRef = placeStation(engine, site, occupied);
+    const objectRef = placeStation(engine, rails, site, occupied);
     const session = new CapturingSession(PLAYER_REF_NONE);
     for (const [slotIndex, trade] of SEED_TRADES.entries()) {
-        const spawnerX = site.tileX + StationType.inputPorts[slotIndex].x;
-        const spawnerY = site.tileY + StationType.inputPorts[slotIndex].y + 1;
-        engine.applyMessage(new CreateObjectMessage(trade.spawnerType.objectTypeId, spawnerX, spawnerY, Direction.UP));
-        occupied.add(tileKeyAt(spawnerX, spawnerY));
+        const slotTile = getSlotTiles(site)[slotIndex];
+        engine.applyMessage(new CreateObjectMessage(trade.spawnerType.objectTypeId, slotTile.x, slotTile.y, Direction.invert(slotTile.direction)));
+        occupied.add(tileKeyAt(slotTile.x, slotTile.y));
         game.dispatchMessage(new ConfigureStationSlotMessage(objectRef, slotIndex, SLOT_MODE_SELL, trade.itemTypeId, trade.sellPrice, TRAIN_CAPACITY), session);
     }
 }
@@ -161,15 +187,12 @@ export function placeSeedStation(game, rails, near, occupied) {
  * @returns {StationSite}
  */
 function findSeedStationSite(game, rails, near, occupied) {
-    const isFree = (tileX, tileY) => game.claims.getOwnerByChunkKey(chunkKeyAt(tileX, tileY)) === PLAYER_REF_NONE
-        && isTileOpen(rails, tileX, tileY, occupied) && isTileOpen(rails, tileX, tileY + 1, occupied)
-        && chunkKeyAt(tileX, tileY + 1) === chunkKeyAt(tileX, tileY);
+    const isFree = (tileX, tileY) => game.claims.getOwnerByChunkKey(chunkKeyAt(tileX, tileY)) === PLAYER_REF_NONE && !occupied.has(tileKeyAt(tileX, tileY));
     const distanceTo = track => Math.hypot(track.points[0][0] - near.x, track.points[0][1] - near.y);
     const tracks = rails.tracks.slice().sort((a, b) => distanceTo(a) - distanceTo(b)).slice(0, SELLER_TRACK_CANDIDATES);
     for (const track of tracks) {
-        const [x, y] = track.points[0];
-        const site = getStationSiteNearOrNull(rails, Math.floor(x), Math.floor(y), isFree);
-        if (site !== null) {
+        const site = getStationSiteByTrackOrNull(rails, track.trackId, isFree);
+        if (site !== null && getSlotTiles(site).every(tile => isTileOpen(rails, tile.x, tile.y, occupied))) {
             return site;
         }
     }
@@ -178,28 +201,30 @@ function findSeedStationSite(game, rails, near, occupied) {
 
 /**
  * @param {GameEngine} engine
+ * @param {RailNetworkIndex} rails
  * @param {StationSite} site
  * @param {Set<string>} occupied
  * @returns {number} the station's objectRef
  */
-function placeStation(engine, site, occupied) {
-    engine.applyMessage(new CreateObjectMessage(StationType.objectTypeId, site.tileX, site.tileY, Direction.UP));
+function placeStation(engine, rails, site, occupied) {
+    engine.applyMessage(new CreateObjectMessage(StationType.objectTypeId, site.tileX, site.tileY, site.direction));
     const stationEid = engine.placed.getEidsByTypeId(StationType.objectTypeId).at(-1);
     if (engine.Position.x[stationEid] !== site.tileX || engine.Position.y[stationEid] !== site.tileY) {
         throw new Error(`No station placed at (${site.tileX},${site.tileY})`);
     }
-    for (const tileKey of getStationTileKeys(site)) {
+    for (const tileKey of getStationTileKeys(rails, site)) {
         occupied.add(tileKey);
     }
     return engine.placed.getObjectRefByEid(stationEid);
 }
 
 /**
+ * @param {RailNetworkIndex} rails
  * @param {StationSite} site
- * @returns {string[]} the keys of the tiles a station at the site stands on
+ * @returns {string[]} the keys of the tiles a station at the site and its siding take
  */
-function getStationTileKeys(site) {
-    return StationType.geometry.getTilesByDirection(Direction.UP).map(tile => tileKeyAt(site.tileX + tile.x, site.tileY + tile.y));
+function getStationTileKeys(rails, site) {
+    return getSiteTiles(rails, site).map(tile => tileKeyAt(tile.x, tile.y));
 }
 
 /**
@@ -215,15 +240,15 @@ export function isTileOpen(rails, tileX, tileY, occupied) {
 
 /**
  * A belt's tiles from a station output to `to`, each facing the next and the last facing up: it
- * leaves the station northward, then takes the shortest open way; null when there is none.
+ * leaves the station straight, then takes the shortest open way; null when there is none.
  * @param {RailNetworkIndex} rails
- * @param {{x: number, y: number}} from
+ * @param {Vec} from facing away from the station
  * @param {{x: number, y: number}} to
  * @param {Set<string>} occupied
  * @returns {Array<{x: number, y: number, direction: Direction}>|null}
  */
 function routeBeltOrNull(rails, from, to, occupied) {
-    const start = {x: from.x, y: from.y - 1};
+    const start = getTileAhead(from);
     if (!isTileOpen(rails, from.x, from.y, occupied) || !isTileOpen(rails, start.x, start.y, occupied)) {
         return null;
     }
