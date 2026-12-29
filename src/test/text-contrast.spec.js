@@ -18,6 +18,7 @@ import * as Notice from "@/client/hud/NoticeLayer.js";
 import {HUD_GLYPH_STROKE} from "@/client/schematic/hudGlyphs.js";
 import * as VersionWatermark from "@/client/hud/VersionWatermarkLayer.js";
 import * as CounterList from "@/client/hud/CounterListLayer.js";
+import {RAIL} from "@/mods/railway/common/railPalette.js";
 
 const UI_SPRITES = "src/client/CoreTextures/sprites/ui/";
 const PALETTE_SOURCE = "src/common/schematicPalette.js";
@@ -50,6 +51,7 @@ function themedArt() {
         {where: "elevated belt wire", color: Schematic.ELEVATED_WIRE, background: PAPER},
         {where: "signal trace", color: Schematic.SIGNAL, background: PAPER},
         {where: "resource patch", color: Schematic.RESOURCE_PATCH, background: PAPER},
+        {where: "rail", color: RAIL, background: PAPER},
     ];
 }
 
@@ -64,6 +66,7 @@ const ART_COLORS = {
     "src/common/schematicPalette.js": 17,
     "src/mods/logistics/client/beltArt.js": 2,
     "src/mods/logistics/client/objectArt.js": 1,
+    "src/mods/railway/common/railPalette.js": 1,
 };
 
 /**

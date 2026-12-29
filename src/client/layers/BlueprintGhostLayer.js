@@ -1,6 +1,6 @@
-import {Container, Texture} from "pixi.js";
+import {Container} from "pixi.js";
 import {AbstractDrawLayer} from "@/client/layers/AbstractDrawLayer.js";
-import {ObjectSprite} from "@/client/layers/ObjectSprite.js";
+import {ObjectGhostSprite} from "@/client/layers/ObjectGhostSprite.js";
 import Mouse from "@/client/input/Mouse.js";
 import Keyboard from "@/client/input/Keyboard.js";
 import {TILE_SIZE} from "@/client/constants.js";
@@ -34,7 +34,7 @@ export function buildBlueprintPreviewEntries(entries, modRegistry, anchorX, anch
 }
 
 /**
- * Placement-preview ghost for a blueprint: one tinted ObjectSprite per entry, snapped as a whole
+ * Placement-preview ghost for a blueprint: one tinted ObjectGhostSprite per entry, snapped as a whole
  * to the tile grid under the cursor (or the screen center in center-lock). The per-tile feedback
  * is the PlacementFeedbackLayer's job.
  */
@@ -47,7 +47,7 @@ export class BlueprintGhostLayer extends AbstractDrawLayer {
         super();
         this._modRegistry = modRegistry;
         this._blueprint = null;
-        /** @type {ObjectSprite[]} */
+        /** @type {ObjectGhostSprite[]} */
         this._sprites = [];
         // Holds the sprites at their entry offsets; moved as a whole onto the snapped anchor.
         this._spriteContainer = new Container();
@@ -69,6 +69,12 @@ export class BlueprintGhostLayer extends AbstractDrawLayer {
      */
     set isMapMode(value) {}
 
+    restyle() {
+        for (const sprite of this._sprites) {
+            sprite.restyle(this.stampCache);
+        }
+    }
+
     /**
      * Shows a ghost per entry, rebuilding them only for a different blueprint.
      * @param {Blueprint} blueprint
@@ -86,14 +92,12 @@ export class BlueprintGhostLayer extends AbstractDrawLayer {
         this._centerTileX = (bounds.minTileX + bounds.maxTileX) / 2;
         this._centerTileY = (bounds.minTileY + bounds.maxTileY) / 2;
         for (const entry of blueprint.entries) {
-            const sprite = new ObjectSprite({
-                id: 0,
-                tileX: entry.tileX,
-                tileY: entry.tileY,
-                direction: entry.direction,
-                texture: Texture.EMPTY,
-                type: this._modRegistry.getObjectTypeByTypeId(entry.objectTypeId),
-            });
+            const sprite = new ObjectGhostSprite(
+                this._modRegistry.getObjectTypeByTypeId(entry.objectTypeId),
+                entry.tileX,
+                entry.tileY,
+                entry.direction,
+            );
             sprite.setGhost(GHOST_TINT, GHOST_ALPHA);
             this._sprites.push(sprite);
             this._spriteContainer.addChild(sprite);
@@ -199,7 +203,7 @@ export class BlueprintGhostLayer extends AbstractDrawLayer {
         for (const [index, entry] of this._blueprint.entries.entries()) {
             if (states[index] !== GHOST_ENTRY_STATE_SKIPPED) {
                 const type = this._modRegistry.getObjectTypeByTypeId(entry.objectTypeId);
-                this._sprites[index].setArt(this.textureCache, type.getTextureNameAt(objects, anchorX + entry.tileX, anchorY + entry.tileY, entry.direction, null));
+                this._sprites[index].setArt(this.stampCache, type.getTextureNameAt(objects, anchorX + entry.tileX, anchorY + entry.tileY, entry.direction, null));
             }
         }
     }

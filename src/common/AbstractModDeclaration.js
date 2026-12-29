@@ -95,15 +95,6 @@ export class AbstractModDeclaration {
     }
 
     /**
-     * Item types this mod adds to the market's tradable catalog; item types must be unique across
-     * the loadout.
-     * @returns {MarketListingEntry[]}
-     */
-    get marketListings() {
-        return [];
-    }
-
-    /**
      * Ways this mod raises a player's placement limits; registration order across the loadout
      * assigns each its bonusTypeId at ModRegistry.freeze(). Names must be unique across the loadout.
      * @returns {PlacementLimitBonusType[]}

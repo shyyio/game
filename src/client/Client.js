@@ -1,5 +1,6 @@
-import {collectDrawnTextures} from "@/client/schematic/SchematicArt.js";
+import {collectDrawnTextures, collectWorldArt} from "@/client/schematic/SchematicArt.js";
 import {installDrawnTextures, repaintDrawnTextures} from "@/client/schematic/drawnAtlas.js";
+import {StampCache} from "@/client/stamps/StampCache.js";
 import {PAPER} from "@/common/schematicPalette.js";
 import {coreTextureAtlases} from "@/client/CoreTextures/assets.js";
 import {TextureCache} from "@/client/layers/TextureCache.js";
@@ -205,6 +206,7 @@ export class Client {
         this.modRegistry = modRegistry;
 
         this.textureCache = new TextureCache();
+        this.stampCache = new StampCache();
         this.drawLayerRegistry = new DrawLayerRegistry();
         this._buildStateCache();
         this.keybindings = new KeybindingCache(this);
@@ -600,11 +602,14 @@ export class Client {
      */
     async init() {
         await this.textureCache.load(coreTextureAtlases.concat(this.modRegistry.textureAtlases));
-        const drawnAtlas = installDrawnTextures(this.textureCache, collectDrawnTextures(this.modRegistry));
-        this._stopThemeListener = onThemeChange(() => this._restyleWorld(drawnAtlas));
+        const worldArt = collectWorldArt(this.modRegistry);
+        this.stampCache.rebuild(worldArt, this.app.renderer.limits.maxTextures);
+        const atlasPages = installDrawnTextures(this.textureCache, collectDrawnTextures(this.modRegistry, worldArt));
+        this._stopThemeListener = onThemeChange(() => this._restyleWorld(worldArt, atlasPages));
 
         for (const layer of this.drawLayerRegistry.layers) {
             layer.textureCache = this.textureCache;
+            layer.stampCache = this.stampCache;
             layer.viewport = this.viewport;
             this.viewport.addChild(layer);
         }
@@ -637,12 +642,14 @@ export class Client {
      * Repaints the world in the theme now in force: the paper, the drawn art, and each world layer's
      * own drawing.
      * @private
-     * @param {DrawnAtlasEntry} drawnAtlas
+     * @param {DrawnTextureEntry[]} worldArt
+     * @param {AtlasPageEntry[]} atlasPages
      * @returns {void}
      */
-    _restyleWorld(drawnAtlas) {
+    _restyleWorld(worldArt, atlasPages) {
         this.app.renderer.background.color = PAPER.color;
-        repaintDrawnTextures(drawnAtlas);
+        this.stampCache.rebuild(worldArt, this.app.renderer.limits.maxTextures);
+        repaintDrawnTextures(atlasPages);
         for (const layer of this.drawLayerRegistry.layers) {
             layer.restyle();
         }

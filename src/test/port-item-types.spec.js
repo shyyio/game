@@ -12,7 +12,7 @@ import {
     ITEM_TYPE_SOUL,
     ITEM_TYPE_WATER,
 } from "@/mods/base-game/common/constants.js";
-import {TradingTerminalType} from "@/mods/market/common/objectTypes.js";
+import {StationType} from "@/mods/railway/common/objectTypes.js";
 import {ecsModRegistry} from "@/test/ecsSim.js";
 
 test("a machine input port carries its slot's item from every recipe", () => {
@@ -34,7 +34,7 @@ test("a machine's second output port carries the recipes' byproducts", () => {
 });
 
 test("a port of a type without recipes carries no named item", () => {
-    const itemTypeIds = TradingTerminalType.behavior.getItemTypeIdsByPortName("inputPort");
+    const itemTypeIds = StationType.behavior.getItemTypeIdsByPortName("slot0InputPort");
 
     assert.deepEqual(itemTypeIds, []);
 });

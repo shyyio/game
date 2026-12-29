@@ -1,13 +1,13 @@
-import {Container, Texture} from "pixi.js";
+import {Container} from "pixi.js";
 import {AbstractDrawLayer} from "@/client/layers/AbstractDrawLayer.js";
-import {ObjectSprite} from "@/client/layers/ObjectSprite.js";
+import {ObjectGhostSprite} from "@/client/layers/ObjectGhostSprite.js";
 import Mouse from "@/client/input/Mouse.js";
 import {TILE_SIZE} from "@/client/constants.js";
 import {Direction} from "@/common/constants.js";
 import {GHOST_TINT, GHOST_ALPHA, GHOST_BLOCKED_TINT, GHOST_BLOCKED_ALPHA} from "@/client/Theme.js";
 
 /**
- * Placement-preview ghost: one tinted ObjectSprite at the hovered tile, pinned to screen center in
+ * Placement-preview ghost: one tinted ObjectGhostSprite at the hovered tile, pinned to screen center in
  * center-lock. The per-tile geometry feedback (red/blue/green) is the PlacementFeedbackLayer's job.
  * Driven by ObjectTool; Belt's multi-sprite ghost is bespoke.
  */
@@ -43,6 +43,12 @@ export class ObjectGhostLayer extends AbstractDrawLayer {
      */
     set isMapMode(value) {}
 
+    restyle() {
+        if (this._sprite !== null) {
+            this._sprite.restyle(this.stampCache);
+        }
+    }
+
     /**
      * Shows a single ghost at the tile facing `direction`, tinted red when blocked.
      * @param {number} tileX
@@ -56,15 +62,8 @@ export class ObjectGhostLayer extends AbstractDrawLayer {
         this._anchorTileY = tileY;
         this._direction = direction;
         this._snapKey = null;
-        const sprite = new ObjectSprite({
-            id: 0,
-            tileX,
-            tileY,
-            direction,
-            texture: Texture.EMPTY,
-            type: this._type,
-        });
-        sprite.setArt(this.textureCache, this._type.getTextureNameAt(this.cache.getPreviewView(), tileX, tileY, direction, null));
+        const sprite = new ObjectGhostSprite(this._type, tileX, tileY, direction);
+        sprite.setArt(this.stampCache, this._type.getTextureNameAt(this.cache.getPreviewView(), tileX, tileY, direction, null));
         let ghostTint;
         let ghostAlpha;
         if (isBlocked) {
@@ -125,7 +124,7 @@ export class ObjectGhostLayer extends AbstractDrawLayer {
      * @returns {void}
      */
     _retexture(baseX, baseY) {
-        this._sprite.setArt(this.textureCache, this._type.getTextureNameAt(this.cache.getPreviewView(), baseX, baseY, this._direction, null));
+        this._sprite.setArt(this.stampCache, this._type.getTextureNameAt(this.cache.getPreviewView(), baseX, baseY, this._direction, null));
     }
 
     clear() {

@@ -1,4 +1,4 @@
-import {AbstractDrawLayer, Container, Mouse, Sprite, TILE_SIZE, LANE_LEVEL_SURFACE} from "@spup/sdk/client";
+import {AbstractDrawLayer, Container, Mouse, StampSprite, TILE_SIZE, LANE_LEVEL_SURFACE} from "@spup/sdk/client";
 import {
     BELT_UNDERGROUND,
     getBuildLevelByBeltKind,
@@ -53,6 +53,12 @@ export class BeltGhostLayer extends AbstractDrawLayer {
      * @param {boolean} value
      */
     set isMapMode(value) {}
+
+    restyle() {
+        for (const sprite of this._sprites) {
+            sprite.restyle(this.stampCache);
+        }
+    }
 
     /**
      * Shows a single ghost belt/mouth at the tile facing `direction`.
@@ -112,8 +118,9 @@ export class BeltGhostLayer extends AbstractDrawLayer {
      * @private
      */
     _addSprite(container, tileX, tileY, direction, beltType, tint, incoming, hasChevron, alpha=GHOST_ALPHA) {
-        const sprite = new Sprite(this.textureCache.get(getBeltTextureName(incoming, direction, beltType, hasChevron)));
-        sprite.position.set(tileX * TILE_SIZE, tileY * TILE_SIZE);
+        const sprite = new StampSprite();
+        sprite.setArt(this.stampCache, getBeltTextureName(incoming, direction, beltType, hasChevron));
+        sprite.position.set((tileX + 0.5) * TILE_SIZE, (tileY + 0.5) * TILE_SIZE);
         sprite.tint = tint;
         sprite.alpha = alpha;
 
@@ -123,7 +130,7 @@ export class BeltGhostLayer extends AbstractDrawLayer {
 
     clear() {
         for (const sprite of this._sprites) {
-            sprite.destroy();
+            sprite.destroy({children: true});
             this._floatingContainer.removeChild(sprite);
             this._gridContainer.removeChild(sprite);
         }

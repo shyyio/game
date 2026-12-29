@@ -25,6 +25,13 @@ export class Tween {
     }
 
     /**
+     * @returns {boolean} whether the value has reached its target
+     */
+    get isSettled() {
+        return this._elapsed >= this._duration;
+    }
+
+    /**
      * Snaps to `value` with no in-flight tween.
      * @param {number} value
      * @returns {void}

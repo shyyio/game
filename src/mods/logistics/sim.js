@@ -1,4 +1,4 @@
-import {AbstractSimMod, chunkKeyAt} from "@spup/sdk";
+import {AbstractSimMod} from "@spup/sdk";
 import {
     SetGateOpenMessage,
     LogicSnapshotRequestMessage,
@@ -91,10 +91,7 @@ export class LogisticsSimMod extends AbstractSimMod {
         if (type === undefined || !isGateType(type)) {
             return;
         }
-        const x = engine.Position.x[eid];
-        const y = engine.Position.y[eid];
-        // Mod messages bypass the core placement gate, so gates check build rights themselves.
-        if (!engine.canBuildIn(session.playerRef, chunkKeyAt(x, y))) {
+        if (!engine.canModifyObject(session.playerRef, eid)) {
             // Correct the sender's optimistic flip with the authoritative state.
             game.bus.publishTo(session.sessionRef, engine.sync.getObjectFieldsEventByEid(engine.components.getComponentByName("Gate"), eid));
             return;
@@ -120,10 +117,7 @@ export class LogisticsSimMod extends AbstractSimMod {
         if (type === undefined || !isTerminalType(type)) {
             return;
         }
-        // Mod messages bypass the core placement gate, so rules check build rights themselves.
-        const x = engine.Position.x[eid];
-        const y = engine.Position.y[eid];
-        if (!engine.canBuildIn(session.playerRef, chunkKeyAt(x, y))) {
+        if (!engine.canModifyObject(session.playerRef, eid)) {
             return;
         }
         const ruleCount = message.actionDeviceIds.length;

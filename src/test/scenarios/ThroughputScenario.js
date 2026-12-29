@@ -1,4 +1,4 @@
-// A throughput probe, not game content: a Trading Terminal buying from the NPC feeds two 0-tick
+// A throughput probe, not game content: a source making feed out of nothing feeds two 0-tick
 // machines in series, ending in a Sink that drains whatever reaches it. Every stage is 1x1 and sits
 // in one column, with `belts` (tiles of belt between stages) the main variable: 0 wires each
 // stage's output port straight into the next stage's input port, which is the same port entity, and
@@ -21,7 +21,6 @@ import {
     MachineBehavior,
     ItemType,
     ItemCategory,
-    MarketListingEntry,
     Direction,
     CHUNK_SIZE,
 } from "@/sdk/common.js";
@@ -29,12 +28,9 @@ import {CreateObjectMessage} from "@/common/CoreMessages.js";
 import {chunkOrdinal} from "@/common/util.js";
 import {AbstractScenario} from "@/test/scenarios/AbstractScenario.js";
 import {ScenarioSinkType, sinkConsumedTotal} from "@/test/scenarios/scenarioSink.js";
+import {buildSpawnerType} from "@/test/scenarios/seedSpawner.js";
 import {nonNegativeIntParam} from "@/test/scenarios/scenarioParam.js";
-import {CapturingSession} from "@/test/CapturingSession.js";
 import {BeltType, SplitterType} from "@/mods/logistics/common/objectTypes.js";
-import {TradingTerminalType} from "@/mods/market/common/objectTypes.js";
-import {ConfigureTradingTerminalMessage} from "@/mods/market/common/messages.js";
-import {MARKET_MODE_BUY, MARKET_SETTING_BALANCE} from "@/mods/market/common/constants.js";
 
 export {sinkConsumedTotal};
 
@@ -42,9 +38,6 @@ export {sinkConsumedTotal};
 export const ITEM_TYPE_THROUGHPUT_FEED = 950;
 export const ITEM_TYPE_THROUGHPUT_PART = 951;
 export const ITEM_TYPE_THROUGHPUT_UNIT = 952;
-
-// Feed is bought one per tick for the whole run, so keep it cheap against the granted balance.
-export const NPC_PRICE_THROUGHPUT_FEED = 1;
 
 const IN = new PortDefinition("inputPort", {x: 0, y: 0, direction: Direction.UP});
 const OUT = new PortDefinition("outputPort", {x: 0, y: -1, direction: Direction.UP});
@@ -85,6 +78,15 @@ export const ThroughputPackType = press(
     "ThroughputPack", "Throughput Pack", 91, ITEM_TYPE_THROUGHPUT_PART, ITEM_TYPE_THROUGHPUT_UNIT,
 );
 
+// The chain's head: one feed a tick, out of nothing.
+export const ThroughputSourceType = buildSpawnerType({
+    name: "ThroughputSource",
+    toolId: 95,
+    label: "Throughput Source",
+    itemTypeId: ITEM_TYPE_THROUGHPUT_FEED,
+    processingTicks: 0,
+});
+
 export class ThroughputDeclaration extends AbstractModDeclaration {
 
     /**
@@ -95,7 +97,7 @@ export class ThroughputDeclaration extends AbstractModDeclaration {
     }
 
     get objectTypes() {
-        return [ThroughputPressType, ThroughputPackType, ScenarioSinkType];
+        return [ThroughputSourceType, ThroughputPressType, ThroughputPackType, ScenarioSinkType];
     }
 
     get items() {
@@ -106,9 +108,6 @@ export class ThroughputDeclaration extends AbstractModDeclaration {
         })];
     }
 
-    get marketListings() {
-        return [new MarketListingEntry(ITEM_TYPE_THROUGHPUT_FEED, NPC_PRICE_THROUGHPUT_FEED)];
-    }
 }
 
 // The chain's south end; it runs north from here, matching the north-flowing port convention.
@@ -127,16 +126,12 @@ const COPY_GAP = 1;
 // Long enough for the longest default chain to fill and settle into its steady rate.
 const WARMUP_TICKS = 120;
 
-// The player the chains are built for: pre-claimed and pre-funded, so the buy terminals are live
-// from tick one (a terminal on an unclaimed chunk caches a 0 balance and never buys).
+// The player the chains are built for, pre-claimed so production counts for them.
 export const THROUGHPUT_PLAYER_REF = 1;
-
-// Runway per chain copy; the granted balance scales with `n`.
-const STARTING_BALANCE_PER_COPY = 1000000;
 
 /**
  * Claims every chunk the tiled grid touches, before anything is placed: production is attributed to
- * the chunk's current owner, so terminals standing on unclaimed ground count for nobody. Row-major
+ * the chunk's current owner, so objects standing on unclaimed ground count for nobody. Row-major
  * order keeps every claim adjacent to an owned chunk.
  * @param {Game} game
  * @param {number} minX
@@ -159,7 +154,7 @@ function claimRect(game, minX, maxX, minY, maxY) {
 }
 
 /**
- * Builds one terminal -> press -> [splitter] -> pack -> sink chain running north from its origin.
+ * Builds one source -> press -> [splitter] -> pack -> sink chain running north from its origin.
  * @param {GameEngine} engine
  * @param {number} originX
  * @param {number} originY
@@ -173,7 +168,7 @@ function buildChain(engine, originX, originY, beltLength) {
     const sinkY = originY - 3 * stride;
     const splitterFits = beltLength >= 2;
 
-    engine.applyMessage(new CreateObjectMessage(TradingTerminalType.objectTypeId, originX, originY, Direction.UP));
+    engine.applyMessage(new CreateObjectMessage(ThroughputSourceType.objectTypeId, originX, originY, Direction.UP));
     layBelts(engine, originX, originY, beltLength);
     engine.applyMessage(new CreateObjectMessage(ThroughputPressType.objectTypeId, originX, pressY, Direction.UP));
     if (splitterFits) {
@@ -214,7 +209,7 @@ function layBelts(engine, x, fromY, beltLength) {
 }
 
 /**
- * Trade terminal -> two 0-tick machines in series -> sink, with `belts` belt tiles between stages
+ * Feed source -> two 0-tick machines in series -> sink, with `belts` belt tiles between stages
  * and, when it fits, a Splitter after the Press parenting a mirror column of machine and sink.
  * `n` copies of the chain tile a near-square rectangle.
  */
@@ -255,20 +250,11 @@ export class ThroughputScenario extends AbstractScenario {
             ORIGIN_X, ORIGIN_X + (columns - 1) * pitchX + copyWidth - 1,
             ORIGIN_Y - 3 * stride, ORIGIN_Y + (rows - 1) * pitchY,
         );
-        game.playerSettings.setPlayerValue(THROUGHPUT_PLAYER_REF, MARKET_SETTING_BALANCE, STARTING_BALANCE_PER_COPY * copies);
 
         for (let copy = 0; copy < copies; copy += 1) {
             const originX = ORIGIN_X + (copy % columns) * pitchX;
             const originY = ORIGIN_Y + Math.floor(copy / columns) * pitchY;
             buildChain(engine, originX, originY, beltLength);
-        }
-
-        const session = new CapturingSession(THROUGHPUT_PLAYER_REF);
-        for (const terminalEid of engine.placed.getEidsByTypeId(TradingTerminalType.objectTypeId)) {
-            game.dispatchMessage(new ConfigureTradingTerminalMessage(
-                engine.placed.getObjectRefByEid(terminalEid), MARKET_MODE_BUY,
-                ITEM_TYPE_THROUGHPUT_FEED, NPC_PRICE_THROUGHPUT_FEED,
-            ), session);
         }
 
         for (let tick = 0; tick < WARMUP_TICKS; tick += 1) {

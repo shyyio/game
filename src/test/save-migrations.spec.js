@@ -11,7 +11,6 @@ import {CreateObjectMessage} from "@/common/CoreMessages.js";
 import {BlenderType} from "@/mods/base-game/common/objectTypes.js";
 import {GateType, BeltType} from "@/mods/logistics/common/objectTypes.js";
 import {TankType} from "@/mods/fluids/common/objectTypes.js";
-import {TradingTerminalType} from "@/mods/market/common/objectTypes.js";
 
 test("a fresh snapshot carries the current format and the writing version", async () => {
     const engine = await makeGameEngine();
@@ -188,7 +187,6 @@ test("a format-3 save, whose id columns were plain i32, loads with them retagged
     const gate = snapshot.components.find(component => component.name === "Gate");
     gate.fields = gate.fields.filter(field => field.name !== "lastOutput");
     renameRowsBack(snapshot, "PlacedObject", "objectTypeId", "typeId");
-    renameRowsBack(snapshot, "MarketTerminal", "itemTypeId", "itemType");
 
     const migrated = migrateSnapshot(snapshot);
     assert.equal(migrated.saveFormat, SAVE_FORMAT);
@@ -256,14 +254,12 @@ test("a format-6 save gains the empty lane components", async () => {
     assert.deepEqual(restored.lanes.getLaneRefs(), []);
 });
 
-test("a format-7 save renames PlacedObject.typeId and MarketTerminal.itemType", async () => {
+test("a format-7 save renames PlacedObject.typeId", async () => {
     const engine = await makeGameEngine();
     engine.applyMessage(new CreateObjectMessage(BlenderType.objectTypeId, 3, 3, Direction.UP));
-    engine.applyMessage(new CreateObjectMessage(TradingTerminalType.objectTypeId, 8, 8, Direction.UP));
     const snapshot = engine.snapshots.serialize();
     snapshot.saveFormat = 7;
     renameRowsBack(snapshot, "PlacedObject", "objectTypeId", "typeId");
-    renameRowsBack(snapshot, "MarketTerminal", "itemTypeId", "itemType");
 
     const migrated = migrateSnapshot(snapshot);
 
@@ -271,9 +267,6 @@ test("a format-7 save renames PlacedObject.typeId and MarketTerminal.itemType", 
     assert.ok(placed.fields.some(field => field.name === "objectTypeId" && field.kind === "type"));
     assert.equal(placed.rows[0].typeId, undefined);
     assert.equal(placed.rows[0].objectTypeId, BlenderType.objectTypeId);
-    const terminal = migrated.components.find(component => component.name === "MarketTerminal");
-    assert.ok(terminal.fields.some(field => field.name === "itemTypeId" && field.kind === "item"));
-    assert.equal(terminal.rows[0].itemType, undefined);
 
     const restored = await makeGameEngine();
     assert.doesNotThrow(() => restored.snapshots.deserialize(migrated));
@@ -453,7 +446,6 @@ test("a format-12 save spells out every port column", async () => {
         ["Machine", "inputPort0", "in0"], ["Machine", "inputPort1", "in1"], ["Machine", "inputPort2", "in2"],
         ["Gate", "inputPort", "in"], ["Gate", "outputPort", "out"], ["Gate", "internalPort", "int"],
         ["Tank", "inputPort", "in"], ["Tank", "outputPort", "out"],
-        ["MarketTerminal", "inputPort", "in"], ["MarketTerminal", "outputPort", "out"],
         ["Generator", "outputPort", "out"], ["Generator", "outputPort2", "out2"],
         ["Extractor", "outputPort", "out"],
         ["Splitter", "inputPortA", "in_a"], ["Splitter", "inputPortB", "in_b"],
@@ -557,6 +549,20 @@ test("a format-15 save's items are born before the world it loads into", async (
     const port = migrated.components.find(component => component.name === "Port");
     assert.ok(port.fields.some(field => field.name === "birthTick"));
     assert.ok(port.rows.every(row => row.birthTick === 0));
+    const restored = await makeGameEngine();
+    assert.doesNotThrow(() => restored.snapshots.deserialize(migrated));
+});
+
+test("a format-16 save drops the trading terminals' column and gains empty station columns", async () => {
+    const engine = await makeGameEngine();
+    const snapshot = engine.snapshots.serialize();
+    snapshot.saveFormat = 16;
+    snapshot.components = snapshot.components.filter(component => component.name !== "Station" && component.name !== "StationSlot");
+    snapshot.components.push({name: "MarketTerminal", fields: [{name: "mode", kind: "i32"}], rows: [{eid: 5, mode: 1}]});
+
+    const migrated = migrateSnapshot(snapshot);
+
+    assert.equal(migrated.components.find(component => component.name === "MarketTerminal"), undefined);
     const restored = await makeGameEngine();
     assert.doesNotThrow(() => restored.snapshots.deserialize(migrated));
 });

@@ -44,7 +44,7 @@ const SMALL_LABEL_MAX_CAP_HEIGHT = 4;
 const LABEL_BOTTOM_MARGIN = 3;
 // The least room kept between a pad and the label or icon beside it.
 const PAD_GAP = 2;
-const PAD_TEXTURE_PREFIX = "pad/";
+const PAD_ART_PREFIX = "pad/";
 const FLIPPED_SUFFIX = "/flipped";
 
 /**
@@ -107,15 +107,15 @@ export class ConnectedPadEntry {
 }
 
 /**
- * A type's symbol and each of its symbol variants with their upright faces for each facing, its tool
- * icon when it has a symbol icon, and the connected overlay of each of its ports, item- and fluid-fed.
+ * A type's symbol and each of its symbol variants with their upright faces for each facing,
+ * and the connected overlay of each of its ports, item- and fluid-fed.
  * @param {ModRegistry} modRegistry
  * @param {ObjectType} type
  * @param {SymbolIconEntry|null} icon
  * @returns {DrawnTextureEntry[]}
  */
-export function collectSymbolTextures(modRegistry, type, icon) {
-    const entries = collectSymbolVariantTextures({
+export function collectSymbolArt(modRegistry, type, icon) {
+    const entries = collectSymbolVariantArt({
         modRegistry,
         type,
         icon,
@@ -123,7 +123,7 @@ export function collectSymbolTextures(modRegistry, type, icon) {
         pads: getPortPads(type),
     });
     for (const variant of type.symbolVariants) {
-        const variantEntries = collectSymbolVariantTextures({
+        const variantEntries = collectSymbolVariantArt({
             modRegistry,
             type,
             icon,
@@ -134,20 +134,12 @@ export function collectSymbolTextures(modRegistry, type, icon) {
             entries.push(entry);
         }
     }
-    if (icon !== null) {
-        entries.push(new DrawnTextureEntry(
-            getToolIconTextureName(type),
-            TOOL_ICON_SIZE,
-            TOOL_ICON_SIZE,
-            context => drawFittedToolIcon(context, icon),
-        ));
-    }
     for (const pad of getPortPads(type)) {
         const code = getPortCode(modRegistry, type, pad.port);
         for (const isFluid of [false, true]) {
             for (const isFlipped of [false, true]) {
                 entries.push(new DrawnTextureEntry(
-                    getPadTextureName(type, pad.port, isFluid, isFlipped),
+                    getPadArtName(type, pad.port, isFluid, isFlipped),
                     pad.frame.width,
                     pad.frame.height,
                     context => {
@@ -162,6 +154,19 @@ export function collectSymbolTextures(modRegistry, type, icon) {
 }
 
 /**
+ * @param {SymbolIconEntry} icon
+ * @returns {DrawnTextureEntry} the type's icon alone, for its tool
+ */
+export function createToolIconTextureEntry(icon) {
+    return new DrawnTextureEntry(
+        getToolIconTextureName(icon.type),
+        TOOL_ICON_SIZE,
+        TOOL_ICON_SIZE,
+        context => drawFittedToolIcon(context, icon),
+    );
+}
+
+/**
  * One symbol with the given pads, and its upright face for each facing.
  * @param {Object} config
  * @param {ModRegistry} config.modRegistry
@@ -171,7 +176,7 @@ export function collectSymbolTextures(modRegistry, type, icon) {
  * @param {PortPadEntry[]} config.pads
  * @returns {DrawnTextureEntry[]}
  */
-function collectSymbolVariantTextures({
+function collectSymbolVariantArt({
     modRegistry,
     type,
     icon,
@@ -191,7 +196,7 @@ function collectSymbolVariantTextures({
     for (const direction of DIRECTIONS) {
         const body = getTurnedBodyRect(type, direction);
         entries.push(new DrawnTextureEntry(
-            getFaceTextureName(textureName, direction),
+            getFaceArtName(textureName, direction),
             body.width,
             body.height,
             context => drawFace(context, type, pads, icon, direction),
@@ -247,22 +252,22 @@ export function collectConnectedPads(cache, entry) {
  * @param {Direction} direction
  * @returns {string}
  */
-function getFaceTextureName(textureName, direction) {
+function getFaceArtName(textureName, direction) {
     return `${textureName}/face/${direction}`;
 }
 
 /**
- * @param {TextureCache} textureCache
- * @param {string} textureName the art an object draws with
+ * @param {StampCache} stampCache
+ * @param {string} artName the art an object draws with
  * @param {Direction} direction
- * @returns {Texture|null} that art's upright face for the facing; null for art that is not a symbol
+ * @returns {string|null} that art's upright face for the facing; null for art that is not a symbol
  */
-export function getFaceTextureOrNull(textureCache, textureName, direction) {
-    const faceTextureName = getFaceTextureName(textureName, direction);
-    if (!textureCache.hasTexture(faceTextureName)) {
+export function getFaceArtNameOrNull(stampCache, artName, direction) {
+    const faceArtName = getFaceArtName(artName, direction);
+    if (!stampCache.hasArt(faceArtName)) {
         return null;
     }
-    return textureCache.get(faceTextureName);
+    return faceArtName;
 }
 
 /**
@@ -286,17 +291,17 @@ function getSymbolTextureName(textureName, isFlipped) {
 }
 
 /**
- * @param {TextureCache} textureCache
- * @param {string} textureName the art an object draws with
+ * @param {StampCache} stampCache
+ * @param {string} artName the art an object draws with
  * @param {Direction} direction its facing
  * @returns {string} that art with its pad codes upright at the facing, where the art is a symbol
  */
-export function getUprightTextureName(textureCache, textureName, direction) {
-    const flippedTextureName = `${textureName}${FLIPPED_SUFFIX}`;
-    if (shouldFlipPadCodes(direction) && textureCache.hasTexture(flippedTextureName)) {
-        return flippedTextureName;
+export function getUprightArtName(stampCache, artName, direction) {
+    const flippedArtName = `${artName}${FLIPPED_SUFFIX}`;
+    if (shouldFlipPadCodes(direction) && stampCache.hasArt(flippedArtName)) {
+        return flippedArtName;
     }
-    return textureName;
+    return artName;
 }
 
 /**
@@ -330,12 +335,12 @@ export function getIconTextureNameByType(textureCache, type) {
  * @param {boolean} isFlipped whether its code is turned to read upright on a symbol facing down
  * @returns {string}
  */
-export function getPadTextureName(type, port, isFluid, isFlipped) {
+export function getPadArtName(type, port, isFluid, isFlipped) {
     let conveyor = "item";
     if (isFluid) {
         conveyor = "fluid";
     }
-    let name = `${PAD_TEXTURE_PREFIX}${type.name}/${port.name}/${conveyor}`;
+    let name = `${PAD_ART_PREFIX}${type.name}/${port.name}/${conveyor}`;
     if (isFlipped) {
         name = `${name}${FLIPPED_SUFFIX}`;
     }

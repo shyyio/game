@@ -18,7 +18,7 @@ const MARKER_HALO_COLOR = "#ffffff";
  * @param {ResourceType} resourceType
  * @returns {string}
  */
-export function getResourceIconTextureName(resourceType) {
+export function getResourceIconArtName(resourceType) {
     return `resource/${resourceType.name}`;
 }
 
@@ -31,27 +31,29 @@ export function getResourceMarkerTextureName(resourceType) {
 }
 
 /**
- * Per resource icon, a texture of the icon and one of its map marker.
  * @param {ResourceIconEntry[]} icons
  * @returns {DrawnTextureEntry[]}
  */
-export function collectResourceIconTextures(icons) {
-    const entries = [];
-    for (const icon of icons) {
-        entries.push(new DrawnTextureEntry(
-            getResourceIconTextureName(icon.resourceType),
-            RESOURCE_ICON_SIZE,
-            RESOURCE_ICON_SIZE,
-            context => drawResourceIcon(context, icon),
-        ));
-        entries.push(new DrawnTextureEntry(
-            getResourceMarkerTextureName(icon.resourceType),
-            RESOURCE_MARKER_SIZE,
-            RESOURCE_MARKER_SIZE,
-            context => drawResourceMarker(context, icon),
-        ));
-    }
-    return entries;
+export function collectResourceIconArt(icons) {
+    return icons.map(icon => new DrawnTextureEntry(
+        getResourceIconArtName(icon.resourceType),
+        RESOURCE_ICON_SIZE,
+        RESOURCE_ICON_SIZE,
+        context => drawResourceIcon(context, icon),
+    ));
+}
+
+/**
+ * @param {ResourceIconEntry[]} icons
+ * @returns {DrawnTextureEntry[]}
+ */
+export function collectResourceMarkerTextures(icons) {
+    return icons.map(icon => new DrawnTextureEntry(
+        getResourceMarkerTextureName(icon.resourceType),
+        RESOURCE_MARKER_SIZE,
+        RESOURCE_MARKER_SIZE,
+        context => drawResourceMarker(context, icon),
+    ));
 }
 
 /**

@@ -1,18 +1,20 @@
 import {AbstractChunkedDrawLayer} from "@/client/layers/AbstractChunkedDrawLayer.js";
 import {TILE_SIZE} from "@/client/constants.js";
-import {chunkKeyAt} from "@/common/util.js";
+import {tinted} from "@/client/contrast.js";
+import {chunkKeyAt, chunkOrigin, getOrAdd, removeFromGroup} from "@/common/util.js";
 import {Direction} from "@/common/constants.js";
-import {BODY_STROKE} from "@/common/schematicPalette.js";
+import {BODY_FILL, BODY_STROKE} from "@/common/schematicPalette.js";
 import {ObjectClientEntry} from "@/client/state/ObjectsState.js";
-import {ObjectSprite} from "@/client/layers/ObjectSprite.js";
-import {Sprite, Graphics} from "pixi.js";
-import {collectConnectedPads, getPadTextureName, getBodyRect, getFaceTextureOrNull, getUprightTextureName, shouldFlipPadCodes} from "@/client/schematic/objectSymbols.js";
+import {addFaceArt, getObjectCenter, turnOffset} from "@/client/layers/objectArtPlacement.js";
+import {StampBatch} from "@/client/stamps/StampMesh.js";
+import {StampQuadEntry} from "@/client/stamps/StampArt.js";
+import {collectConnectedPads, getPadArtName, getBodyRect, getFaceArtNameOrNull, getUprightArtName, shouldFlipPadCodes} from "@/client/schematic/objectSymbols.js";
 
 // A tile and the four beside it.
 const NEIGHBORHOOD_OFFSETS = [[0, 0], [0, -1], [1, 0], [0, 1], [-1, 0]];
 
 // How wide a conveyor's line draws in map mode, in world pixels.
-export const MAP_LINE_WIDTH = TILE_SIZE / 4;
+const MAP_LINE_WIDTH = TILE_SIZE / 4;
 // How far off a line-drawn object's line, in world pixels, the pointer still counts as on it.
 export const LINE_HOVER_REACH = 10;
 const BOLD_SUFFIX = "-bold";
@@ -86,8 +88,8 @@ export function isPointOnLine(point, tileX, tileY, paths) {
 }
 
 /**
- * Traces a tile's map-mode line, from its center to each side's edge; a tile joined on no side
- * traces a dot.
+ * Adds a tile's map-mode line, from its center to each side's edge; a tile joined on no side adds a
+ * dot.
  * @param {Graphics} graphics
  * @param {number} tileX
  * @param {number} tileY
@@ -97,30 +99,75 @@ export function isPointOnLine(point, tileX, tileY, paths) {
 export function traceMapLine(graphics, tileX, tileY, sides) {
     const centerX = (tileX + 0.5) * TILE_SIZE;
     const centerY = (tileY + 0.5) * TILE_SIZE;
+    const halfWidth = MAP_LINE_WIDTH / 2;
     if (sides.length === 0) {
-        // A round-capped stub too short to see as a line.
-        graphics.moveTo(centerX - 0.5, centerY).lineTo(centerX + 0.5, centerY);
+        graphics.rect(centerX - halfWidth, centerY - halfWidth, MAP_LINE_WIDTH, MAP_LINE_WIDTH);
         return;
     }
     for (const side of sides) {
-        graphics.moveTo(centerX, centerY).lineTo(centerX + Direction.dx(side) * TILE_SIZE / 2, centerY + Direction.dy(side) * TILE_SIZE / 2);
+        const endX = centerX + Direction.dx(side) * TILE_SIZE / 2;
+        const endY = centerY + Direction.dy(side) * TILE_SIZE / 2;
+        // Each leg covers the center square, which fills a turn's corner.
+        const left = Math.min(centerX - halfWidth, endX - Math.abs(Direction.dy(side)) * halfWidth);
+        const top = Math.min(centerY - halfWidth, endY - Math.abs(Direction.dx(side)) * halfWidth);
+        const right = Math.max(centerX + halfWidth, endX + Math.abs(Direction.dy(side)) * halfWidth);
+        const bottom = Math.max(centerY + halfWidth, endY + Math.abs(Direction.dx(side)) * halfWidth);
+        graphics.rect(left, top, right - left, bottom - top);
     }
 }
 
 /**
- * Strokes the lines traced since the last stroke or fill, in a map color.
- * @param {Graphics} graphics
- * @param {number} color
- * @returns {void}
+ * A connected port's flooded pad on a placed object.
  */
-export function strokeMapLines(graphics, color) {
-    graphics.stroke({color, width: MAP_LINE_WIDTH, cap: "round"});
+class PlacedPadEntry {
+
+    /**
+     * @param {string} artName
+     * @param {Point} offset - from the object's center, facing up
+     */
+    constructor(artName, offset) {
+        this.artName = artName;
+        this.offset = offset;
+    }
 }
 
 /**
- * Renders one object type's placed sprites off the shared cache: the objects state owns the
- * entries, this layer mirrors them (a pure renderer — it never writes the cache). Bespoke
- * rendering (belts) hand-rolls a layer instead.
+ * One placed object as this layer draws it.
+ */
+class PlacedObjectEntry {
+
+    /**
+     * @param {number} id
+     * @param {number} tileX
+     * @param {number} tileY
+     * @param {Direction} direction
+     */
+    constructor(id, tileX, tileY, direction) {
+        this.id = id;
+        this.tileX = tileX;
+        this.tileY = tileY;
+        this.direction = direction;
+        /**
+         * @type {string}
+         */
+        this.artName = "";
+        /**
+         * @type {string|null}
+         */
+        this.faceArtName = null;
+        /**
+         * @type {PlacedPadEntry[]}
+         */
+        this.pads = [];
+        /**
+         * @type {BodyFill|null}
+         */
+        this.bodyFill = null;
+    }
+}
+
+/**
+ * Draws one object type's placed objects off the shared cache, each chunk's as one mesh.
  */
 export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
 
@@ -131,21 +178,17 @@ export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
         super();
         this._type = type;
         /**
-         * @type {Map<number, ObjectSprite>}
+         * @type {Map<number, PlacedObjectEntry>}
          */
         this._objects = new Map();
         /**
-         * @type {Map<number, Sprite[]>}
+         * @type {Map<number, Set<PlacedObjectEntry>>}
          */
-        this._padSprites = new Map();
+        this._chunkObjects = new Map();
         /**
          * @type {Set<number>}
          */
         this._boldIds = new Set();
-        /**
-         * @type {Map<number, Graphics>}
-         */
-        this._bodyFills = new Map();
     }
 
     get layerIndex() {
@@ -153,7 +196,7 @@ export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
     }
 
     /**
-     * Mirrors a set entry of this layer's type into a fresh sprite.
+     * Mirrors a set entry of this layer's type.
      * @param {CacheEntry} entry
      * @returns {void}
      */
@@ -162,18 +205,14 @@ export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
             return;
         }
         if (entry.data.type === this._type) {
-            this.removeObject(entry.id);
-            this.addObject(entry.id, new ObjectSprite({
-                id: entry.id,
-                tileX: entry.tileX,
-                tileY: entry.tileY,
-                direction: entry.data.direction,
-                texture: this.textureCache.get(this._getTextureName(entry)),
-                type: this._type,
-                faceTexture: this._getFaceTextureOrNull(entry),
-            }));
+            this._removeObject(entry.id);
+            this._addObject(new PlacedObjectEntry(entry.id, entry.tileX, entry.tileY, entry.data.direction));
         }
         this._rebuildAround([entry]);
+        if (entry.data.type === this._type) {
+            // Mounting draws the chunk, so the object's art is resolved first.
+            this._memberAdded(chunkKeyAt(entry.tileX, entry.tileY));
+        }
     }
 
     /**
@@ -181,7 +220,7 @@ export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
      * @returns {void}
      */
     onCacheRemove(entry) {
-        this.removeObject(entry.id);
+        this._removeObject(entry.id);
         if (!(entry.data instanceof ObjectClientEntry)) {
             return;
         }
@@ -209,7 +248,7 @@ export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
     }
 
     /**
-     * Re-resolves a patched entry's state-dependent texture.
+     * Re-resolves a patched entry's state-dependent art.
      * @param {CacheEntry} entry
      * @returns {void}
      */
@@ -234,7 +273,7 @@ export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
     }
 
     /**
-     * Re-resolves the texture and pads of this layer's objects on and beside the entries' cells,
+     * Re-resolves the art and pads of this layer's objects on and beside the entries' cells,
      * whose look may follow what stands beside them.
      * @param {(CacheEntry|ObjectPreviewEntry)[]} entries
      * @private
@@ -266,70 +305,38 @@ export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
     }
 
     /**
-     * Re-resolves one object's texture and lays a flooded pad over each of its connected ports;
-     * hides it while the preview replaces it.
+     * Re-resolves one object's art, body fill and the flooded pads of its connected ports.
      * @param {CacheEntry} entry
      * @private
      */
     _rebuild(entry) {
-        const sprite = this._objects.get(entry.id);
-        if (sprite === undefined) {
+        const placed = this._objects.get(entry.id);
+        if (placed === undefined) {
             return;
         }
-        sprite.visible = !this.cache.getPreviewView().isReplacedById(entry.id);
-        sprite.texture = this.textureCache.get(this._getTextureName(entry));
-        sprite.faceTexture = this._getFaceTextureOrNull(entry);
-        // The map line may follow the neighbors too.
-        this._dirtyChunks.add(chunkKeyAt(sprite.tileX, sprite.tileY));
-        this._rebuildBodyFill(entry, sprite);
-        if (!this._hasPads()) {
-            return;
+        const type = this._type;
+        const {direction} = placed;
+        const artName = type.getTextureNameAt(this.cache.getPreviewView(), entry.tileX, entry.tileY, direction, entry.data);
+        placed.artName = getUprightArtName(this.stampCache, artName, direction);
+        if (this._boldIds.has(entry.id)) {
+            placed.artName = getBoldTextureName(placed.artName);
         }
-        const previous = this._padSprites.get(entry.id);
-        if (previous !== undefined) {
-            for (const padSprite of previous) {
-                padSprite.destroy();
+        placed.faceArtName = getFaceArtNameOrNull(this.stampCache, artName, direction);
+        placed.bodyFill = type.getBodyFillOrNull(entry.data);
+        placed.pads = [];
+        if (this._hasPads()) {
+            const art = this.stampCache.get(placed.artName);
+            for (const {pad, isFluid} of collectConnectedPads(this.cache.getPreviewView(), entry)) {
+                placed.pads.push(new PlacedPadEntry(
+                    getPadArtName(type, pad.port, isFluid, shouldFlipPadCodes(direction)),
+                    {
+                        x: pad.frame.x + (pad.frame.width - art.width) / 2,
+                        y: pad.frame.y + (pad.frame.height - art.height) / 2,
+                    },
+                ));
             }
         }
-        const padSprites = [];
-        for (const connected of collectConnectedPads(this.cache.getPreviewView(), entry)) {
-            const pad = connected.pad;
-            const padSprite = new Sprite(this.textureCache.get(getPadTextureName(this._type, pad.port, connected.isFluid, shouldFlipPadCodes(entry.data.direction))));
-            padSprite.position.set(pad.frame.x - sprite.texture.width / 2, pad.frame.y - sprite.texture.height / 2);
-            sprite.addChild(padSprite);
-            padSprites.push(padSprite);
-        }
-        this._padSprites.set(entry.id, padSprites);
-    }
-
-    /**
-     * Redraws one object's body fill: its color washed out and multiplied over the body, so the
-     * symbol's strokes stay on top.
-     * @param {CacheEntry} entry
-     * @param {ObjectSprite} sprite
-     * @private
-     */
-    _rebuildBodyFill(entry, sprite) {
-        const fill = this._type.getBodyFillOrNull(entry.data);
-        let graphics = this._bodyFills.get(entry.id);
-        if (fill === null) {
-            if (graphics !== undefined) {
-                graphics.clear();
-            }
-            return;
-        }
-        if (graphics === undefined) {
-            graphics = new Graphics();
-            graphics.blendMode = "multiply";
-            // Under the face and pads, so their strokes stay on top.
-            sprite.addChildAt(graphics, 0);
-            this._bodyFills.set(entry.id, graphics);
-        }
-        const body = getBodyRect(this._type);
-        const height = (body.bottom - body.top) * Math.min(fill.fraction, 1);
-        graphics.clear();
-        graphics.rect(body.left - sprite.texture.width / 2, body.bottom - height - sprite.texture.height / 2, body.right - body.left, height);
-        graphics.fill(getWashedColor(fill.color));
+        this._dirtyChunks.add(chunkKeyAt(placed.tileX, placed.tileY));
     }
 
     /**
@@ -339,71 +346,116 @@ export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
      */
     _hasPads() {
         const ports = this._type.inputPorts.concat(this._type.outputPorts);
-        return ports.length > 0 && this.textureCache.hasTexture(getPadTextureName(this._type, ports[0], false, false));
+        return ports.length > 0 && this.stampCache.hasArt(getPadArtName(this._type, ports[0], false, false));
     }
 
     /**
-     * @param {CacheEntry} entry
-     * @returns {string} the art the object draws with, before turning its pad codes upright
+     * @param {PlacedObjectEntry} placed
+     * @returns {void}
      * @private
      */
-    _getArtTextureName(entry) {
-        return this._type.getTextureNameAt(this.cache.getPreviewView(), entry.tileX, entry.tileY, entry.data.direction, entry.data);
-    }
-
-    /**
-     * @param {CacheEntry} entry
-     * @returns {Texture|null}
-     * @private
-     */
-    _getFaceTextureOrNull(entry) {
-        return getFaceTextureOrNull(this.textureCache, this._getArtTextureName(entry), entry.data.direction);
-    }
-
-    /**
-     * @param {CacheEntry} entry
-     * @returns {string}
-     * @private
-     */
-    _getTextureName(entry) {
-        const direction = entry.data.direction;
-        const textureName = getUprightTextureName(this.textureCache, this._getArtTextureName(entry), direction);
-        if (this._boldIds.has(entry.id)) {
-            return getBoldTextureName(textureName);
-        }
-        return textureName;
+    _addObject(placed) {
+        this._objects.set(placed.id, placed);
+        getOrAdd(this._chunkObjects, chunkKeyAt(placed.tileX, placed.tileY), () => new Set()).add(placed);
     }
 
     /**
      * @param {number} id
-     * @param {Sprite} sprite
+     * @returns {void}
+     * @private
      */
-    addObject(id, sprite) {
-        this._objects.set(id, sprite);
-        const chunkKey = chunkKeyAt(sprite.tileX, sprite.tileY);
-        this._node(chunkKey).sprites.addChild(sprite);
-        this._memberAdded(chunkKey);
-    }
-
-    /**
-     * @param {number} id
-     */
-    removeObject(id) {
-        const sprite = this._objects.get(id);
-        if (sprite === undefined) {
+    _removeObject(id) {
+        const placed = this._objects.get(id);
+        if (placed === undefined) {
             return;
         }
-
-        const chunkKey = chunkKeyAt(sprite.tileX, sprite.tileY);
-        // Scans only its own chunk's children, and detaches from its parent.
-        sprite.destroy({children: true});
         this._objects.delete(id);
-        this._padSprites.delete(id);
-        this._bodyFills.delete(id);
         this._boldIds.delete(id);
+        const chunkKey = chunkKeyAt(placed.tileX, placed.tileY);
+        removeFromGroup(this._chunkObjects, chunkKey, placed);
+        this._memberRemoved(chunkKey, !this._chunkObjects.has(chunkKey));
+    }
 
-        const node = this._chunks.get(chunkKey);
-        this._memberRemoved(chunkKey, node === undefined || node.isEmpty);
+    /**
+     * The objects a chunk holds, less those a tool's preview would replace.
+     * @param {number} chunkKey
+     * @returns {PlacedObjectEntry[]}
+     * @private
+     */
+    _getDrawnObjectsByChunkKey(chunkKey) {
+        const preview = this.cache.getPreviewView();
+        return Array.from(this._chunkObjects.get(chunkKey)).filter(placed => !preview.isReplacedById(placed.id));
+    }
+
+    /**
+     * @param {number} chunkKey
+     * @returns {void}
+     */
+    _rebuildChunkSprites(chunkKey) {
+        this._dirtyChunks.delete(chunkKey);
+        const batch = new StampBatch();
+        const origin = chunkOrigin(chunkKey);
+        for (const placed of this._getDrawnObjectsByChunkKey(chunkKey)) {
+            this._addPlacedArt(batch, placed, getObjectCenter(
+                this._type,
+                placed.tileX - origin.x,
+                placed.tileY - origin.y,
+                placed.direction,
+            ));
+        }
+        this._showStamps(chunkKey, batch);
+    }
+
+    /**
+     * @param {StampBatch} batch
+     * @param {PlacedObjectEntry} placed
+     * @param {Point} center - from the chunk's corner
+     * @returns {void}
+     * @private
+     */
+    _addPlacedArt(batch, placed, center) {
+        const {direction} = placed;
+        const art = this.stampCache.get(placed.artName);
+        for (const [index, quad] of art.quads.entries()) {
+            batch.addQuad(quad, center.x, center.y, direction);
+            // The fill lies on the body, under its outline.
+            if (index === 0 && placed.bodyFill !== null) {
+                batch.addQuad(this._createBodyFillQuad(placed.bodyFill, art), center.x, center.y, direction);
+            }
+        }
+        addFaceArt({
+            batch,
+            stampCache: this.stampCache,
+            faceArtName: placed.faceArtName,
+            type: this._type,
+            direction,
+            center,
+        });
+        for (const pad of placed.pads) {
+            const offset = turnOffset(pad.offset, direction);
+            batch.addArt(this.stampCache.get(pad.artName), center.x + offset.x, center.y + offset.y, direction);
+        }
+    }
+
+    /**
+     * How full an object is: its color washed out and multiplied over the body, up from the bottom.
+     * @param {BodyFill} fill
+     * @param {StampArt} art
+     * @returns {StampQuadEntry}
+     * @private
+     */
+    _createBodyFillQuad(fill, art) {
+        const body = getBodyRect(this._type);
+        const height = (body.bottom - body.top) * Math.min(fill.fraction, 1);
+        return new StampQuadEntry({
+            centerX: (body.left + body.right - art.width) / 2,
+            centerY: body.bottom - (height + art.height) / 2,
+            halfWidth: (body.right - body.left) / 2,
+            halfHeight: height / 2,
+            turn: 0,
+            color: tinted(getWashedColor(fill.color), BODY_FILL.color),
+            frame: this.stampCache.solidFrame,
+        });
     }
 
     /**
@@ -418,21 +470,15 @@ export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
         if (this._type.mapColor !== null) {
             color = this._type.mapColor.color;
         }
-        const preview = this.cache.getPreviewView();
-        const sprites = this._chunks.get(chunkKey).spriteList.filter(sprite => !preview.isReplacedById(sprite.id));
-        for (const sprite of sprites) {
-            const sides = this._getLineSidesBySprite(sprite);
+        for (const placed of this._getDrawnObjectsByChunkKey(chunkKey)) {
+            const sides = this._getLineSidesByPlaced(placed);
             if (sides !== null) {
-                traceMapLine(graphics, sprite.tileX, sprite.tileY, sides);
-            }
-        }
-        strokeMapLines(graphics, color);
-        for (const sprite of sprites) {
-            if (this._getLineSidesBySprite(sprite) === null) {
-                for (const cell of this._type.geometry.getTilesByDirection(sprite.direction)) {
+                traceMapLine(graphics, placed.tileX, placed.tileY, sides);
+            } else {
+                for (const cell of this._type.geometry.getTilesByDirection(placed.direction)) {
                     graphics.rect(
-                        (sprite.tileX + cell.x) * TILE_SIZE,
-                        (sprite.tileY + cell.y) * TILE_SIZE,
+                        (placed.tileX + cell.x) * TILE_SIZE,
+                        (placed.tileY + cell.y) * TILE_SIZE,
                         TILE_SIZE,
                         TILE_SIZE,
                     );
@@ -443,11 +489,11 @@ export class ObjectDrawLayer extends AbstractChunkedDrawLayer {
     }
 
     /**
-     * @param {ObjectSprite} sprite
+     * @param {PlacedObjectEntry} placed
      * @returns {Direction[]|null}
      * @private
      */
-    _getLineSidesBySprite(sprite) {
-        return this._type.getLineSidesAt(this.cache.getPreviewView(), sprite.tileX, sprite.tileY, sprite.direction, this.cache.get(sprite.id).data);
+    _getLineSidesByPlaced(placed) {
+        return this._type.getLineSidesAt(this.cache.getPreviewView(), placed.tileX, placed.tileY, placed.direction, this.cache.get(placed.id).data);
     }
 }

@@ -100,7 +100,7 @@ test("the served list says where each mod came from and what its bundle must has
         assert.equal(mod.url, lockfile.getEntryByNameOrNull(mod.name).url);
         assert.equal(formatIntegrity(sha256Hex(cache.read(contentName(integrityHex(mod.integrity), "mod.js")))), mod.integrity);
     }
-    assert.ok(list.mods.find(mod => mod.name === "market").parts.includes("sim"));
+    assert.ok(list.mods.find(mod => mod.name === "railway").parts.includes("sim"));
     assert.ok(list.mods.find(mod => mod.name === "logistics").parts.includes("client"));
 });
 

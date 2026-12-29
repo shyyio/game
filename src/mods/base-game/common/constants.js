@@ -24,10 +24,6 @@ export const ITEM_TYPE_STIMPACK = 331;
 // Fallback output for mis-fed machine inputs.
 export const ITEM_TYPE_WASTE = 399;
 
-// Placeholder NPC prices for Trading Terminal seed items.
-export const NPC_PRICE_CABBAGE_SEED = 5;
-export const NPC_PRICE_MUSHROOM_SPORE = 8;
-
 // Torment Chamber's Soul byproduct roll.
 export const TORMENT_CHAMBER_SOUL_CHANCE = 0.5;
 

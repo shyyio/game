@@ -8,7 +8,7 @@ import {AbstractSystem} from "@/sim/AbstractSystem.js";
  * A frozen ModRegistry with the standard sim loadout (objectTypeIds assigned), for tests that need the
  * ECS engine or the definitions' objectTypeIds.
  * @param {ModPackage[]} [extraPackages] registered after the standard loadout, for tests that need
- *     a fixture-only declaration (e.g. a market listing) without touching real mod content
+ *     a fixture-only declaration (e.g. an item) without touching real mod content
  * @returns {ModRegistry}
  */
 export function ecsModRegistry(extraPackages = []) {

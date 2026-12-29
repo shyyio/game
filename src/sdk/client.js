@@ -35,10 +35,8 @@ export {AbstractDebugDrawLayer} from "@/client/layers/AbstractDebugDrawLayer.js"
 // Derived-default renderer for a placed object type, driven by the shared cache.
 export {
     ObjectDrawLayer,
-    MAP_LINE_WIDTH,
     LINE_HOVER_REACH,
     traceMapLine,
-    strokeMapLines,
     getBoldTextureName,
     getWashedColor,
     getDistanceToSegment,
@@ -46,8 +44,10 @@ export {
 } from "@/client/layers/ObjectDrawLayer.js";
 // The `data` payload of a derived-type cache entry ({type, direction}).
 export {ObjectClientEntry} from "@/client/state/ObjectsState.js";
-// The base-case object sprite (static, geometry-centered); the derived layers build it from a texture.
-export {ObjectSprite} from "@/client/layers/ObjectSprite.js";
+// Placed art as one mesh: collect arts from `layer.stampCache` into a batch, then draw it.
+export {StampBatch, StampMesh} from "@/client/stamps/StampMesh.js";
+// One art on its own, for a ghost or an icon.
+export {StampSprite} from "@/client/stamps/StampSprite.js";
 // The single shared item layer; mods that compute item positions (belts) drive it via
 // `client.itemLayer`. PORT_SPRITE_KEY namespaces resting output port item sprites.
 export {ItemDrawLayer} from "@/client/layers/ItemDrawLayer.js";

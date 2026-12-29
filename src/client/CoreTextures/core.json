@@ -339,14 +339,54 @@
                 "w": 44,
                 "h": 44
             }
+        },
+        "inspect/4x2": {
+            "frame": {
+                "x": 2,
+                "y": 392,
+                "w": 256,
+                "h": 128
+            },
+            "rotated": false,
+            "trimmed": false,
+            "spriteSourceSize": {
+                "x": 0,
+                "y": 0,
+                "w": 256,
+                "h": 128
+            },
+            "sourceSize": {
+                "w": 256,
+                "h": 128
+            }
+        },
+        "inspect/4x2-alt": {
+            "frame": {
+                "x": 260,
+                "y": 392,
+                "w": 256,
+                "h": 128
+            },
+            "rotated": false,
+            "trimmed": false,
+            "spriteSourceSize": {
+                "x": 0,
+                "y": 0,
+                "w": 256,
+                "h": 128
+            },
+            "sourceSize": {
+                "w": 256,
+                "h": 128
+            }
         }
     },
     "meta": {
         "image": "core.png",
         "format": "RGBA8888",
         "size": {
-            "w": 498,
-            "h": 392
+            "w": 518,
+            "h": 522
         },
         "scale": "2"
     }

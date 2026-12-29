@@ -88,10 +88,6 @@ export class ModRegistry {
          */
         this._resourceTypes = [];
         /**
-         * @type {MarketListingEntry[]}
-         */
-        this._marketListings = [];
-        /**
          * @type {PlacementLimitBonusType[]}
          */
         this._placementLimitBonuses = [];
@@ -136,11 +132,10 @@ export class ModRegistry {
         this._collectBiomes();
         this._collectResourceTypes();
         this._collectLogicKeys();
-        this._collectMarketListings();
         this._collectPlacementLimitBonuses();
         this._collectMetricsQueries();
         // Handed out as they are; only the biomes stay mutable, replaced in place by setBiomes.
-        for (const list of [this._objectTypes, this._limitedObjectTypes, this._wireClasses, this._simMods, this._clientMods, this._textureAtlases, this._itemCategories, this._noiseChannels, this._resourceTypes, this._marketListings, this._placementLimitBonuses]) {
+        for (const list of [this._objectTypes, this._limitedObjectTypes, this._wireClasses, this._simMods, this._clientMods, this._textureAtlases, this._itemCategories, this._noiseChannels, this._resourceTypes, this._placementLimitBonuses]) {
             Object.freeze(list);
         }
         this._fluidTypes = new FrozenSet(this._fluidTypes);
@@ -349,24 +344,6 @@ export class ModRegistry {
                     throw new Error(`Duplicate logic key ${key}`);
                 }
                 this._logicKeyEntries.set(Number(key), entry);
-            }
-        }
-    }
-
-    /**
-     * Collects the market listings, at most one per item type.
-     * @private
-     * @returns {void}
-     */
-    _collectMarketListings() {
-        const listedItemTypeIds = new Set();
-        for (const pkg of this._packages) {
-            for (const entry of pkg.declaration.marketListings) {
-                if (listedItemTypeIds.has(entry.itemTypeId)) {
-                    throw new Error(`Duplicate market listing for item type ${entry.itemTypeId}`);
-                }
-                listedItemTypeIds.add(entry.itemTypeId);
-                this._marketListings.push(entry);
             }
         }
     }
@@ -689,14 +666,6 @@ export class ModRegistry {
         }
     }
 
-    /**
-     * Every item type listed on the market, merged across all mods.
-     * @returns {MarketListingEntry[]}
-     */
-    get marketListings() {
-        this._assertFrozen();
-        return this._marketListings;
-    }
 
     /**
      * Every placement limit bonus across the loadout, in bonusTypeId order.

@@ -24,7 +24,7 @@ const DRUM_BOTTOM_Y = 0.6;
  * The pipe's join masks, each also bold, and its still.
  * @returns {DrawnTextureEntry[]}
  */
-export function collectPipeTextures() {
+export function collectPipeArt() {
     const entries = [];
     for (let mask = 0; mask < 1 << DIRECTIONS.length; mask += 1) {
         const name = `${PipeType.textureName}/${mask}`;

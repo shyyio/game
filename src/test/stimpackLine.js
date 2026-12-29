@@ -1,6 +1,7 @@
 // Builds the full production chain, end to end, as a real placed factory
-// (extractors, machines, belts, pipes, Trading Terminals, a coal-merging splitter, a gated air tank,
-// a belt gate, an elevated span and a tunnel, and a Logic Terminal traced to the gates and tank)
+// (extractors, machines, belts, pipes, seed inlets a train station's belts reach, a coal-merging
+// splitter, a gated air tank, a belt gate, an elevated span and a tunnel, and a Logic Terminal traced
+// to the gates and tank)
 // — not scripted item-shuttling. Every
 // producer instance hands into exactly one consumer port (a tree, never a shared fan-out network), so
 // placement uses a simple tree layout: each leaf gets its own horizontal lane, each internal node
@@ -9,9 +10,7 @@
 // convention — see project_pipe_port_geometry).
 
 import {CreateObjectMessage} from "@/common/CoreMessages.js";
-import {Direction} from "@/common/constants.js";
-import {chunkOrdinal} from "@/common/util.js";
-import {CapturingSession} from "@/test/CapturingSession.js";
+import {DIRECTIONS, Direction} from "@/common/constants.js";
 import {
     BeltType,
     BeltRampUp1Type,
@@ -48,25 +47,15 @@ import {
     FillType,
     AirFilterType,
 } from "@/mods/base-game/common/objectTypes.js";
-import {
-    ITEM_TYPE_CABBAGE_SEED,
-    ITEM_TYPE_MUSHROOM_SPORE,
-    NPC_PRICE_CABBAGE_SEED,
-    NPC_PRICE_MUSHROOM_SPORE,
-} from "@/mods/base-game/common/constants.js";
-import {TradingTerminalType} from "@/mods/market/common/objectTypes.js";
-import {ConfigureTradingTerminalMessage} from "@/mods/market/common/messages.js";
-import {MARKET_MODE_BUY, MARKET_SETTING_BALANCE} from "@/mods/market/common/constants.js";
-import {CHUNK_SIZE} from "@/common/constants.js";
+import {ITEM_TYPE_CABBAGE_SEED, ITEM_TYPE_MUSHROOM_SPORE} from "@/mods/base-game/common/constants.js";
 
 // Column spacing between sibling leaf lanes: the widest object is 3 tiles, and a connector climbs in
 // the column of the port it leaves or enters, never beside it.
 const LANE_WIDTH = 3;
 
-// The player this factory is built for: pre-funded and pre-claimed, so its two NPC-buy Trading
-// Terminals are live from tick one (no session needs to claim/configure anything by hand).
+// The player this factory is built for: pre-funded and pre-claimed, so its station's train is out
+// buying seeds from tick one.
 export const STIMPACK_FACTORY_PLAYER_REF = 1;
-const STARTING_BALANCE = 100000;
 
 // The Logic Terminal's tile from the factory origin: north of the bridged belt, so its traces reach
 // the tank beneath that belt's elevated span.
@@ -101,15 +90,15 @@ function tankNode(child) {
 }
 
 /**
+ * The tile a seed enters the factory at, for a belt from the factory's station to reach.
  * @param {number} itemTypeId
- * @param {number} price
  * @returns {object}
  */
-function terminalLeaf(itemTypeId, price) {
-    return {kind: "terminal", name: "TradingTerminal", itemTypeId, price, children: []};
+function inletLeaf(itemTypeId) {
+    return {kind: "inlet", name: "Inlet", itemTypeId, children: []};
 }
 
-// The whole chain, root (Fill, makes Stimpack) down to leaves (raw resources / NPC buy orders).
+// The whole chain, root (Fill, makes Stimpack) down to leaves (raw resources / seed inlets).
 // Every ObjectType here only ever receives one recipe's worth of inputs at its one placed
 // instance, so MachineBehavior self-selects the right recipe — no explicit recipe index needed.
 function buildTree() {
@@ -136,7 +125,7 @@ function buildTree() {
                 {portIndex: 0, child: machineNode("SpawningPool", SpawningPoolType, [
                     {portIndex: 0, child: machineNode("Blender", BlenderType, [
                         {portIndex: 0, child: machineNode("Greenhouse(Food)", GreenhouseType, [
-                            {portIndex: 0, child: terminalLeaf(ITEM_TYPE_CABBAGE_SEED, NPC_PRICE_CABBAGE_SEED)},
+                            {portIndex: 0, child: inletLeaf(ITEM_TYPE_CABBAGE_SEED)},
                             {portIndex: 1, child: resourceLeaf(WaterResourceType)},
                         ])},
                     ])},
@@ -145,7 +134,7 @@ function buildTree() {
             ])},
             {portIndex: 1, child: machineNode("Brew(Base)", BrewType, [
                 {portIndex: 0, child: machineNode("Greenhouse(Mushroom)", GreenhouseType, [
-                    {portIndex: 0, child: terminalLeaf(ITEM_TYPE_MUSHROOM_SPORE, NPC_PRICE_MUSHROOM_SPORE)},
+                    {portIndex: 0, child: inletLeaf(ITEM_TYPE_MUSHROOM_SPORE)},
                     {portIndex: 1, child: resourceLeaf(WaterResourceType)},
                 ])},
                 {portIndex: 1, child: resourceLeaf(WaterResourceType)},
@@ -185,6 +174,9 @@ function assignLanes(node, counter) {
  * @returns {number}
  */
 function outputColumn(node) {
+    if (node.kind === "inlet") {
+        return node.lane * LANE_WIDTH;
+    }
     return node.lane * LANE_WIDTH + placedType(node).outputPorts[0].x;
 }
 
@@ -214,7 +206,7 @@ function tierHeight(node) {
     if (jogs === 0) {
         jogs = 1;
     }
-    return placedType(node).geometry.extent.y + 2 + jogs;
+    return getExtent(node).y + 2 + jogs;
 }
 
 /**
@@ -231,8 +223,7 @@ function assignRows(node, row) {
 }
 
 /**
- * The ObjectType a node actually places: a resource carries an Extractor, a terminal a Trading
- * Terminal, a machine its own type.
+ * The ObjectType a node actually places: a resource carries an Extractor, a machine its own type.
  * @param {object} node
  * @returns {ObjectType}
  */
@@ -240,10 +231,19 @@ function placedType(node) {
     if (node.kind === "resource") {
         return ExtractorType;
     }
-    if (node.kind === "terminal") {
-        return TradingTerminalType;
-    }
     return node.type;
+}
+
+/**
+ * The far corner of a node's footprint from its anchor; an inlet is its one tile.
+ * @param {object} node
+ * @returns {{x: number, y: number}}
+ */
+function getExtent(node) {
+    if (node.kind === "inlet") {
+        return {x: 0, y: 0};
+    }
+    return placedType(node).geometry.extent;
 }
 
 /**
@@ -262,15 +262,15 @@ const LAYOUT = layoutTree();
 // The tile box one factory occupies, anchored at the root (Fill) tile: lanes run east, children
 // south. Connector paths stay inside it, since every path runs between a node and its own child
 // within the lane span of their subtree.
-const FACTORY_WIDTH = maxOf(LAYOUT, node => node.lane * LANE_WIDTH + placedType(node).geometry.extent.x + 1);
-const FACTORY_HEIGHT = maxOf(LAYOUT, node => node.row + placedType(node).geometry.extent.y + 1);
+export const FACTORY_WIDTH = maxOf(LAYOUT, node => node.lane * LANE_WIDTH + getExtent(node).x + 1);
+export const FACTORY_HEIGHT = maxOf(LAYOUT, node => node.row + getExtent(node).y + 1);
 
 /**
  * @param {number} x
  * @param {number} y
  * @returns {string}
  */
-function tileKeyAt(x, y) {
+export function tileKeyAt(x, y) {
     return `${x},${y}`;
 }
 
@@ -309,36 +309,12 @@ function placeNode(engine, node, originX, originY, occupied) {
         addResourcePatchAt(engine, node.resourceType, node.x, node.y);
         engine.applyMessage(new CreateObjectMessage(ExtractorType.objectTypeId, node.x, node.y, Direction.UP));
         markFootprint(occupied, ExtractorType, node.x, node.y);
-    } else if (node.kind === "terminal") {
-        engine.applyMessage(new CreateObjectMessage(TradingTerminalType.objectTypeId, node.x, node.y, Direction.UP));
-        const eid = engine.placed.getEidsByTypeId(TradingTerminalType.objectTypeId).at(-1);
-        node.objectRef = engine.placed.getObjectRefByEid(eid);
-        markFootprint(occupied, TradingTerminalType, node.x, node.y);
-    } else {
+    } else if (node.kind !== "inlet") {
         engine.applyMessage(new CreateObjectMessage(node.type.objectTypeId, node.x, node.y, Direction.UP));
         markFootprint(occupied, node.type, node.x, node.y);
     }
     for (const edge of node.children) {
         placeNode(engine, edge.child, originX, originY, occupied);
-    }
-}
-
-/**
- * Configures every Trading Terminal leaf to buy its NPC-priced item, using the objectRef placeNode
- * captured for it directly — never re-queried after the fact, since by the time every terminal is
- * placed there's no way to tell them apart by "the last one created".
- * @param {Game} game
- * @param {object} node
- * @returns {void}
- */
-function configureTerminals(game, node) {
-    if (node.kind === "terminal") {
-        const session = new CapturingSession(STIMPACK_FACTORY_PLAYER_REF);
-        game.dispatchMessage(new ConfigureTradingTerminalMessage(node.objectRef, MARKET_MODE_BUY, node.itemTypeId, node.price), session);
-        return;
-    }
-    for (const edge of node.children) {
-        configureTerminals(game, edge.child);
     }
 }
 
@@ -497,8 +473,11 @@ function connectEdges(engine, node, occupied) {
         const inputPort = parentType.inputPorts[edge.portIndex];
         const inTile = {x: node.x + inputPort.x, y: node.y + inputPort.y};
         const connectorTile = {x: inTile.x, y: inTile.y + 1};
-        const outputPort = placedType(child).outputPorts[0];
-        const outTile = {x: child.x + outputPort.x, y: child.y + outputPort.y};
+        let outTile = {x: child.x, y: child.y};
+        if (child.kind !== "inlet") {
+            const outputPort = placedType(child).outputPorts[0];
+            outTile = {x: child.x + outputPort.x, y: child.y + outputPort.y};
+        }
         const waypoints = reservePath(outTile, connectorTile, occupied);
         const directions = pathDirections(waypoints);
         let objectType = BeltType;
@@ -552,6 +531,9 @@ function collectSignalDevices(node) {
  */
 function collectForeignPinKeys(node) {
     const pinKeys = new Set();
+    if (node.kind === "inlet") {
+        return pinKeys;
+    }
     const pin = placedType(node).getSignalPinAt(node.x, node.y, Direction.UP);
     if (pin !== null && node.kind !== "tank") {
         pinKeys.add(tileKeyAt(pin.x, pin.y));
@@ -565,6 +547,38 @@ function collectForeignPinKeys(node) {
 }
 
 /**
+ * The shortest way over open tiles from `start` to the first tile that is a goal, both included;
+ * null when there is none.
+ * @param {{x: number, y: number}} start
+ * @param {function(number, number): boolean} isGoal
+ * @param {function(number, number): boolean} isOpen
+ * @returns {{x: number, y: number}[]|null}
+ */
+export function findTilePathOrNull(start, isGoal, isOpen) {
+    const previousByKey = new Map([[tileKeyAt(start.x, start.y), null]]);
+    const queue = [start];
+    for (let head = 0; head < queue.length; head += 1) {
+        const tile = queue[head];
+        if (isGoal(tile.x, tile.y)) {
+            const path = [];
+            for (let at = tile; at !== null; at = previousByKey.get(tileKeyAt(at.x, at.y))) {
+                path.push(at);
+            }
+            return path.reverse();
+        }
+        for (const side of DIRECTIONS) {
+            const next = {x: tile.x + Direction.dx(side), y: tile.y + Direction.dy(side)};
+            const nextKey = tileKeyAt(next.x, next.y);
+            if (!previousByKey.has(nextKey) && isOpen(next.x, next.y)) {
+                previousByKey.set(nextKey, tile);
+                queue.push(next);
+            }
+        }
+    }
+    return null;
+}
+
+/**
  * The shortest run of free tiles inside the factory box from `pin` to a tile beside one already
  * traced, `pin` first.
  * @param {{x: number, y: number}} pin
@@ -575,42 +589,14 @@ function collectForeignPinKeys(node) {
  * @returns {{x: number, y: number}[]}
  */
 function findTracePath(pin, tracedKeys, blockedKeys, originX, originY) {
-    const previousByKey = new Map([[tileKeyAt(pin.x, pin.y), null]]);
-    const queue = [pin];
-    for (let head = 0; head < queue.length; head += 1) {
-        const tile = queue[head];
-        for (const side of [Direction.UP, Direction.RIGHT, Direction.DOWN, Direction.LEFT]) {
-            const next = {x: tile.x + Direction.dx(side), y: tile.y + Direction.dy(side)};
-            const nextKey = tileKeyAt(next.x, next.y);
-            if (tracedKeys.has(nextKey)) {
-                const path = [];
-                for (let at = tile; at !== null; at = previousByKey.get(tileKeyAt(at.x, at.y))) {
-                    path.push(at);
-                }
-                return path.reverse();
-            }
-            if (isTraceTileOpen(next, nextKey, previousByKey, blockedKeys, originX, originY)) {
-                previousByKey.set(nextKey, tile);
-                queue.push(next);
-            }
-        }
+    const isBesideTrace = (x, y) => DIRECTIONS.some(side => tracedKeys.has(tileKeyAt(x + Direction.dx(side), y + Direction.dy(side))));
+    const isOpen = (x, y) => x >= originX && x < originX + FACTORY_WIDTH
+        && y >= originY - 1 && y < originY + FACTORY_HEIGHT && !blockedKeys.has(tileKeyAt(x, y));
+    const path = findTilePathOrNull(pin, isBesideTrace, isOpen);
+    if (path === null) {
+        throw new Error(`No trace path from the pin at (${pin.x},${pin.y})`);
     }
-    throw new Error(`No trace path from the pin at (${pin.x},${pin.y})`);
-}
-
-/**
- * @param {{x: number, y: number}} tile
- * @param {string} tileKey
- * @param {Map<string, object>} previousByKey
- * @param {Set<string>} blockedKeys
- * @param {number} originX
- * @param {number} originY
- * @returns {boolean}
- */
-function isTraceTileOpen(tile, tileKey, previousByKey, blockedKeys, originX, originY) {
-    const isInBox = tile.x >= originX && tile.x < originX + FACTORY_WIDTH
-        && tile.y >= originY - 1 && tile.y < originY + FACTORY_HEIGHT;
-    return isInBox && !previousByKey.has(tileKey) && !blockedKeys.has(tileKey);
+    return path;
 }
 
 /**
@@ -648,46 +634,43 @@ function layLogicNetwork(engine, tree, originX, originY, occupied) {
 }
 
 /**
- * Builds the whole Stimpack production chain at (originX, originY) (Fill's own anchor), pre-funds
- * and pre-claims the chunks it occupies for STIMPACK_FACTORY_PLAYER_REF, and returns the root node
- * (whose `.type`/`.x`/`.y` locate the final Fill machine, for a caller that wants to follow its
- * output port).
+ * Places one factory with its root (Fill) at the origin, its tiles reserved in `occupied`.
  * @param {GameEngine} engine
- * @param {Game} game
  * @param {number} originX
  * @param {number} originY
- * @returns {object} the root (Fill) node
+ * @param {Set<string>} occupied
+ * @returns {void}
  */
-export function buildStimpackFactory(engine, game, originX, originY) {
+export function buildStimpackFactory(engine, originX, originY, occupied) {
     const tree = layoutTree();
-
-    // Claimed before anything is placed: production is attributed to the chunk's current owner, so
-    // objects standing on unclaimed ground count for nobody. The row north of the origin carries
-    // Fill's own output.
-    const minChunkX = Math.floor(originX / CHUNK_SIZE);
-    const maxChunkX = Math.floor((originX + FACTORY_WIDTH - 1) / CHUNK_SIZE);
-    const minChunkY = Math.floor((originY - 1) / CHUNK_SIZE);
-    const maxChunkY = Math.floor((originY + FACTORY_HEIGHT - 1) / CHUNK_SIZE);
-    const owned = game.claims.getChunkKeysByPlayerRef(STIMPACK_FACTORY_PLAYER_REF).size;
-    const maxChunks = owned + (maxChunkX - minChunkX + 1) * (maxChunkY - minChunkY + 1);
-    for (let cy = minChunkY; cy <= maxChunkY; cy += 1) {
-        for (let cx = minChunkX; cx <= maxChunkX; cx += 1) {
-            game.claims.claim(STIMPACK_FACTORY_PLAYER_REF, chunkOrdinal(cx, cy), maxChunks);
-        }
-    }
-    let balance = game.playerSettings.getPlayerValueByKey(STIMPACK_FACTORY_PLAYER_REF, MARKET_SETTING_BALANCE);
-    if (balance === undefined) {
-        balance = 0;
-    }
-    game.playerSettings.setPlayerValue(STIMPACK_FACTORY_PLAYER_REF, MARKET_SETTING_BALANCE, balance + STARTING_BALANCE);
-
-    const occupied = new Set();
     placeNode(engine, tree, originX, originY, occupied);
     connectEdges(engine, tree, occupied);
     layLogicNetwork(engine, tree, originX, originY, occupied);
-    configureTerminals(game, tree);
+}
 
-    return tree;
+/**
+ * Where each seed enters a factory rooted at the origin, leftmost first.
+ * @param {number} originX
+ * @param {number} originY
+ * @returns {{itemTypeId: number, x: number, y: number}[]}
+ */
+export function getInletTilesAt(originX, originY) {
+    return collectInlets(LAYOUT).map(inlet => ({
+        itemTypeId: inlet.itemTypeId,
+        x: originX + inlet.lane * LANE_WIDTH,
+        y: originY + inlet.row,
+    }));
+}
+
+/**
+ * @param {object} node
+ * @returns {object[]} the node's seed inlets, leftmost first
+ */
+function collectInlets(node) {
+    if (node.kind === "inlet") {
+        return [node];
+    }
+    return node.children.flatMap(edge => collectInlets(edge.child));
 }
 
 /**

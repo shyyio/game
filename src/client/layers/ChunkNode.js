@@ -23,13 +23,6 @@ export class ChunkNode {
     }
 
     /**
-     * @returns {Sprite[]} the chunk's sprites
-     */
-    get spriteList() {
-        return this.sprites.children;
-    }
-
-    /**
      * @returns {boolean}
      */
     get isEmpty() {

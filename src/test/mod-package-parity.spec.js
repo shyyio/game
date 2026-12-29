@@ -1,6 +1,8 @@
 // A packaged mod must register exactly like the same mod does statically: same object types with
 // the same positional objectTypeIds, same wire order, same items. Builds every in-repo mod through
 // tools/build-mod.js and freezes the result next to the static loadout.
+import {getRailNetworkBySeed} from "@/mods/railway/common/railNetwork.js";
+import {getStationSiteNearOrNull} from "@/test/stationSiteSearch.js";
 
 import {test, after} from "node:test";
 import assert from "node:assert/strict";
@@ -119,14 +121,17 @@ test("a packaged loadout runs a game", async () => {
     const session = new CapturingSession(1);
     game.connect(session);
 
-    // A Market object type placed on a claimed chunk: the sim part's behavior only reaches the
+    // A Railway object type placed on a claimed chunk: the sim part's behavior only reaches the
     // right entities if it shares the core's ObjectType instances with the declaration.
-    const terminal = registry.objectTypes.find(type => type.name === "TradingTerminal");
-    game.dispatchMessage(new ClaimChunkMessage(chunkKeyAt(3, 3)), session);
-    game.dispatchMessage(new CreateObjectMessage(terminal.objectTypeId, 3, 3, Direction.UP), session);
+    const station = registry.objectTypes.find(type => type.name === "TrainStation");
+    const rails = getRailNetworkBySeed(game.simEngine.seed);
+    const [x, y] = rails.tracks[0].points[0];
+    const site = getStationSiteNearOrNull(rails, Math.floor(x), Math.floor(y), () => true);
+    game.dispatchMessage(new ClaimChunkMessage(chunkKeyAt(site.tileX, site.tileY)), session);
+    game.dispatchMessage(new CreateObjectMessage(station.objectTypeId, site.tileX, site.tileY, Direction.UP), session);
     game.runTick();
 
-    assert.equal(game.simEngine.placed.getEidsByTypeId(terminal.objectTypeId).length, 1);
+    assert.equal(game.simEngine.placed.getEidsByTypeId(station.objectTypeId).length, 1);
 });
 
 test("a built package is its manifest plus one bundle, art included", async (t) => {

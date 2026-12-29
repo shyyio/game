@@ -53,16 +53,15 @@ const SPLITTER_MASK_ALL = 15;
 const MASK_STRAIGHT = (1 << Direction.UP) | (1 << Direction.DOWN);
 
 /**
- * The road's and trace's join masks, the gate's four states and its icon, and the splitter.
+ * The road's and trace's join masks, the gate's four states, and the splitter.
  * @returns {DrawnTextureEntry[]}
  */
-export function collectObjectTextures() {
+export function collectConveyorArt() {
     const entries = [];
     for (let mask = 0; mask < 1 << DIRECTIONS.length; mask += 1) {
         entries.push(new DrawnTextureEntry(`${RoadType.textureName}/${mask}`, TILE_SIZE, TILE_SIZE, context => drawRoad(context, mask)));
     }
     entries.push(new DrawnTextureEntry(RoadType.textureName, TILE_SIZE, TILE_SIZE, context => drawRoad(context, MASK_STRAIGHT)));
-    entries.push(new DrawnTextureEntry(getToolIconTextureName(RoadType), TILE_SIZE, TILE_SIZE, context => drawRoadIcon(context)));
     for (let mask = 0; mask < 1 << DIRECTIONS.length; mask += 1) {
         const name = `${TraceType.textureName}/${mask}`;
         entries.push(new DrawnTextureEntry(name, TILE_SIZE, TILE_SIZE, context => drawTrace(context, mask, PLAIN_WEIGHT)));
@@ -70,10 +69,6 @@ export function collectObjectTextures() {
     }
     entries.push(new DrawnTextureEntry(TraceType.textureName, TILE_SIZE, TILE_SIZE, context => drawTrace(context, MASK_STRAIGHT, PLAIN_WEIGHT)));
     entries.push(new DrawnTextureEntry(GateType.textureName, TILE_SIZE, TILE_SIZE, context => drawGate(context, WIRE, WIRE_LINE_WIDTH, true)));
-    entries.push(new DrawnTextureEntry(getToolIconTextureName(GateType), TILE_SIZE, TILE_SIZE, context => {
-        context.translate(GATE_ICON_SHIFT, 0);
-        drawGate(context, WIRE, WIRE_LINE_WIDTH, true);
-    }));
     entries.push(new DrawnTextureEntry(`${GateType.textureName}/closed`, TILE_SIZE, TILE_SIZE, context => drawGate(context, WIRE, WIRE_LINE_WIDTH, false)));
     entries.push(new DrawnTextureEntry(`${GateType.textureName}/fluid`, TILE_SIZE, TILE_SIZE, context => drawGate(context, BUS, BUS_LINE_WIDTH, true)));
     entries.push(new DrawnTextureEntry(`${GateType.textureName}/fluid-closed`, TILE_SIZE, TILE_SIZE, context => drawGate(context, BUS, BUS_LINE_WIDTH, false)));
@@ -87,6 +82,20 @@ export function collectObjectTextures() {
         }
     }
     return entries;
+}
+
+/**
+ * The icons the road's and gate's tools show.
+ * @returns {DrawnTextureEntry[]}
+ */
+export function collectToolIconTextures() {
+    return [
+        new DrawnTextureEntry(getToolIconTextureName(RoadType), TILE_SIZE, TILE_SIZE, context => drawRoadIcon(context)),
+        new DrawnTextureEntry(getToolIconTextureName(GateType), TILE_SIZE, TILE_SIZE, context => {
+            context.translate(GATE_ICON_SHIFT, 0);
+            drawGate(context, WIRE, WIRE_LINE_WIDTH, true);
+        }),
+    ];
 }
 
 /**

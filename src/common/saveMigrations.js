@@ -1,7 +1,7 @@
 import {Direction, NO_TICK} from "@/common/constants.js";
 
 // The snapshot shape a save carries. Bump on any shape change, with a SAVE_MIGRATIONS entry.
-export const SAVE_FORMAT = 16;
+export const SAVE_FORMAT = 17;
 
 /**
  * @typedef {Object} FieldSnapshot
@@ -158,7 +158,47 @@ export const SAVE_MIGRATIONS = new Map([
             NO_TICK,
         ),
     })],
+    // Format 17 replaces the trading terminal with the train station.
+    [16, snapshot => ({
+        ...snapshot,
+        saveFormat: 17,
+        components: addComponents(
+            snapshot.components.filter(component => !REPLACED_BY_STATION_COMPONENTS.has(component.name)),
+            STATION_COMPONENTS,
+        ),
+    })],
 ]);
+
+// The components format 17 drops, a station's among them so any earlier shape of it is rebuilt empty.
+const REPLACED_BY_STATION_COMPONENTS = new Set(["MarketTerminal", "Station", "StationSlot"]);
+
+// The station components format 17 adds.
+const STATION_COMPONENTS = [
+    {
+        name: "Station",
+        fields: [
+            {name: "slot0", kind: "eid"},
+            {name: "slot1", kind: "eid"},
+            {name: "slot2", kind: "eid"},
+            {name: "slot3", kind: "eid"},
+        ],
+    },
+    {
+        name: "StationSlot",
+        fields: [
+            {name: "station", kind: "eid"},
+            {name: "mode", kind: "i32"},
+            {name: "itemTypeId", kind: "item"},
+            {name: "price", kind: "i32"},
+            {name: "tripAmount", kind: "i32"},
+            {name: "stock", kind: "i32"},
+            {name: "lockedCount", kind: "i32"},
+            {name: "version", kind: "i32"},
+            {name: "inputPort", kind: "eid"},
+            {name: "outputPort", kind: "eid"},
+        ],
+    },
+];
 
 // The table columns format 15 names in camelCase, as [table, old name, new name].
 const TABLE_COLUMN_RENAMES = [

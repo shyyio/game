@@ -1,4 +1,4 @@
-import {Application, Graphics, Container, FillGradient} from "pixi.js";
+import {Application, Graphics, FillGradient} from "pixi.js";
 import {ClientViewport} from "@/client/ClientViewport.js";
 import Mouse from "@/client/input/Mouse.js";
 import Fullscreen from "@/client/Fullscreen.js";
@@ -12,44 +12,27 @@ import {PAPER} from "@/common/schematicPalette.js";
 const gameWidth = () => window.innerWidth;
 const gameHeight = () => window.innerHeight + 64;
 
+/**
+ * The shade along the screen's left and right edges.
+ * @param {number} width
+ * @param {number} height
+ * @returns {Graphics}
+ */
 function createShadowOverlay(width, height) {
-    const container = new Container();
-    // Decorative only; an "auto" full-screen overlay would swallow viewport hits.
-    container.eventMode = "none";
-
-    const leftGradient = new FillGradient({
+    const gradient = new FillGradient({
         type: "linear",
         start: {x: 0, y: 0},
         end: {x: 1, y: 0},
         colorStops: [
             {offset: 0, color: "0x00000011"},
             {offset: 0.9, color: "0x00000000"},
-        ],
-    });
-
-    const rightGradient = new FillGradient({
-        type: "linear",
-        start: {x: 0, y: 0},
-        end: {x: 1, y: 0},
-        colorStops: [
-            {offset: 0.9, color: "0x00000000"},
             {offset: 1, color: "0x00000011"},
         ],
     });
-
-    container.addChild(
-        new Graphics()
-            .rect(0, 0, width, height)
-            .fill(leftGradient)
-    );
-
-    container.addChild(
-        new Graphics()
-            .rect(0, 0, width, height)
-            .fill(rightGradient)
-    );
-
-    return container;
+    const overlay = new Graphics().rect(0, 0, width, height).fill(gradient);
+    // Decorative only; an "auto" full-screen overlay would swallow viewport hits.
+    overlay.eventMode = "none";
+    return overlay;
 }
 
 /**

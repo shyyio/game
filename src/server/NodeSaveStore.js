@@ -252,8 +252,7 @@ export class NodeSaveStore extends AbstractSaveStore {
      */
     _writeTable(table) {
         const columns = table.fields.map(field => field.name);
-        const affinities = table.fields.map(field => field.kind === "text" ? "TEXT" : "INTEGER");
-        const columnDdl = columns.map((name, i) => `"${name}" ${affinities[i]}`).join(", ");
+        const columnDdl = table.fields.map(field => `"${field.name}" ${getTableAffinityByKind(field.kind)}`).join(", ");
         this.db.exec(`CREATE TABLE "${table.name}" (${columnDdl})`);
 
         const placeholders = columns.map(() => "?").join(", ");
@@ -335,4 +334,18 @@ export class NodeSaveStore extends AbstractSaveStore {
         }
         return rows.map(row => row.name);
     }
+}
+
+/**
+ * @param {string} kind a table field's
+ * @returns {string} the SQLite column affinity it is stored with
+ */
+function getTableAffinityByKind(kind) {
+    if (kind === "text") {
+        return "TEXT";
+    }
+    if (kind === "real") {
+        return "REAL";
+    }
+    return "INTEGER";
 }

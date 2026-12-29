@@ -1,9 +1,10 @@
 import {Graphics} from "pixi.js";
 import {AbstractDrawLayer} from "@/client/layers/AbstractDrawLayer.js";
 import {ChunkNode} from "@/client/layers/ChunkNode.js";
-import {isSameChunkSet} from "@/client/constants.js";
+import {isSameChunkSet, TILE_SIZE} from "@/client/constants.js";
 import {NotImplementedError} from "@/common/error.js";
-import {getOrAdd} from "@/common/util.js";
+import {chunkOrigin, getOrAdd} from "@/common/util.js";
+import {StampMesh} from "@/client/stamps/StampMesh.js";
 
 /**
  * A layer whose children group per chunk under {@link ChunkNode} roots: chunk roots mount and
@@ -38,7 +39,7 @@ export class AbstractChunkedDrawLayer extends AbstractDrawLayer {
     }
 
     /**
-     * Redraws the map-mode geometry in the theme's colors; sprites show the repainted textures.
+     * Redraws every mounted chunk in the theme's colors.
      * @returns {void}
      */
     restyle() {
@@ -258,12 +259,31 @@ export class AbstractChunkedDrawLayer extends AbstractDrawLayer {
     }
 
     /**
-     * Optional hook: rebuilds one stale chunk's sprite content; by default sprites keep themselves
-     * current.
+     * Optional hook: rebuilds one chunk's sprite content, when it goes stale and before it shows; by
+     * default sprites keep themselves current.
      * @param {number} chunkKey
      * @returns {void}
      */
     _rebuildChunkSprites(chunkKey) {}
+
+    /**
+     * Draws a batch, placed from the chunk's corner, as all the chunk's sprites show.
+     * @param {number} chunkKey
+     * @param {StampBatch} batch
+     * @returns {void}
+     */
+    _showStamps(chunkKey, batch) {
+        const sprites = this._chunks.get(chunkKey).sprites;
+        for (const child of sprites.removeChildren()) {
+            child.destroy();
+        }
+        if (batch.quadCount === 0) {
+            return;
+        }
+        const mesh = sprites.addChild(new StampMesh(this.stampCache, batch));
+        const origin = chunkOrigin(chunkKey);
+        mesh.position.set(origin.x * TILE_SIZE, origin.y * TILE_SIZE);
+    }
 
     /**
      * Hangs the current mode's content under the chunk root, detaching the other one.
@@ -276,16 +296,9 @@ export class AbstractChunkedDrawLayer extends AbstractDrawLayer {
             node.showGraphics(this._rebuildChunkGeometry(chunkKey));
             return;
         }
-        this._prepareChunkSprites(chunkKey);
+        this._rebuildChunkSprites(chunkKey);
         node.showSprites();
     }
-
-    /**
-     * Optional hook: readies a chunk's sprites before they show (e.g. rebuilds its mesh).
-     * @param {number} chunkKey
-     * @returns {void}
-     */
-    _prepareChunkSprites(chunkKey) {}
 
     /**
      * Redraws one chunk's pooled map-mode geometry into its cleared Graphics.

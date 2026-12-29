@@ -1,5 +1,5 @@
 // Category-first: METRICS_ENTRY_TYPE_<what happened>; category/amount/tag meaning per-type, at each emitMetricsEntry call site.
-// Flat shared integer keyspace across engine and mods (mod-added ids live in the owning mod, e.g. Market's 3).
+// Flat shared integer keyspace across engine and mods (mod-added ids live in the owning mod, e.g. Railway's 3).
 export const METRICS_ENTRY_TYPE_OBJECT_PLACED = 0;
 export const METRICS_ENTRY_TYPE_OBJECT_DESPAWNED = 1;
 export const METRICS_ENTRY_TYPE_ITEM_PRODUCED = 2;

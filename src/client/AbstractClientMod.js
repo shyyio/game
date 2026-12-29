@@ -25,8 +25,16 @@ export class AbstractClientMod {
     }
 
     /**
-     * The textures this mod draws at startup; a texture named for one of its object types replaces
-     * the symbol the core would draw for it.
+     * Optional hook: the art placed objects draw with; art named for one of this mod's object types
+     * replaces the symbol the core would draw for it. Its colors are opaque `#rrggbb`.
+     * @returns {DrawnTextureEntry[]}
+     */
+    objectArt() {
+        return [];
+    }
+
+    /**
+     * The textures this mod's sprites and buttons show.
      * @returns {DrawnTextureEntry[]}
      */
     drawnTextures() {

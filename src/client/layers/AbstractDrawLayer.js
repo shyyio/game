@@ -21,6 +21,10 @@ export class AbstractDrawLayer extends Container {
          */
         this.textureCache = null;
         /**
+         * @type {StampCache|null}
+         */
+        this.stampCache = null;
+        /**
          * The viewport this layer is drawn in, injected by Client.init.
          * @type {ClientViewport|null}
          */

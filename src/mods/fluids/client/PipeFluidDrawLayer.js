@@ -9,7 +9,6 @@ import {
     getOrAdd,
     removeFromGroup,
     traceMapLine,
-    strokeMapLines,
 } from "@spup/sdk/client";
 import {isPipeType, PipeType} from "../common/objectTypes.js";
 import {fluidColor, DRAW_LAYER_PIPE_FLUID} from "../common/constants.js";
@@ -197,7 +196,7 @@ export class PipeFluidDrawLayer extends AbstractChunkedDrawLayer {
                 continue;
             }
             traceMapLine(graphics, fill.tileX, fill.tileY, PipeType.getLineSidesAt(this.cache.getPreviewView(), fill.tileX, fill.tileY, Direction.UP, null));
-            strokeMapLines(graphics, fluidColor(fill.fluidType));
+            graphics.fill(fluidColor(fill.fluidType));
         }
     }
 }

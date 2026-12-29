@@ -78,7 +78,7 @@ const BELT_LEVEL_STYLES = [
  * Every belt shape, plain and with its chevron, each also bold, and each belt type's still facing up.
  * @returns {DrawnTextureEntry[]}
  */
-export function collectBeltTextures() {
+export function collectBeltArt() {
     const entries = [];
     for (const shape of getBeltShapes()) {
         for (const hasChevron of [false, true]) {

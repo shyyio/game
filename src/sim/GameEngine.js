@@ -341,6 +341,17 @@ export class GameEngine {
     }
 
     /**
+     * Whether `playerRef` may change a placed object. Mod messages bypass the core placement gate, so
+     * their handlers ask this themselves.
+     * @param {number} playerRef
+     * @param {number} eid
+     * @returns {boolean}
+     */
+    canModifyObject(playerRef, eid) {
+        return this.canBuildIn(playerRef, chunkKeyAt(this.Position.x[eid], this.Position.y[eid]));
+    }
+
+    /**
      * Marks every cached subscription answer stale. The owner of the subscriptions calls this whenever a
      * session's viewport changes, so the sim's per-entity caches recompute on their next check.
      * @returns {void}
@@ -629,7 +640,7 @@ export class GameEngine {
         if (eid === null) {
             return true;
         }
-        return this.canBuildIn(playerRef, chunkKeyAt(this.Position.x[eid], this.Position.y[eid]));
+        return this.canModifyObject(playerRef, eid);
     }
 
     /**

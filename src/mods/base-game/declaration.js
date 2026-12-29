@@ -1,4 +1,4 @@
-import {AbstractModDeclaration, MarketListingEntry, ItemType, ItemCategory} from "@spup/sdk";
+import {AbstractModDeclaration, ItemType, ItemCategory} from "@spup/sdk";
 import {ExtractorType, MACHINE_TYPES} from "./common/objectTypes.js";
 import {RESOURCE_TYPES} from "./common/resourceTypes.js";
 import {
@@ -24,8 +24,6 @@ import {
     ITEM_TYPE_EMPTY_SYRINGE,
     ITEM_TYPE_STIMPACK,
     ITEM_TYPE_WASTE,
-    NPC_PRICE_CABBAGE_SEED,
-    NPC_PRICE_MUSHROOM_SPORE,
 } from "./common/constants.js";
 import {NOISE_CHANNELS, BIOMES} from "./common/terrain.js";
 
@@ -93,13 +91,6 @@ export class BaseGameDeclaration extends AbstractModDeclaration {
 
     get biomes() {
         return BIOMES;
-    }
-
-    get marketListings() {
-        return [
-            new MarketListingEntry(ITEM_TYPE_CABBAGE_SEED, NPC_PRICE_CABBAGE_SEED),
-            new MarketListingEntry(ITEM_TYPE_MUSHROOM_SPORE, NPC_PRICE_MUSHROOM_SPORE),
-        ];
     }
 
     // Fill pipes, never render as a port item sprite.

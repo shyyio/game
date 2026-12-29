@@ -1,14 +1,14 @@
 import {
     AbstractChunkedDrawLayer,
     Direction,
-    Sprite,
+    StampBatch,
     TILE_SIZE,
     chunkKeyAt,
+    chunkOrigin,
     getBoldTextureName,
     getOrAdd,
     removeFromGroup,
     traceMapLine,
-    strokeMapLines,
     WIRE,
     VIA,
     ELEVATED_WIRE,
@@ -23,8 +23,7 @@ const BELT_MAP_COLORS = [
 ];
 
 /**
- * Draws the belts of one level, a sprite per belt in its own travel and with the chevron the belt
- * cache gave it.
+ * Draws the belts of one level, each in its own travel and with the chevron the belt cache gave it.
  */
 export class BeltDrawLayer extends AbstractChunkedDrawLayer {
 
@@ -117,31 +116,25 @@ export class BeltDrawLayer extends AbstractChunkedDrawLayer {
      */
     _rebuildChunkSprites(chunkKey) {
         this._dirtyChunks.delete(chunkKey);
-        const sprites = this._chunks.get(chunkKey).sprites;
-        for (const child of sprites.removeChildren()) {
-            child.destroy();
-        }
+        const batch = new StampBatch();
+        const origin = chunkOrigin(chunkKey);
         for (const belt of this._getDrawnBeltsByChunkKey(chunkKey)) {
             let textureName = getBeltTextureName(this._belts.getDrawnIncomingByBelt(belt), belt.direction, belt.type, this._belts.hasChevron(belt.id));
             if (this._boldBelts.has(belt.id)) {
                 textureName = getBoldTextureName(textureName);
             }
-            const sprite = new Sprite(this.textureCache.get(textureName));
-            sprite.position.set(belt.x * TILE_SIZE, belt.y * TILE_SIZE);
-            sprites.addChild(sprite);
+            batch.addArt(
+                this.stampCache.get(textureName),
+                (belt.x - origin.x + 0.5) * TILE_SIZE,
+                (belt.y - origin.y + 0.5) * TILE_SIZE,
+                0,
+            );
         }
+        this._showStamps(chunkKey, batch);
     }
 
     /**
-     * @param {number} chunkKey
-     * @returns {void}
-     */
-    _prepareChunkSprites(chunkKey) {
-        this._rebuildChunkSprites(chunkKey);
-    }
-
-    /**
-     * Draws each belt's line into the chunk's pooled Graphics, one stroke per color.
+     * Draws each belt's line into the chunk's pooled Graphics, one fill per color.
      * @param {number} chunkKey
      * @param {Graphics} graphics
      * @returns {void}
@@ -154,7 +147,7 @@ export class BeltDrawLayer extends AbstractChunkedDrawLayer {
                     traceMapLine(graphics, belt.x, belt.y, [Direction.invert(this._belts.getDrawnIncomingByBelt(belt)), belt.direction]);
                 }
             }
-            strokeMapLines(graphics, color.color);
+            graphics.fill(color.color);
         }
     }
 

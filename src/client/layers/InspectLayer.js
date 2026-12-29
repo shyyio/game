@@ -1,5 +1,34 @@
+import {Sprite} from "pixi.js";
 import {AbstractDrawLayer} from "@/client/layers/AbstractDrawLayer.js";
-import {ObjectSprite} from "@/client/layers/ObjectSprite.js";
+import {getObjectCenter} from "@/client/layers/objectArtPlacement.js";
+import {Direction} from "@/common/constants.js";
+
+/**
+ * A texture centered on an object's geometry and turned to its facing.
+ */
+class ObjectSprite extends Sprite {
+
+    /**
+     * @param {Object} config
+     * @param {number} config.tileX
+     * @param {number} config.tileY
+     * @param {Direction} config.direction
+     * @param {Texture} config.texture
+     * @param {ObjectType} config.type
+     */
+    constructor({
+        tileX,
+        tileY,
+        direction,
+        texture,
+        type,
+    }) {
+        super(texture);
+        this.anchor = 0.5;
+        this.angle = Direction.angle(direction);
+        this.position.copyFrom(getObjectCenter(type, tileX, tileY, direction));
+    }
+}
 
 /**
  * Draws inspect highlights on hover. Mods drive it with InspectHighlights.
@@ -37,7 +66,6 @@ export class InspectLayer extends AbstractDrawLayer {
             }
             const texture = this.textureCache.get(`inspect/${highlight.type.geometryName}${variantSuffix}`);
             const sprite = new ObjectSprite({
-                id: 0,
                 tileX: highlight.tileX,
                 tileY: highlight.tileY,
                 direction: highlight.direction,
@@ -61,7 +89,7 @@ export class InspectLayer extends AbstractDrawLayer {
 
     clear() {
         for (const sprite of this._sprites) {
-            sprite.destroy({children: true});
+            sprite.destroy();
             this.removeChild(sprite);
         }
         this._sprites.splice(0);

@@ -1,10 +1,9 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {Game} from "@/sim/Game.js";
-import {GameEngine} from "@/sim/GameEngine.js";
-import {ecsModRegistry, makeGame} from "@/test/ecsSim.js";
+import {makeGame} from "@/test/ecsSim.js";
 import {StimpackScenario} from "@/test/scenarios/StimpackScenario.js";
-import {buildStimpackFactory} from "@/test/stimpackLine.js";
+import {CabbageSeedSpawnerType, MushroomSporeSpawnerType} from "@/test/scenarios/seedSpawner.js";
+import {STIMPACK_FACTORY_PLAYER_REF} from "@/test/stimpackLine.js";
 import {
     ExtractorType,
     GreenhouseType,
@@ -20,7 +19,8 @@ import {
     AirFilterType,
 } from "@/mods/base-game/common/objectTypes.js";
 import {ITEM_TYPE_STIMPACK} from "@/mods/base-game/common/constants.js";
-import {TradingTerminalType} from "@/mods/market/common/objectTypes.js";
+import {StationType} from "@/mods/railway/common/objectTypes.js";
+import {getRailNetworkBySeed} from "@/mods/railway/common/railNetwork.js";
 import {
     SplitterType,
     GateType,
@@ -32,14 +32,35 @@ import {
 } from "@/mods/logistics/common/objectTypes.js";
 import {TankType} from "@/mods/fluids/common/objectTypes.js";
 import {LogicNetworkIndex} from "@/mods/logistics/sim/LogicNetworkIndex.js";
-import {CHUNK_SIZE} from "@/common/constants.js";
+import {chunkKeyAt} from "@/common/util.js";
+import {PLAYER_REF_NONE} from "@/common/constants.js";
 
-async function buildFactory() {
-    const modRegistry = ecsModRegistry();
-    const game = new Game(modRegistry, new GameEngine(modRegistry));
-    await game.init();
-    const root = buildStimpackFactory(game.simEngine, game, 8, 8);
-    return {game, root};
+// Ticks within which every copy's train has brought seeds and its chain has run to a Stimpack.
+const PRODUCTION_TICKS = 3000;
+
+/**
+ * A game running the scenario's `copies` factories.
+ * @param {number} copies
+ * @returns {Promise<Game>}
+ */
+async function buildFactories(copies) {
+    const scenario = new StimpackScenario();
+    const game = await makeGame(scenario.modPackages());
+    await scenario.apply(game, new URLSearchParams(`n=${copies}`));
+    return game;
+}
+
+/**
+ * @param {GameEngine} engine
+ * @param {number} objectTypeId
+ * @param {number} playerRef
+ * @returns {number[]} the placed objects of the type standing on the player's claims
+ */
+function getEidsOwnedBy(game, objectTypeId, playerRef) {
+    const engine = game.simEngine;
+    const position = engine.Position;
+    return engine.placed.getEidsByTypeId(objectTypeId)
+        .filter(eid => game.claims.getOwnerByChunkKey(chunkKeyAt(position.x[eid], position.y[eid])) === playerRef);
 }
 
 const COUNT_PER_FACTORY = [
@@ -55,7 +76,9 @@ const COUNT_PER_FACTORY = [
     [BlenderType, 1],
     [GreenhouseType, 2],
     [ExtractorType, 8],
-    [TradingTerminalType, 2],
+    [StationType, 2],
+    [CabbageSeedSpawnerType, 1],
+    [MushroomSporeSpawnerType, 1],
     [SplitterType, 1],
     [TankType, 1],
     [GateType, 2],
@@ -80,12 +103,30 @@ function assertPlacedCounts(engine, factories) {
 }
 
 test("the Stimpack factory places every object with no tile collisions", async () => {
-    const {game} = await buildFactory();
+    const game = await buildFactories(1);
     assertPlacedCounts(game.simEngine, 1);
 });
 
+test("each factory has a station of its own and an unowned seed station", async () => {
+    const game = await buildFactories(2);
+    assert.equal(getEidsOwnedBy(game, StationType.objectTypeId, STIMPACK_FACTORY_PLAYER_REF).length, 2);
+    assert.equal(getEidsOwnedBy(game, StationType.objectTypeId, PLAYER_REF_NONE).length, 2);
+});
+
+test("no factory crosses the rails", async () => {
+    const game = await buildFactories(4);
+    const engine = game.simEngine;
+    const rails = getRailNetworkBySeed(engine.seed);
+    const position = engine.Position;
+    const placed = engine.placed.objects;
+    for (let row = 0; row < placed.count; row += 1) {
+        const eid = placed.eids[row];
+        assert.equal(rails.isRailTileAt(position.x[eid], position.y[eid]), false);
+    }
+});
+
 test("the Stimpack factory's logic terminal shares one network with both gates and the tank", async () => {
-    const {game} = await buildFactory();
+    const game = await buildFactories(1);
     const engine = game.simEngine;
     const [terminalEid] = engine.placed.getEidsByTypeId(LogicTerminalType.objectTypeId);
     const network = engine.resolve(LogicNetworkIndex).getNetworkByObjectRefOrNull(engine.placed.getObjectRefByEid(terminalEid));
@@ -98,39 +139,9 @@ test("the Stimpack factory's logic terminal shares one network with both gates a
     assert.deepEqual(network.deviceIds, expected);
 });
 
-test("the Stimpack factory actually produces a Stimpack when ticked", async () => {
-    const {game, root} = await buildFactory();
-    const engine = game.simEngine;
-    const def = engine.components.getComponentByName("Machine");
-    const row = def.getRowByEid(engine.placed.getEidsByTypeId(FillType.objectTypeId)[0]);
-    const outputPort = def.store.outputPort[row];
-
-    let produced = false;
-    for (let i = 0; i < 2000 && !produced; i += 1) {
-        game.runTick();
-        produced = engine.ports.getItemByPortEid(outputPort) === ITEM_TYPE_STIMPACK;
-    }
-    assert.ok(produced, "a Stimpack came out of Fill within the tick budget");
-});
-
-test("every placed object stands inside the factory's own chunk", async () => {
-    const {game} = await buildFactory();
-    const engine = game.simEngine;
-    const placed = engine.placed.objects;
-    const position = engine.Position;
-    for (let row = 0; row < placed.count; row += 1) {
-        const eid = placed.eids[row];
-        const x = position.x[eid];
-        const y = position.y[eid];
-        assert.equal(Math.floor(x / CHUNK_SIZE), 0, `object at (${x},${y}) left the factory's chunk`);
-        assert.equal(Math.floor(y / CHUNK_SIZE), 0, `object at (${x},${y}) left the factory's chunk`);
-    }
-});
-
 test("the scenario tiles n factories, each producing a Stimpack", async () => {
     const copies = 4;
-    const game = await makeGame();
-    await new StimpackScenario().apply(game, new URLSearchParams(`n=${copies}`));
+    const game = await buildFactories(copies);
     const engine = game.simEngine;
     const fillEids = engine.placed.getEidsByTypeId(FillType.objectTypeId);
     assert.equal(fillEids.length, copies, "one Fill per copy");
@@ -139,7 +150,7 @@ test("the scenario tiles n factories, each producing a Stimpack", async () => {
     const def = engine.components.getComponentByName("Machine");
     const outputPorts = fillEids.map(eid => def.store.outputPort[def.getRowByEid(eid)]);
     const produced = new Set();
-    for (let i = 0; i < 2000 && produced.size < copies; i += 1) {
+    for (let i = 0; i < PRODUCTION_TICKS && produced.size < copies; i += 1) {
         game.runTick();
         for (const portEid of outputPorts) {
             if (engine.ports.getItemByPortEid(portEid) === ITEM_TYPE_STIMPACK) {
@@ -148,21 +159,4 @@ test("the scenario tiles n factories, each producing a Stimpack", async () => {
         }
     }
     assert.equal(produced.size, copies, "every copy produced a Stimpack within the tick budget");
-});
-
-test("four factories tile a single chunk", async () => {
-    const copies = 4;
-    const game = await makeGame();
-    await new StimpackScenario().apply(game, new URLSearchParams(`n=${copies}`));
-    const engine = game.simEngine;
-    assertPlacedCounts(engine, copies);
-    const placed = engine.placed.objects;
-    const position = engine.Position;
-    for (let row = 0; row < placed.count; row += 1) {
-        const eid = placed.eids[row];
-        const x = position.x[eid];
-        const y = position.y[eid];
-        assert.equal(Math.floor(x / CHUNK_SIZE), 0, `object at (${x},${y}) left the shared chunk`);
-        assert.equal(Math.floor(y / CHUNK_SIZE), 0, `object at (${x},${y}) left the shared chunk`);
-    }
 });

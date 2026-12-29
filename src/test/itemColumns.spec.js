@@ -28,8 +28,7 @@ const ITEM_COLUMNS = [
     "Gate.lastOutput",
     "Tank.fluidType",
     "PipeNetwork.fluidType",
-    "MarketTerminal.itemTypeId",
-    "MarketTerminal.lastOutput",
+    "StationSlot.itemTypeId",
 ];
 
 test("every column holding an item type is tagged for conversion", async () => {

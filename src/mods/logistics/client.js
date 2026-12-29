@@ -4,8 +4,8 @@ import {BeltGhostLayer} from "./client/BeltGhostLayer.js";
 import {BeltTool} from "./client/BeltTool.js";
 import {LOGISTICS_SCHEMA, LogisticsWriter} from "./client/LogisticsState.js";
 import {LogicTerminalConfigLayer} from "./client/LogicTerminalConfigLayer.js";
-import {collectBeltTextures} from "./client/beltArt.js";
-import {collectObjectTextures, collectSymbolIcons} from "./client/objectArt.js";
+import {collectBeltArt} from "./client/beltArt.js";
+import {collectConveyorArt, collectSymbolIcons, collectToolIconTextures} from "./client/objectArt.js";
 import {isBeltType, isGateType, isTerminalType} from "./common/objectTypes.js";
 import {
     getBuildLevelByBeltKind,
@@ -59,8 +59,15 @@ export class LogisticsClientMod extends AbstractClientMod {
         this._beltTool = null;
     }
 
+    objectArt() {
+        return collectBeltArt().concat(collectConveyorArt());
+    }
+
+    /**
+     * @returns {DrawnTextureEntry[]}
+     */
     drawnTextures() {
-        return collectBeltTextures().concat(collectObjectTextures());
+        return collectToolIconTextures();
     }
 
     symbolIcons() {

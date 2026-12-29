@@ -1,4 +1,4 @@
-// WCAG 2.1 contrast math over 0xRRGGBB colors, for auditing HUD text against what it sits on.
+// Blending and WCAG 2.1 contrast math over 0xRRGGBB colors.
 
 // Per level, for normal and "large" text (18pt / 14pt bold = 24px / 18.66px at 96dpi).
 export const LEVEL_AA = "AA";
