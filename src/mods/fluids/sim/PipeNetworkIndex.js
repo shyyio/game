@@ -160,7 +160,7 @@ export class PipeNetworkIndex extends AbstractSystem {
      */
     canJoin(x, y) {
         const chunkKey = chunkKeyAt(x, y);
-        return joinedFluidType(direction => {
+        return joinedFluidType(DIRECTIONS.flatMap(direction => {
             const nx = x + Direction.dx(direction);
             const ny = y + Direction.dy(direction);
             const candidates = [];
@@ -175,7 +175,7 @@ export class PipeNetworkIndex extends AbstractSystem {
                 candidates.push(this.engine.ports.getFluidSourceByPortEid(port));
             }
             return candidates;
-        }) !== null;
+        })) !== null;
     }
 
     /**
@@ -226,7 +226,7 @@ export class PipeNetworkIndex extends AbstractSystem {
 
     /**
      * Removes the pipe with client-facing `id`, splitting its network; the amount is shared out by
-     * component size.
+     * component size, and what no longer fits is lost.
      * @param {number} id
      * @returns {boolean} whether a pipe was removed
      */
@@ -256,7 +256,7 @@ export class PipeNetworkIndex extends AbstractSystem {
             return true;
         }
 
-        // Floor shares, remainder wherever capacity is left; total capacity covers the amount.
+        // Floor shares, remainder wherever capacity is left.
         const total = net.pipes.length - 1;
         const shares = components.map(component => Math.floor(net.amount * component.length / total));
         let leftover = net.amount - shares.reduce((sum, share) => sum + share, 0);
@@ -334,7 +334,7 @@ export class PipeNetworkIndex extends AbstractSystem {
     }
 
     /**
-     * A new indexed network over `pipes`: input ports created per boundary edge, out-edges resolved
+     * A new indexed network over `pipes`, losing what they cannot hold: input ports created per boundary edge, out-edges resolved
      * lazily each tick; emits nothing.
      * @private
      * @param {object[]} pipes
@@ -360,6 +360,7 @@ export class PipeNetworkIndex extends AbstractSystem {
             }
         }
         const first = pipes[0];
+        const capacity = pipes.length * PIPE_SEGMENT_CAPACITY;
         const net = new PipeNetwork(
             first.id,
             chunkKeyAt(first.x, first.y),
@@ -368,8 +369,8 @@ export class PipeNetworkIndex extends AbstractSystem {
             pipes,
             tiles,
             fluidType,
-            amount,
-            pipes.length * PIPE_SEGMENT_CAPACITY,
+            Math.min(amount, capacity),
+            capacity,
             inputPorts,
             outEdges,
         );

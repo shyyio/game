@@ -48,7 +48,7 @@ export function joinOnTraces(engine, objectRefs) {
  */
 function getPinByObjectRef(engine, objectRef) {
     const eid = engine.placed.getEidByObjectRefOrNull(objectRef);
-    const type = engine.placed.getObjectTypeByTypeId(engine.placed.getObjectTypeIdByEid(eid));
+    const type = engine.placed.getObjectTypeByEid(eid);
     const position = engine.Position;
     return type.getSignalPinAt(position.x[eid], position.y[eid], position.direction[eid]);
 }

@@ -12,7 +12,7 @@ import {makeGameEngine, makeGame} from "@/test/ecsSim.js";
 import {GameAPI} from "@/sim/GameAPI.js";
 import {CapturingSession} from "@/test/CapturingSession.js";
 import {placeBelt, beltLaneAt} from "@/test/beltFixture.js";
-import {GateType, BeltType} from "@/mods/logistics/common/objectTypes.js";
+import {GateType, BeltType, BeltBendRightType} from "@/mods/logistics/common/objectTypes.js";
 import {SetGateOpenMessage} from "@/mods/logistics/common/messages.js";
 import {ObjectFieldsEvent, ObjectFieldsBatchEvent} from "@/common/ObjectEvents.js";
 import {PipeType} from "@/mods/fluids/common/objectTypes.js";
@@ -223,6 +223,22 @@ test("connecting a transport to an unconnected gate transforms its mode", async 
     engine.applyMessage(new CreateObjectMessage(BeltType.objectTypeId, 5, 4, Direction.UP));
     engine.tick();
     assert.equal(gateMode(engine, gate.eid), 0, "the coupled belt transformed the gate back");
+});
+
+test("the guard rejects a bend turning away in front of a gate piped from behind", async () => {
+    const engine = await makeGameEngine();
+    placePipe(engine, 5, 6);
+    placeGate(engine, 5, 5, Direction.UP);
+    engine.applyMessage(new CreateObjectMessage(BeltBendRightType.objectTypeId, 5, 4, Direction.RIGHT));
+    assert.equal(engine.space.getOwnerAt(5, 4, LAYER_SURFACE), null, "the conflicting bend was not placed");
+});
+
+test("the guard allows a bend whose input misses the gate beside it", async () => {
+    const engine = await makeGameEngine();
+    placePipe(engine, 5, 6);
+    placeGate(engine, 5, 5, Direction.UP);
+    engine.applyMessage(new CreateObjectMessage(BeltBendRightType.objectTypeId, 5, 4, Direction.UP));
+    assert.notEqual(engine.space.getOwnerAt(5, 4, LAYER_SURFACE), null, "the bend stands");
 });
 
 test("the guard rejects coupling one transport kind while the other side holds the other", async () => {

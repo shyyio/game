@@ -170,7 +170,7 @@ function isAlreadyPlacedAt(client, type, tileX, tileY, direction) {
  * @param {Set<number>} excludeIds
  * @returns {boolean}
  */
-function isOccupiedAt(client, tileX, tileY, layer, excludeIds) {
+export function isOccupiedAt(client, tileX, tileY, layer, excludeIds) {
     return client.objects.getObjectsAt(tileX, tileY, layer)
         .some(entry => !excludeIds.has(entry.id));
 }

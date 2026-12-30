@@ -18,6 +18,7 @@ const MAP_LINE_WIDTH = TILE_SIZE / 4;
 // How far off a line-drawn object's line, in world pixels, the pointer still counts as on it.
 export const LINE_HOVER_REACH = 10;
 const BOLD_SUFFIX = "-bold";
+const CONTINUED_SUFFIX = "-continued";
 // How much of a fluid's color its wash keeps.
 const WASH_STRENGTH = 0.4;
 const WHITE_CHANNEL = 0xff;
@@ -43,6 +44,15 @@ export function getWashedColor(color) {
  */
 export function getBoldTextureName(textureName) {
     return `${textureName}${BOLD_SUFFIX}`;
+}
+
+/**
+ * A line-drawn texture while a drawn line carries on from it: without its loose end's circle.
+ * @param {string} textureName
+ * @returns {string}
+ */
+export function getContinuedTextureName(textureName) {
+    return `${textureName}${CONTINUED_SUFFIX}`;
 }
 
 /**

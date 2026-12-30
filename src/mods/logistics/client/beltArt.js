@@ -4,6 +4,7 @@ import {
     TILE_SIZE,
     LANE_LIFT,
     LANE_LEVEL_BURIED,
+    LANE_LEVEL_SURFACE,
     LANE_LEVEL_ELEVATED_1,
     PAPER,
     WHITE,
@@ -20,6 +21,7 @@ import {
     getBeltShapes,
     getBeltShape,
     getBeltTextureName,
+    getBeltEndTextureName,
 } from "../common/constants.js";
 import {getBeltTypeByKind} from "../common/objectTypes.js";
 
@@ -34,6 +36,8 @@ const CHEVRON_HALF_WIDTH = 7;
 const VIA_RADIUS = 7;
 const VIA_DRILL_RADIUS = 2.5;
 const VIA_LINE_WIDTH = 2.5;
+const LOOSE_END_RADIUS = 9;
+const LOOSE_END_LINE_WIDTH = 3;
 // The paper band an elevated belt draws under itself, cutting the ground belt it passes over.
 export const ELEVATED_HALO_WIDTH = 14;
 // The via's slate faded into the paper, as if seen through the ground; its chevron less so.
@@ -82,7 +86,7 @@ export function collectBeltArt() {
     const entries = [];
     for (const shape of getBeltShapes()) {
         for (const hasChevron of [false, true]) {
-            const name = getBeltTextureName(shape.incoming, shape.direction, shape.kind, hasChevron);
+            const name = getBeltTextureName(shape.direction, shape.kind, hasChevron);
             entries.push(new DrawnTextureEntry(
                 name,
                 TILE_SIZE,
@@ -97,12 +101,20 @@ export function collectBeltArt() {
             ));
         }
     }
+    for (const level of [LANE_LEVEL_SURFACE, LANE_LEVEL_ELEVATED_1]) {
+        entries.push(new DrawnTextureEntry(
+            getBeltEndTextureName(level),
+            TILE_SIZE,
+            TILE_SIZE,
+            context => drawLooseEnd(context, getBeltLevelStyleByLevel(level).wireColor),
+        ));
+    }
     for (const kindEntry of BELT_KIND_ENTRIES) {
         entries.push(new DrawnTextureEntry(
             getBeltTypeByKind(kindEntry.kind).textureName,
             TILE_SIZE,
             TILE_SIZE,
-            context => drawBelt(context, getBeltShape(Direction.UP, Direction.UP, kindEntry.kind), true, PLAIN_WEIGHT),
+            context => drawBelt(context, getBeltShape(Direction.UP, kindEntry.kind), true, PLAIN_WEIGHT),
         ));
     }
     return entries;
@@ -123,6 +135,22 @@ export function getBeltLine(shape) {
             y: TILE_SIZE / 2 + LANE_LIFT.y * meanLevel,
         },
         end: getLaneEdgePoint(shape.direction, shape.outLevel),
+    };
+}
+
+/**
+ * Where a loose end's circle sits on a belt: on its line, just inside the tile.
+ * @param {BeltShapeEntry} shape
+ * @param {boolean} isTail
+ * @returns {Point} in tile pixels
+ */
+export function getLooseEndPoint(shape, isTail) {
+    const line = getBeltLine(shape);
+    const edge = isTail ? line.end : line.start;
+    const inset = (LOOSE_END_RADIUS + LOOSE_END_LINE_WIDTH / 2) / (TILE_SIZE / 2);
+    return {
+        x: edge.x + (line.center.x - edge.x) * inset,
+        y: edge.y + (line.center.y - edge.y) * inset,
     };
 }
 
@@ -210,6 +238,21 @@ function drawVia(context, point, color, weight) {
     context.beginPath();
     context.arc(point.x, point.y, VIA_DRILL_RADIUS, 0, 2 * Math.PI);
     context.fill();
+}
+
+/**
+ * A loose end's mark: an open ring.
+ * @param {CanvasRenderingContext2D} context
+ * @param {ThemedColor} color
+ */
+export function drawLooseEnd(context, color) {
+    context.fillStyle = WHITE.css;
+    context.strokeStyle = color.css;
+    context.lineWidth = LOOSE_END_LINE_WIDTH;
+    context.beginPath();
+    context.arc(TILE_SIZE / 2, TILE_SIZE / 2, LOOSE_END_RADIUS, 0, 2 * Math.PI);
+    context.fill();
+    context.stroke();
 }
 
 /**

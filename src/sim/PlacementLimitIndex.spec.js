@@ -22,6 +22,13 @@ const LimitedType = new ObjectType({
     initialPlacementLimit: LIMIT,
 });
 
+const VariantType = new ObjectType({
+    name: "LimitedObjectVariant",
+    geometry: "1x1",
+    label: "LimitedObject",
+    limitedType: LimitedType,
+});
+
 const FixtureBonus = new PlacementLimitBonusType("limit-fixture-bonus", "Fixture bonus", "LimitedObject", BONUS_AMOUNT);
 
 class LimitDeclaration extends AbstractModDeclaration {
@@ -31,7 +38,7 @@ class LimitDeclaration extends AbstractModDeclaration {
     }
 
     get objectTypes() {
-        return [LimitedType];
+        return [LimitedType, VariantType];
     }
 
     get placementLimitBonuses() {
@@ -56,6 +63,14 @@ test("a player's placed count of a type rises on spawn and falls on despawn", as
     assert.equal(engine.limits.getCountByPlayerRef(ALICE, LimitedType.objectTypeId), 2);
     engine.placed.despawn(eid);
     assert.equal(engine.limits.getCountByPlayerRef(ALICE, LimitedType.objectTypeId), 1);
+});
+
+test("a variant counts toward the limit of its limited type", async () => {
+    const engine = await makeGameEngine([new ModPackage(new LimitDeclaration())]);
+    spawnAt(engine, 0, ALICE);
+    engine.placed.spawn({objectTypeId: VariantType.objectTypeId, tileX: 1, tileY: 0, direction: Direction.UP, placedBy: ALICE});
+    assert.equal(engine.limits.getCountByPlayerRef(ALICE, LimitedType.objectTypeId), 2);
+    assert.equal(engine.limits.isAtLimit(ALICE, VariantType.objectTypeId), true);
 });
 
 test("placed counts rebuild from a deserialized snapshot", async () => {

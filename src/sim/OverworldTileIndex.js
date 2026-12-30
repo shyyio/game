@@ -125,8 +125,8 @@ export class OverworldTileIndex extends AbstractSystem {
         // Higher drawLayerIndex paints last, matching map-mode z-order; objectRef ties keep it
         // deterministic.
         const sorted = Array.from(eids).sort((a, b) => {
-            const layerA = this.placed.getObjectTypeByTypeId(this.placed.getObjectTypeIdByEid(a)).drawLayerIndex;
-            const layerB = this.placed.getObjectTypeByTypeId(this.placed.getObjectTypeIdByEid(b)).drawLayerIndex;
+            const layerA = this.placed.getObjectTypeByEid(a).drawLayerIndex;
+            const layerB = this.placed.getObjectTypeByEid(b).drawLayerIndex;
             if (layerA !== layerB) {
                 return layerA - layerB;
             }
@@ -142,7 +142,7 @@ export class OverworldTileIndex extends AbstractSystem {
         }
         let filled = 0;
         for (const eid of sorted) {
-            const type = this.placed.getObjectTypeByTypeId(this.placed.getObjectTypeIdByEid(eid));
+            const type = this.placed.getObjectTypeByEid(eid);
             if (!type.overworldVisible) {
                 continue;
             }

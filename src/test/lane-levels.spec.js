@@ -12,6 +12,7 @@ import {
     TestLaneUpType,
     TestLaneRampUpType,
     TestLaneElevatedType,
+    TestLaneElevatedBendLeftType,
     TestLaneRampDownType,
     ITEM_TYPE_TEST_CARGO,
     placeLane,
@@ -174,7 +175,7 @@ test("an elevated run bends", async () => {
     const engine = await setup();
     placeLane(engine, 1, 1, Direction.RIGHT, TestLaneRampUpType);
     placeLane(engine, 2, 1, Direction.RIGHT, TestLaneElevatedType);
-    placeLane(engine, 3, 1, Direction.UP, TestLaneElevatedType);
+    placeLane(engine, 3, 1, Direction.UP, TestLaneElevatedBendLeftType);
     placeLane(engine, 3, 0, Direction.UP, TestLaneRampDownType);
 
     assert.deepEqual(laneTiles(engine, getLaneRefAt(engine, 1, 1)), [[1, 1], [2, 1], [3, 1], [3, 0]]);
@@ -227,11 +228,9 @@ test("an elevated cell joining nothing is refused", async () => {
 
 test("an elevated cell stands where the cell ahead takes its flow", async () => {
     const engine = await setup();
-    placeLane(engine, 1, 1, Direction.RIGHT, TestLaneRampUpType);
-    placeLane(engine, 2, 1, Direction.RIGHT, TestLaneElevatedType);
+    placeLane(engine, 2, 1, Direction.RIGHT, TestLaneRampDownType);
 
-    // Parented by nothing, but its output meets the run beside it.
-    assert.notEqual(placeLane(engine, 2, 0, Direction.DOWN, TestLaneElevatedType), NO_EID, "the joining cell stands");
+    assert.notEqual(placeLane(engine, 1, 1, Direction.RIGHT, TestLaneElevatedType), NO_EID, "the joining cell stands");
 });
 
 // One layer per unsplit level, so two elevated cells cannot share a tile; crossing needs a level of

@@ -21,7 +21,7 @@ test("every placed port round-trips through the sim's edge index", async () => {
     for (const type of engine.modRegistry.objectTypes) {
         for (const direction of DIRECTIONS) {
             for (const portKind of PORT_KINDS) {
-                for (const port of type.getActivePortsByKind(portKind)) {
+                for (const port of type[portKind]) {
                     const placed = portAt(port, ORIGIN_X, ORIGIN_Y, direction);
                     const eid = engine.ports.getOrCreatePortEidAt(placed.x, placed.y, placed.direction);
 
@@ -45,7 +45,7 @@ test("one edgeKey means one port eid", async () => {
     for (const type of engine.modRegistry.objectTypes) {
         for (const direction of DIRECTIONS) {
             for (const portKind of PORT_KINDS) {
-                for (const port of type.getActivePortsByKind(portKind)) {
+                for (const port of type[portKind]) {
                     const placed = portAt(port, ORIGIN_X, ORIGIN_Y, direction);
                     const key = edgeKey(placed.x, placed.y, placed.direction);
                     const eid = engine.ports.getOrCreatePortEidAt(placed.x, placed.y, placed.direction);

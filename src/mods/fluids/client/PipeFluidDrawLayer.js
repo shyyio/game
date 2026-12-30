@@ -2,6 +2,7 @@ import {
     AbstractChunkedDrawLayer,
     Graphics,
     TILE_SIZE,
+    DIRECTIONS,
     BUS_LINE_WIDTH,
     EMPTY,
     getWashedColor,
@@ -35,18 +36,33 @@ class PipeFillSprite {
         this.chunkKey = chunkKey;
         this.fluidType = EMPTY;
         this.fraction = 0;
+        /** @type {Direction[]} */
+        this.sides = [];
+        // Whether anything it may join changed since the sides were resolved.
+        this.areSidesStale = true;
         this.graphics = new Graphics();
     }
 }
 
 /**
  * Fluid-fill overlay per pipe tile, off the shared cache; the derived ObjectDrawLayer draws the
- * sprites, this layer only the fill the client mod fans out per network.
+ * sprites, this layer only the fill of each one's network.
  */
 export class PipeFluidDrawLayer extends AbstractChunkedDrawLayer {
 
-    constructor() {
+    /**
+     * @param {PipeNetworkCache} networks
+     */
+    constructor(networks) {
         super();
+        this._networks = networks;
+        // Whether a network changed since the last tick.
+        this._areLevelsStale = false;
+        /**
+         * The chunks that mounted or hold a fill with stale sides since the last tick.
+         * @type {Set<number>}
+         */
+        this._staleFillChunks = new Set();
         /**
          * Pipe id -> its fill.
          * @type {Map<number, PipeFillSprite>}
@@ -64,11 +80,35 @@ export class PipeFluidDrawLayer extends AbstractChunkedDrawLayer {
     }
 
     /**
+     * @returns {void}
+     */
+    markLevelsStale() {
+        this._areLevelsStale = true;
+    }
+
+    tick(frame, deltaMS, visibleChunks) {
+        for (const chunkKey of this._mounted) {
+            if (this._areLevelsStale || this._staleFillChunks.has(chunkKey)) {
+                this._rebuildFills(chunkKey);
+            }
+        }
+        this._areLevelsStale = false;
+        this._staleFillChunks.clear();
+        super.tick(frame, deltaMS, visibleChunks);
+    }
+
+    _onChunkMounted(chunkKey) {
+        this._staleFillChunks.add(chunkKey);
+        super._onChunkMounted(chunkKey);
+    }
+
+    /**
      * Mirrors a set pipe entry into an empty fill graphic.
      * @param {CacheEntry} entry
      * @returns {void}
      */
     onCacheSet(entry) {
+        this._markSidesStaleAround([entry]);
         if (!isPipeType(entry.data.type)) {
             return;
         }
@@ -76,6 +116,7 @@ export class PipeFluidDrawLayer extends AbstractChunkedDrawLayer {
         const fill = new PipeFillSprite(entry.id, entry.tileX, entry.tileY, entry.chunkKey);
         fill.graphics.visible = !this._isReplacedByPreview(fill);
         this._fills.set(entry.id, fill);
+        this._staleFillChunks.add(fill.chunkKey);
         getOrAdd(this._fillsByChunk, fill.chunkKey, () => new Set()).add(fill);
         this._node(fill.chunkKey).sprites.addChild(fill.graphics);
         this._memberAdded(fill.chunkKey);
@@ -86,6 +127,7 @@ export class PipeFluidDrawLayer extends AbstractChunkedDrawLayer {
      * @returns {void}
      */
     onCacheRemove(entry) {
+        this._markSidesStaleAround([entry]);
         if (isPipeType(entry.data.type)) {
             this.removePipe(entry.id);
         }
@@ -98,6 +140,12 @@ export class PipeFluidDrawLayer extends AbstractChunkedDrawLayer {
      * @returns {void}
      */
     onCachePreviewChange(previous, preview) {
+        this._markSidesStaleAround([
+            ...previous.getPlacedEntries(),
+            ...preview.getPlacedEntries(),
+            ...previous.getReplacedEntries(),
+            ...preview.getReplacedEntries(),
+        ]);
         for (const id of [...previous.getReplacedIds(), ...preview.getReplacedIds()]) {
             const fill = this._fills.get(id);
             if (fill !== undefined) {
@@ -105,6 +153,37 @@ export class PipeFluidDrawLayer extends AbstractChunkedDrawLayer {
                 this._dirtyChunks.add(fill.chunkKey);
             }
         }
+    }
+
+    /**
+     * Marks the sides of the pipes on and beside the entries' cells stale.
+     * @private
+     * @param {(CacheEntry|ObjectPreviewEntry)[]} entries
+     * @returns {void}
+     */
+    _markSidesStaleAround(entries) {
+        for (const cell of entries.flatMap(entry => entry.cells)) {
+            this._markSidesStaleAt(cell.x, cell.y);
+            for (const side of DIRECTIONS) {
+                this._markSidesStaleAt(cell.x + Direction.dx(side), cell.y + Direction.dy(side));
+            }
+        }
+    }
+
+    /**
+     * @private
+     * @param {number} tileX
+     * @param {number} tileY
+     * @returns {void}
+     */
+    _markSidesStaleAt(tileX, tileY) {
+        const pipe = this.cache.getObjectByTypeAtOrNull(tileX, tileY, PipeType);
+        if (pipe === null || !this._fills.has(pipe.id)) {
+            return;
+        }
+        const fill = this._fills.get(pipe.id);
+        fill.areSidesStale = true;
+        this._staleFillChunks.add(fill.chunkKey);
     }
 
     /**
@@ -133,21 +212,34 @@ export class PipeFluidDrawLayer extends AbstractChunkedDrawLayer {
     }
 
     /**
-     * Sets one pipe tile's fill; fraction 0 clears it.
-     * @param {number} id
-     * @param {number} fluidType
-     * @param {number} fraction - fill level in [0, 1]
+     * Brings a chunk's fills up to date with their networks and neighbors, redrawing those that
+     * changed.
+     * @private
+     * @param {number} chunkKey
      * @returns {void}
      */
-    setFluid(id, fluidType, fraction) {
-        const fill = this._fills.get(id);
-        if (fill === undefined) {
+    _rebuildFills(chunkKey) {
+        const fills = this._fillsByChunk.get(chunkKey);
+        if (fills === undefined) {
             return;
         }
-        fill.fluidType = fluidType;
-        fill.fraction = fraction;
-        this._drawFill(fill);
-        this._dirtyChunks.add(fill.chunkKey);
+        for (const fill of fills) {
+            const {fluidType, fraction} = this._networks.getFillByPipeId(fill.id);
+            let sides = fill.sides;
+            if (fill.areSidesStale) {
+                fill.areSidesStale = false;
+                sides = PipeType.getLineSidesAt(this.cache.getPreviewView(), fill.tileX, fill.tileY, Direction.UP, null);
+            }
+            const isUnchanged = fluidType === fill.fluidType && fraction === fill.fraction && sides.join() === fill.sides.join();
+            if (isUnchanged) {
+                continue;
+            }
+            fill.fluidType = fluidType;
+            fill.fraction = fraction;
+            fill.sides = sides;
+            this._drawFill(fill);
+            this._dirtyChunks.add(chunkKey);
+        }
     }
 
     /**
@@ -168,7 +260,7 @@ export class PipeFluidDrawLayer extends AbstractChunkedDrawLayer {
         const centerY = (fill.tileY + 0.5) * TILE_SIZE;
         const half = TILE_SIZE / 2;
         graphics.circle(centerX, centerY, width / 2);
-        for (const side of PipeType.getLineSidesAt(this.cache.getPreviewView(), fill.tileX, fill.tileY, Direction.UP, null)) {
+        for (const side of fill.sides) {
             const edgeX = centerX + Direction.dx(side) * half;
             const edgeY = centerY + Direction.dy(side) * half;
             if (Direction.dx(side) === 0) {
@@ -195,7 +287,7 @@ export class PipeFluidDrawLayer extends AbstractChunkedDrawLayer {
             if (fill.fraction <= 0 || this._isReplacedByPreview(fill)) {
                 continue;
             }
-            traceMapLine(graphics, fill.tileX, fill.tileY, PipeType.getLineSidesAt(this.cache.getPreviewView(), fill.tileX, fill.tileY, Direction.UP, null));
+            traceMapLine(graphics, fill.tileX, fill.tileY, fill.sides);
             graphics.fill(fluidColor(fill.fluidType));
         }
     }

@@ -87,6 +87,17 @@ export class AbstractClientMod {
     }
 
     /**
+     * The tool placing one of this mod's object types in its derived tool's stead, or null to
+     * derive it.
+     * @param {ObjectType} type
+     * @param {Client} client
+     * @returns {AbstractTool|null}
+     */
+    createObjectToolOrNull(type, client) {
+        return null;
+    }
+
+    /**
      * The settings-menu categories this mod contributes; every control key must be a registered
      * client-writable player setting.
      * @param {Client} client

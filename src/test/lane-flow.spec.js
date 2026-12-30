@@ -1,7 +1,7 @@
 import {EMPTY} from "@/sim/AbstractComponent.js";
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {Direction, LAYER_SURFACE} from "@/common/constants.js";
+import {Direction} from "@/common/constants.js";
 import {ModPackage} from "@/common/ModPackage.js";
 import {makeGameEngine, ProbeSystem} from "@/test/ecsSim.js";
 import {CreateObjectMessage} from "@/common/CoreMessages.js";
@@ -11,8 +11,8 @@ import {
     ITEM_TYPE_TEST_CARGO,
     ITEM_TYPE_TEST_CARGO_B,
     ITEM_TYPE_TEST_FLUID,
+    TestLaneBendLeftType,
     placeLane,
-    deleteLane,
     getLaneRefAt,
     itemCells,
 } from "@/test/laneFixture.js";
@@ -53,11 +53,10 @@ test("a lane carries fed items to its output port one slot per tick", async () =
     assert.deepEqual(stream, [EMPTY, EMPTY, EMPTY, EMPTY, EMPTY, CARGO, CARGO, EMPTY, EMPTY, EMPTY]);
 });
 
-// A lane bending out of a producer's output takes its parent on its flank edge, not its straight one.
-test("a lane head ingests a producer parenting its flank", async () => {
+test("a bend heading a lane ingests from the producer on its flank", async () => {
     const engine = await setup();
     placeLane(engine, 5, 4, Direction.UP);
-    placeLane(engine, 5, 5, Direction.UP);
+    placeLane(engine, 5, 5, Direction.UP, TestLaneBendLeftType);
     const producerOut = placeProducer(engine, 4, 5, Direction.RIGHT);
     engine.ports.setItem(producerOut, CARGO);
 
@@ -71,40 +70,12 @@ test("a lane head ingests a producer parenting its flank", async () => {
     assert.equal(itemCells(engine), 1, "the item rides the lane");
 });
 
-// A lane has one input, its head's parent edge; every other port on the head is inert. An older
-// machine on the flank of a head whose newer parent cell lies across the seam backs up, and becomes
-// the parent only once that cell is gone.
-test("an older machine on the flank of a head with a parent cell is inert until that cell is deleted", async () => {
-    const engine = await setup();
-    const producerOut = placeProducer(engine, -1, 63, Direction.RIGHT);
-    placeLane(engine, 0, 63, Direction.UP); // chunk 0: the head, fed across the seam
-    placeLane(engine, 0, 64, Direction.UP); // chunk 1: its parent
-    engine.ports.setItem(producerOut, CARGO);
-    const head = getLaneRefAt(engine, 0, 63);
-    assert.equal(engine.lanes.getParentEdgeByCellEid(engine.placed.getEidAt(0, 63, LAYER_SURFACE)), Direction.UP, "fed from behind");
-
-    for (let i = 0; i < 8; i += 1) {
-        engine.tick();
-    }
-    assert.equal(engine.ports.getItemByPortEid(producerOut), CARGO, "the flank parent waits: the head's input is the seam");
-    assert.equal(engine.lanes.getItemCountByLaneRef(head), 0);
-
-    deleteLane(engine, 0, 64);
-
-    for (let i = 0; i < 8; i += 1) {
-        engine.tick();
-    }
-    assert.equal(engine.ports.getItemByPortEid(producerOut), EMPTY, "with nothing behind it, the machine is the parent");
-    assert.equal(engine.lanes.getParentEdgeByCellEid(engine.placed.getEidAt(0, 63, LAYER_SURFACE)), Direction.RIGHT);
-});
-
-// An older parent dead-ending into the flank of a cell a newer belt continues mid-lane backs up.
-test("an older parent into a mid-lane cell's flank backs up", async () => {
+test("a producer into a straight cell's flank backs up", async () => {
     const engine = await setup();
     const producerOut = placeProducer(engine, 4, 5, Direction.RIGHT);
     placeLane(engine, 5, 4, Direction.UP);
     placeLane(engine, 5, 5, Direction.UP);
-    placeLane(engine, 5, 6, Direction.UP); // (5,5) is now mid-lane
+    placeLane(engine, 5, 6, Direction.UP);
     engine.ports.setItem(producerOut, CARGO);
 
     for (let i = 0; i < 8; i += 1) {

@@ -26,7 +26,7 @@ export const ITEM_TYPE_TEST_CARGO = 950;
 export const ITEM_TYPE_TEST_CARGO_B = 951;
 export const ITEM_TYPE_TEST_FLUID = 952;
 
-// A lane cell's own edges: the two flanks and the straight back input, and the output past the tile.
+// The edge a lane cell takes flow over: a flank for a bend, the back otherwise.
 const PORT_INPUT_LEFT = new PortDefinition("inputPortLeft", {x: 0, y: 0, direction: Direction.RIGHT});
 const PORT_INPUT_BACK = new PortDefinition("inputPortBack", {x: 0, y: 0, direction: Direction.UP});
 const PORT_INPUT_RIGHT = new PortDefinition("inputPortRight", {x: 0, y: 0, direction: Direction.LEFT});
@@ -39,7 +39,27 @@ export const TestLaneType = new ObjectType({
     label: "Test Lane",
     conveys: CONVEYS_ITEM,
     placement: new PlacementRule({isConveyor: true}),
-    inputPorts: [PORT_INPUT_LEFT, PORT_INPUT_BACK, PORT_INPUT_RIGHT],
+    inputPorts: [PORT_INPUT_BACK],
+    outputPorts: [PORT_OUTPUT],
+    behavior: new LaneBehavior({}),
+});
+
+export const TestLaneBendLeftType = new ObjectType({
+    name: "TestLaneBendLeft",
+    geometry: "1x1",
+    label: "Test Lane Bend Left",
+    conveys: CONVEYS_ITEM,
+    inputPorts: [PORT_INPUT_LEFT],
+    outputPorts: [PORT_OUTPUT],
+    behavior: new LaneBehavior({}),
+});
+
+export const TestLaneBendRightType = new ObjectType({
+    name: "TestLaneBendRight",
+    geometry: "1x1",
+    label: "Test Lane Bend Right",
+    conveys: CONVEYS_ITEM,
+    inputPorts: [PORT_INPUT_RIGHT],
     outputPorts: [PORT_OUTPUT],
     behavior: new LaneBehavior({}),
 });
@@ -84,13 +104,22 @@ export const TestLaneRampUpType = new ObjectType({
     behavior: new LaneBehavior({outLevel: LANE_LEVEL_ELEVATED_1}),
 });
 
-// Elevated cells bend, so they take the flanks a surface cell takes.
 export const TestLaneElevatedType = new ObjectType({
     name: "TestLaneElevated",
     geometry: "1x1",
     label: "Test Lane Elevated",
     conveys: CONVEYS_ITEM,
-    inputPorts: [PORT_INPUT_LEFT, PORT_INPUT_BACK, PORT_INPUT_RIGHT],
+    inputPorts: [PORT_INPUT_BACK],
+    outputPorts: [PORT_OUTPUT],
+    behavior: new LaneBehavior({inLevel: LANE_LEVEL_ELEVATED_1, outLevel: LANE_LEVEL_ELEVATED_1}),
+});
+
+export const TestLaneElevatedBendLeftType = new ObjectType({
+    name: "TestLaneElevatedBendLeft",
+    geometry: "1x1",
+    label: "Test Lane Elevated Bend Left",
+    conveys: CONVEYS_ITEM,
+    inputPorts: [PORT_INPUT_LEFT],
     outputPorts: [PORT_OUTPUT],
     behavior: new LaneBehavior({inLevel: LANE_LEVEL_ELEVATED_1, outLevel: LANE_LEVEL_ELEVATED_1}),
 });
@@ -120,6 +149,9 @@ export class LaneFixtureDeclaration extends AbstractModDeclaration {
             TestLaneRampUpType,
             TestLaneElevatedType,
             TestLaneRampDownType,
+            TestLaneBendLeftType,
+            TestLaneBendRightType,
+            TestLaneElevatedBendLeftType,
         ];
     }
 

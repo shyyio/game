@@ -57,6 +57,8 @@ export {
     CONVEYS_FLUID,
     isPortConnecting, // whether two ports meeting on an edge connect
 } from "@/common/ObjectType.js";
+// A one-tile type drawn as a line joining its own kind, such as a pipe.
+export {JoinedLineObjectType, getSidesByMask} from "@/common/JoinedLineObjectType.js";
 
 // Component+system bundles a declaration plugs into an ObjectType's `behavior` slot; the engine's
 // PlacedObjectIndex host derives the whole entity lifecycle from them. The base class and the empty

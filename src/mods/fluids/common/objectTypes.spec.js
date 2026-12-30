@@ -115,3 +115,24 @@ test("a pipe draws no arm toward a pipe the preview replaces", () => {
 
     assert.equal(PipeType.getTextureNameAt(cache.getPreviewView(), 5, 5, Direction.UP, null), "object/Pipe/0");
 });
+
+test("a pipe's line is every pipe joined to it, branches and all", () => {
+    const cache = new ObjectsView(null);
+    placeObjectInCache(cache, {id: 1, type: PipeType, tileX: 5, tileY: 5, direction: Direction.UP});
+    placeObjectInCache(cache, {id: 2, type: PipeType, tileX: 6, tileY: 5, direction: Direction.UP});
+    placeObjectInCache(cache, {id: 3, type: PipeType, tileX: 7, tileY: 5, direction: Direction.UP});
+    placeObjectInCache(cache, {id: 4, type: PipeType, tileX: 6, tileY: 6, direction: Direction.UP});
+    placeObjectInCache(cache, {id: 5, type: MachineType, tileX: 8, tileY: 5, direction: Direction.UP});
+    placeObjectInCache(cache, {id: 6, type: PipeType, tileX: 10, tileY: 5, direction: Direction.UP});
+
+    const line = PipeType.collectLineEntries(cache, cache.get(1));
+    assert.deepEqual(line.map(entry => entry.id).sort(), [1, 2, 3, 4]);
+});
+
+test("a pipe's port sides are the ones an object joins it at", () => {
+    const cache = new ObjectsView(null);
+    placeObjectInCache(cache, {id: 1, type: PipeType, tileX: 5, tileY: 4, direction: Direction.UP});
+    placeObjectInCache(cache, {id: 2, type: MachineType, tileX: 6, tileY: 5, direction: Direction.UP});
+
+    assert.deepEqual(PipeType.getPortSidesAt(cache, 5, 5), [Direction.RIGHT]);
+});

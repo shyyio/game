@@ -20,7 +20,7 @@ const LABEL_TEXT_SIZE = 15;
 export class NetworkDebugDrawLayer extends AbstractDebugDrawLayer {
 
     /**
-     * @param {Map<number, number[]>} networkParts - shared network id -> member pipe ids, owned by FluidsClientMod
+     * @param {Map<number, Set<number>>} networkParts - shared network id -> member pipe ids, owned by FluidsClientMod
      * @param {Map<number, {fluidType: number, amount: number}>} fluidByNetwork - shared fluid state, same owner
      * @param {number} segmentCapacity - units one pipe segment buffers
      */
@@ -67,11 +67,11 @@ export class NetworkDebugDrawLayer extends AbstractDebugDrawLayer {
     /**
      * @private
      * @param {number} networkId
-     * @param {number[]} parts - member pipe ids
+     * @param {Set<number>} parts - member pipe ids
      * @returns {void}
      */
     _drawNetwork(networkId, parts) {
-        const entries = parts.map(id => this.cache.get(id));
+        const entries = Array.from(parts, id => this.cache.get(id));
         // A pipe left the viewport (or was just deleted): wait for the next recalc.
         if (entries.length === 0 || entries.some(entry => entry === null)) {
             return;
@@ -91,7 +91,7 @@ export class NetworkDebugDrawLayer extends AbstractDebugDrawLayer {
             amount = fluid.amount;
         }
         const label = new Text({
-            text: `${networkId}: ${amount}/${parts.length * this._segmentCapacity}`,
+            text: `${networkId}: ${amount}/${parts.size * this._segmentCapacity}`,
             style: {
                 fontFamily: GAME_FONT,
                 fontSize: LABEL_TEXT_SIZE,

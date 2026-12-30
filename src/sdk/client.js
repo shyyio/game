@@ -38,6 +38,7 @@ export {
     LINE_HOVER_REACH,
     traceMapLine,
     getBoldTextureName,
+    getContinuedTextureName,
     getWashedColor,
     getDistanceToSegment,
     isPointOnLine,
@@ -112,7 +113,19 @@ export {
     BLOCKED_REASON_CANNOT_BUILD_HERE,
     BLOCKED_REASON_OCCUPIED,
     BLOCKED_REASON_CROSSES_CHUNK,
+    BLOCKED_REASON_NO_ROOM,
 } from "@/client/input/placementBlockedReasons.js";
+// A line drawn between two clicks: the ways it may run, its placement as one action, and the base
+// tools drawing it and selecting its segments.
+export {collectLineRoutes, getCrossAxis, getPointAlong, getStepDirection, getTilesBetween} from "@/client/input/lineRoutes.js";
+export {buildLinePlacement, showLinePlacement} from "@/client/input/linePlacement.js";
+export {AbstractLineTool, LOOSE_END_REACH, getNearestSide} from "@/client/input/AbstractLineTool.js";
+export {AbstractLineSelectionTool, LineAnchorEntry, getAxisByPoint} from "@/client/input/AbstractLineSelectionTool.js";
+export {AbstractLineGhostLayer} from "@/client/layers/AbstractLineGhostLayer.js";
+// The same for a JoinedLineObjectType, whole but for its selection tool's id.
+export {JoinedLineTool} from "@/client/input/JoinedLineTool.js";
+export {JoinedLineSelectionTool} from "@/client/input/JoinedLineSelectionTool.js";
+export {JoinedLineGhostLayer} from "@/client/layers/JoinedLineGhostLayer.js";
 // The derived-default tap-to-place tool (with center-lock); knobs come from the type's PlacementRule.
 export {ObjectTool} from "@/client/input/ObjectTool.js";
 // The shared pointer singleton; ghost layers read `currentX`/`currentY` (world coordinates) to float on the cursor.

@@ -29,10 +29,10 @@ class UndoEntry {
 
 /**
  * Placed objects as a blueprint anchored on world tile 0,0.
- * @param {CacheEntry[]} objects
+ * @param {(CacheEntry|ObjectPreviewEntry)[]} objects
  * @returns {Blueprint}
  */
-function buildWorldBlueprint(objects) {
+export function buildWorldBlueprint(objects) {
     return new Blueprint(objects.map(object => new BlueprintEntry(object.data.type.objectTypeId, object.tileX, object.tileY, object.data.direction)));
 }
 

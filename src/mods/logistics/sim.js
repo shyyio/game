@@ -113,7 +113,7 @@ export class LogisticsSimMod extends AbstractSimMod {
         if (eid === null) {
             return;
         }
-        const type = engine.placed.getObjectTypeByTypeId(engine.placed.getObjectTypeIdByEid(eid));
+        const type = engine.placed.getObjectTypeByEid(eid);
         if (type === undefined || !isTerminalType(type)) {
             return;
         }
@@ -184,7 +184,7 @@ export class LogisticsSimMod extends AbstractSimMod {
         if (eid === null) {
             return;
         }
-        const type = engine.placed.getObjectTypeByTypeId(engine.placed.getObjectTypeIdByEid(eid));
+        const type = engine.placed.getObjectTypeByEid(eid);
         if (type === undefined || !isTerminalType(type)) {
             return;
         }

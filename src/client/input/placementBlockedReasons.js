@@ -3,6 +3,7 @@ export const BLOCKED_REASON_CANNOT_BUILD_HERE = "Can't build here";
 export const BLOCKED_REASON_OCCUPIED = "Tile occupied";
 export const BLOCKED_REASON_CROSSES_CHUNK = "Crosses a chunk edge";
 export const BLOCKED_REASON_OFF_RESOURCE_PATCH = "Needs a resource patch";
+export const BLOCKED_REASON_NO_ROOM = "No room";
 
 /**
  * @param {ObjectType} type

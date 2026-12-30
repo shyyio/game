@@ -5,7 +5,7 @@ import {OwnPlacedCountEvent, PlacementLimitBonusGrantedEvent} from "@/common/Pla
 export const PLACEMENT_LIMIT_BONUS_TABLE = "PlacementLimitBonus";
 
 /**
- * How many objects of each type every player has placed, kept from the spawn and despawn
+ * How many objects of each limited type every player has placed, its variants included, kept from the spawn and despawn
  * lifecycle and rebuilt from the PlacedObject column on load, and the bonuses granted to each
  * player over the types' initial limits.
  */
@@ -58,10 +58,12 @@ export class PlacementLimitIndex extends AbstractSystem {
      * @returns {boolean}
      */
     isAtLimit(playerRef, objectTypeId) {
-        if (this.engine.modRegistry.getObjectTypeByTypeId(objectTypeId).initialPlacementLimit === null) {
+        const {limitedType} = this.engine.modRegistry.getObjectTypeByTypeId(objectTypeId);
+        if (limitedType === null) {
             return false;
         }
-        return this.getCountByPlayerRef(playerRef, objectTypeId) >= this.getLimitByPlayerRef(playerRef, objectTypeId);
+        const limitedTypeId = limitedType.objectTypeId;
+        return this.getCountByPlayerRef(playerRef, limitedTypeId) >= this.getLimitByPlayerRef(playerRef, limitedTypeId);
     }
 
     /**
@@ -192,14 +194,15 @@ export class PlacementLimitIndex extends AbstractSystem {
         const placedBy = objects.store.placedBy;
         const objectTypeIds = objects.store.objectTypeId;
         for (let row = 0; row < objects.count; row += 1) {
-            if (placedBy[row] !== PLAYER_REF_NONE) {
-                this._addToCount(placedBy[row], objectTypeIds[row], 1);
+            const {limitedType} = this.engine.modRegistry.getObjectTypeByTypeId(objectTypeIds[row]);
+            if (placedBy[row] !== PLAYER_REF_NONE && limitedType !== null) {
+                this._addToCount(placedBy[row], limitedType.objectTypeId, 1);
             }
         }
     }
 
     /**
-     * Counts a player's spawn or despawn and tells their sessions the count of a limited type.
+     * Counts a player's spawn or despawn of a limited type and tells their sessions the count.
      * @private
      * @param {number} eid
      * @param {number} delta
@@ -210,11 +213,12 @@ export class PlacementLimitIndex extends AbstractSystem {
         if (playerRef === PLAYER_REF_NONE) {
             return;
         }
-        const objectTypeId = this.placed.getObjectTypeIdByEid(eid);
-        const count = this._addToCount(playerRef, objectTypeId, delta);
-        if (this.engine.modRegistry.getObjectTypeByTypeId(objectTypeId).initialPlacementLimit !== null) {
-            this.engine.emitPlayerEvent(playerRef, new OwnPlacedCountEvent(objectTypeId, count));
+        const {limitedType} = this.engine.modRegistry.getObjectTypeByTypeId(this.placed.getObjectTypeIdByEid(eid));
+        if (limitedType === null) {
+            return;
         }
+        const count = this._addToCount(playerRef, limitedType.objectTypeId, delta);
+        this.engine.emitPlayerEvent(playerRef, new OwnPlacedCountEvent(limitedType.objectTypeId, count));
     }
 
     /**

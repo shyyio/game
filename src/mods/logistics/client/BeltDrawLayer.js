@@ -13,7 +13,7 @@ import {
     VIA,
     ELEVATED_WIRE,
 } from "@spup/sdk/client";
-import {getBeltTextureName} from "../common/constants.js";
+import {getBeltTextureName, getBeltEndTextureName} from "../common/constants.js";
 
 // Map-mode fills a chunk's belts draw, one pass per color.
 const BELT_MAP_COLORS = [
@@ -23,7 +23,7 @@ const BELT_MAP_COLORS = [
 ];
 
 /**
- * Draws the belts of one level, each in its own travel and with the chevron the belt cache gave it.
+ * Draws the belts of one level, each in its own shape and with the chevron the belt cache gave it.
  */
 export class BeltDrawLayer extends AbstractChunkedDrawLayer {
 
@@ -118,8 +118,9 @@ export class BeltDrawLayer extends AbstractChunkedDrawLayer {
         this._dirtyChunks.delete(chunkKey);
         const batch = new StampBatch();
         const origin = chunkOrigin(chunkKey);
-        for (const belt of this._getDrawnBeltsByChunkKey(chunkKey)) {
-            let textureName = getBeltTextureName(this._belts.getDrawnIncomingByBelt(belt), belt.direction, belt.type, this._belts.hasChevron(belt.id));
+        const belts = this._getDrawnBeltsByChunkKey(chunkKey);
+        for (const belt of belts) {
+            let textureName = getBeltTextureName(belt.direction, belt.type, this._belts.hasChevron(belt.id));
             if (this._boldBelts.has(belt.id)) {
                 textureName = getBoldTextureName(textureName);
             }
@@ -129,6 +130,17 @@ export class BeltDrawLayer extends AbstractChunkedDrawLayer {
                 (belt.y - origin.y + 0.5) * TILE_SIZE,
                 0,
             );
+        }
+        for (const belt of belts) {
+            for (const end of this._belts.getShownLooseEndsByBeltId(belt.id)) {
+                const point = end.getLocalPoint();
+                batch.addArt(
+                    this.stampCache.get(getBeltEndTextureName(end.level)),
+                    (belt.x - origin.x) * TILE_SIZE + point.x,
+                    (belt.y - origin.y) * TILE_SIZE + point.y,
+                    0,
+                );
+            }
         }
         this._showStamps(chunkKey, batch);
     }
@@ -144,7 +156,7 @@ export class BeltDrawLayer extends AbstractChunkedDrawLayer {
         for (const color of BELT_MAP_COLORS) {
             for (const belt of belts) {
                 if (belt.mapColor === color) {
-                    traceMapLine(graphics, belt.x, belt.y, [Direction.invert(this._belts.getDrawnIncomingByBelt(belt)), belt.direction]);
+                    traceMapLine(graphics, belt.x, belt.y, [Direction.invert(belt.incoming), belt.direction]);
                 }
             }
             graphics.fill(color.color);

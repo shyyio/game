@@ -44,6 +44,8 @@ import {ResourcePatchDrawLayer} from "@/client/layers/ResourcePatchDrawLayer.js"
 import {ResourcePatchIndex} from "@/common/ResourcePatchIndex.js";
 import {WorldNoise} from "@/common/WorldNoise.js";
 import {DotGridLayer} from "@/client/layers/DotGridLayer.js";
+import {LineHaloLayer} from "@/client/layers/LineHaloLayer.js";
+import {LineDragArrowLayer} from "@/client/layers/LineDragArrowLayer.js";
 import {PlacementFeedbackLayer} from "@/client/layers/PlacementFeedbackLayer.js";
 import {MarqueeLayer} from "@/client/layers/MarqueeLayer.js";
 import {BlueprintGhostLayer} from "@/client/layers/BlueprintGhostLayer.js";
@@ -146,6 +148,8 @@ class ToolFacingCache {
 // the elevated belts (25).
 const ITEM_LAYER_INDEX = 15;
 const ELEVATED_ITEM_LAYER_INDEX = 26;
+const LINE_HALO_LAYER_INDEX = 8;
+const ELEVATED_LINE_HALO_LAYER_INDEX = 24;
 
 // Rejection notices per ClaimResult; OK stays silent (the border appearing is the feedback).
 const CLAIM_RESULT_NOTICES = {
@@ -290,7 +294,9 @@ export class Client {
         this.toolPreview = new ToolPreviewCache();
         this.blueprintTool = new BlueprintTool(this);
         // Paste has no tile: copying or cutting switches to it.
-        this._coreTools = [new EraserTool(this), new CopyTool(this), new CutTool(this)];
+        this.copyTool = new CopyTool(this);
+        this.cutTool = new CutTool(this);
+        this._coreTools = [new EraserTool(this), this.copyTool, this.cutTool];
         // Shared placement facing, so orientation persists across tool switches.
         this.toolRotation = new ToolFacingCache();
     }
@@ -315,6 +321,11 @@ export class Client {
         this.itemInspectLayer = new ItemInspectLayer(this.itemLayer, this.elevatedItemLayer, this.inspectLayer);
         // Shared placement-feedback layer, driven by whichever tool is active.
         this.placementFeedbackLayer = new PlacementFeedbackLayer();
+        // The band along the selected stretch of a line, one under the ground belts and one under the
+        // elevated belts, and the arrow it drags by.
+        this.lineHaloLayer = new LineHaloLayer(LINE_HALO_LAYER_INDEX);
+        this.elevatedLineHaloLayer = new LineHaloLayer(ELEVATED_LINE_HALO_LAYER_INDEX);
+        this.lineDragArrowLayer = new LineDragArrowLayer();
         // The copy tool's selection rectangle.
         this.marqueeLayer = new MarqueeLayer(this.placementFeedbackLayer);
         // The paste tool's ghost, one sprite per blueprint entry.
@@ -359,9 +370,9 @@ export class Client {
         // The derived client surface (draw layer + ghost + tool) of every behavior-driven type;
         // bespokeClient types (belts) bring their own through their client mod.
         this.bundles = this._buildBundles();
-        // The line-drawn object hover draws bold, and the bundle whose layer draws it.
+        // The line-drawn object whose line hover draws bold, and the bundle whose layer draws it.
         this._boldBundle = null;
-        this._boldObjectId = null;
+        this._boldEntry = null;
         for (const bundle of this.bundles) {
             this.drawLayerRegistry.add(bundle.drawLayer);
             this.drawLayerRegistry.add(bundle.ghostLayer);
@@ -393,6 +404,9 @@ export class Client {
         this.drawLayerRegistry.add(this.gridDrawLayer);
         this.drawLayerRegistry.add(this.resourcePatchLayer);
         this.drawLayerRegistry.add(this.placementFeedbackLayer);
+        this.drawLayerRegistry.add(this.lineHaloLayer);
+        this.drawLayerRegistry.add(this.elevatedLineHaloLayer);
+        this.drawLayerRegistry.add(this.lineDragArrowLayer);
         this.drawLayerRegistry.add(this.marqueeLayer);
         this.drawLayerRegistry.add(this.blueprintGhostLayer);
         this.drawLayerRegistry.add(this.inspectLayer);
@@ -519,6 +533,18 @@ export class Client {
         if (this.isPlacementLimitReached(type)) {
             return new PlacementBlockEntry(getLimitReachedReason(type), null);
         }
+        return this.getModPlacementBlockOrNull(type, tileX, tileY, direction);
+    }
+
+    /**
+     * What a client mod blocks the placement for, or null.
+     * @param {ObjectType} type
+     * @param {number} tileX
+     * @param {number} tileY
+     * @param {Direction} direction
+     * @returns {PlacementBlockEntry|null}
+     */
+    getModPlacementBlockOrNull(type, tileX, tileY, direction) {
         for (const mod of this.modRegistry.clientMods) {
             const block = mod.getPlacementBlockOrNull(type, tileX, tileY, direction, this);
             if (block !== null) {
@@ -763,7 +789,12 @@ export class Client {
                 if (ghostLayer === null) {
                     ghostLayer = new ObjectGhostLayer(type);
                 }
-                let tool = type.createTool(this, ghostLayer);
+                let tool = null;
+                for (const mod of this.modRegistry.clientMods) {
+                    if (tool === null) {
+                        tool = mod.createObjectToolOrNull(type, this);
+                    }
+                }
                 if (tool === null) {
                     tool = new ObjectTool(this, type, ghostLayer);
                 }
@@ -815,7 +846,7 @@ export class Client {
     /**
      * Routes an inspect hover to every client mod and drives the inspect-highlight layer with the
      * highlights they return (empty clears it); an item under the cursor outranks them. A
-     * line-drawn object draws bold while the pointer is on its line.
+     * line-drawn object's whole line draws bold while the pointer is on it.
      * @param {number|null} tileX
      * @param {number|null} tileY
      * @returns {void}
@@ -823,7 +854,7 @@ export class Client {
     onInspect(tileX, tileY) {
         const derived = [];
         let boldBundle = null;
-        let boldObjectId = null;
+        let boldEntry = null;
         if (tileX !== null) {
             for (const bundle of this.bundles) {
                 const entry = this.objects.getObjectByTypeAtOrNull(tileX, tileY, bundle.type);
@@ -840,11 +871,11 @@ export class Client {
                     }));
                 } else if (isPointOnLine(Mouse.aimPoint(), entry.tileX, entry.tileY, paths)) {
                     boldBundle = bundle;
-                    boldObjectId = entry.id;
+                    boldEntry = entry;
                 }
             }
         }
-        this._showBoldObject(boldBundle, boldObjectId);
+        this._showBoldLine(boldBundle, boldEntry);
         const bespoke = this.modRegistry.clientMods
             .flatMap(mod => mod.onInspect(tileX, tileY, this));
         this.itemInspectLayer.setInspecting(tileX !== null);
@@ -852,23 +883,23 @@ export class Client {
     }
 
     /**
-     * Draws one line-drawn object bold, and the one drawn bold before plain.
+     * Draws the line through a line-drawn object bold, and the one drawn bold before plain.
      * @private
      * @param {ObjectTypeClientBundle|null} bundle
-     * @param {number|null} id
+     * @param {CacheEntry|null} entry
      * @returns {void}
      */
-    _showBoldObject(bundle, id) {
-        if (bundle === this._boldBundle && id === this._boldObjectId) {
+    _showBoldLine(bundle, entry) {
+        if (bundle === this._boldBundle && entry === this._boldEntry) {
             return;
         }
         if (this._boldBundle !== null) {
             this._boldBundle.drawLayer.showBold([]);
         }
         this._boldBundle = bundle;
-        this._boldObjectId = id;
+        this._boldEntry = entry;
         if (bundle !== null) {
-            bundle.drawLayer.showBold([id]);
+            bundle.drawLayer.showBold(bundle.type.collectLineEntries(this.objects, entry).map(each => each.id));
         }
     }
 

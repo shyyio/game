@@ -9,16 +9,16 @@ import {
     getLaneLevelLayer,
 } from "@spup/sdk";
 import {
+    BELT_TUNNEL_DOWN,
+    BELT_TUNNEL_UP,
     BELT_UNDERGROUND,
+    MAX_UNDERGROUND_LENGTH,
     getBeltKindEntryByKind,
     tunnelStep,
 } from "../common/constants.js";
 import {BeltUndergroundType} from "../common/objectTypes.js";
-import {
-    getTunnelPartnerOrNull,
-    getUndergroundBeltsToCreate,
-    isTunnelMouth,
-} from "../common/geometry.js";
+import {BeltDirectionSystem} from "./BeltDirectionSystem.js";
+import {getUndergroundBeltsToCreate, isTunnelMouth} from "../common/geometry.js";
 
 // The layers a tunnel's mouths and undergrounds stand on: the surface and the two buried axes.
 const BELT_LAYERS = [
@@ -26,6 +26,15 @@ const BELT_LAYERS = [
     getLaneLevelLayer(LANE_LEVEL_BURIED, Direction.UP),
     getLaneLevelLayer(LANE_LEVEL_BURIED, Direction.RIGHT),
 ];
+
+/**
+ * A belt on a tile a tunnel runs through.
+ * @typedef {Object} TunnelBelt
+ * @property {number} x
+ * @property {number} y
+ * @property {BeltType} type
+ * @property {Direction} direction
+ */
 
 /**
  * A belt cell of one kind: a lane cell whose kind fixes the levels it takes and gives flow at. A
@@ -42,6 +51,10 @@ export class BeltBehavior extends LaneBehavior {
         const entry = getBeltKindEntryByKind(beltKind);
         super({inLevel: entry.inLevel, outLevel: entry.outLevel});
         this.beltKind = beltKind;
+    }
+
+    install(engine) {
+        engine.registerSystem(new BeltDirectionSystem(engine));
     }
 
     onSpawn(engine, eid, type, message) {
@@ -69,10 +82,7 @@ export class BeltBehavior extends LaneBehavior {
      * @returns {void}
      */
     _spawnTunnelBelts(engine, message) {
-        const partner = getTunnelPartnerOrNull(
-            message.x, message.y, message.direction, this.beltKind,
-            (x, y) => BeltBehavior._getBeltsAt(engine, x, y),
-        );
+        const partner = this._getTunnelPartnerOrNull(engine, message);
         if (partner === null) {
             return;
         }
@@ -85,6 +95,31 @@ export class BeltBehavior extends LaneBehavior {
         for (const cell of span) {
             engine.applyMessage(new CreateObjectMessage(BeltUndergroundType.objectTypeId, cell.x, cell.y, message.direction));
         }
+    }
+
+    /**
+     * The partner of a just-placed mouth along its tunnel's axis; a mouth of its own kind in between
+     * blocks the pairing.
+     * @private
+     * @param {GameEngine} engine
+     * @param {CreateObjectMessage} message
+     * @returns {TunnelBelt|null}
+     */
+    _getTunnelPartnerOrNull(engine, message) {
+        const step = tunnelStep(this.beltKind, message.direction);
+        const partnerKind = this.beltKind === BELT_TUNNEL_UP ? BELT_TUNNEL_DOWN : BELT_TUNNEL_UP;
+        for (let distance = 1; distance <= MAX_UNDERGROUND_LENGTH + 1; distance += 1) {
+            const belts = BeltBehavior._getBeltsAt(engine, message.x + step.dx * distance, message.y + step.dy * distance);
+            for (const belt of belts) {
+                if (belt.type === this.beltKind) {
+                    return null;
+                }
+                if (belt.type === partnerKind && belt.direction === message.direction) {
+                    return belt;
+                }
+            }
+        }
+        return null;
     }
 
     /**
@@ -120,7 +155,7 @@ export class BeltBehavior extends LaneBehavior {
      * @param {GameEngine} engine
      * @param {number} x
      * @param {number} y
-     * @returns {{x: number, y: number, type: BeltType, direction: Direction}[]}
+     * @returns {TunnelBelt[]}
      */
     static _getBeltsAt(engine, x, y) {
         const belts = [];

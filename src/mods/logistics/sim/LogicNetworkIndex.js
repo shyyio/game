@@ -131,7 +131,7 @@ export class LogicNetworkIndex extends AbstractSystem {
      * @returns {void}
      */
     _addObject(eid, objectRef, tileX, tileY, direction) {
-        const type = this.placed.getObjectTypeByTypeId(this.placed.getObjectTypeIdByEid(eid));
+        const type = this.placed.getObjectTypeByEid(eid);
         if (isTraceType(type)) {
             const tileKey = tileKeyAt(tileX, tileY);
             this._traces.set(tileKey, new TraceTileEntry(tileX, tileY, objectRef));
@@ -209,7 +209,7 @@ export class LogicNetworkIndex extends AbstractSystem {
      */
     _isTerminal(objectRef) {
         const eid = this.placed.getEidByObjectRefOrNull(objectRef);
-        return isTerminalType(this.placed.getObjectTypeByTypeId(this.placed.getObjectTypeIdByEid(eid)));
+        return isTerminalType(this.placed.getObjectTypeByEid(eid));
     }
 
     /**

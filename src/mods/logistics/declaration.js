@@ -8,6 +8,10 @@ import {
     BeltRampUp1Type,
     BeltElevated1Type,
     BeltRampDown1Type,
+    BeltBendLeftType,
+    BeltBendRightType,
+    BeltElevated1BendLeftType,
+    BeltElevated1BendRightType,
     SplitterType,
     RoadType,
     HousingType,
@@ -51,6 +55,10 @@ export class LogisticsDeclaration extends AbstractModDeclaration {
             BeltRampUp1Type,
             BeltElevated1Type,
             BeltRampDown1Type,
+            BeltBendLeftType,
+            BeltBendRightType,
+            BeltElevated1BendLeftType,
+            BeltElevated1BendRightType,
         ];
     }
 

@@ -255,7 +255,7 @@ export class BlueprintTool extends AbstractTool {
      */
     _evaluate(anchorX, anchorY, isForced) {
         const limits = this._client.cache.view("placementLimits");
-        const placedByTypeId = new Map();
+        const placedByLimitedType = new Map();
         const overwriteIds = new Set();
         const placement = {
             states: [],
@@ -279,8 +279,9 @@ export class BlueprintTool extends AbstractTool {
                 continue;
             }
             let blockedReason = cells.blockedReason;
-            const placed = placedByTypeId.has(type.objectTypeId) ? placedByTypeId.get(type.objectTypeId) : 0;
-            if (blockedReason === null && type.initialPlacementLimit !== null && placed >= limits.getRemainingByTypeId(type.objectTypeId)) {
+            const {limitedType} = type;
+            const placed = placedByLimitedType.has(limitedType) ? placedByLimitedType.get(limitedType) : 0;
+            if (blockedReason === null && limitedType !== null && placed >= limits.getRemainingByTypeId(limitedType.objectTypeId)) {
                 blockedReason = getLimitReachedReason(type);
             }
             let newOverwriteCount = 0;
@@ -307,7 +308,7 @@ export class BlueprintTool extends AbstractTool {
                 }
                 continue;
             }
-            placedByTypeId.set(type.objectTypeId, placed + 1);
+            placedByLimitedType.set(limitedType, placed + 1);
             placement.states.push(GHOST_ENTRY_STATE_CLEAR);
             for (const cell of cells.overwriteCells) {
                 placement.overwriteCells.push(cell);

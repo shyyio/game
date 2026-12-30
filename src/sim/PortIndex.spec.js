@@ -5,7 +5,7 @@ import {CreateObjectMessage, DeleteObjectMessage} from "@/common/CoreMessages.js
 import {ModPackage} from "@/common/ModPackage.js";
 import {makeGameEngine} from "@/test/ecsSim.js";
 import {TestMachineType, MachineFixtureDeclaration} from "@/test/machineFixture.js";
-import {LaneFixtureDeclaration, TestLaneType} from "@/test/laneFixture.js";
+import {LaneFixtureDeclaration, TestLaneType, TestLaneBendRightType} from "@/test/laneFixture.js";
 
 async function setup() {
     return makeGameEngine([
@@ -48,17 +48,17 @@ test("endpoints are rebuilt after a load", async () => {
     assert.deepEqual(b.ports.getProducerEidsByPortEid(b.ports.getPortEidAt(5, 4, Direction.UP)), [machine]);
 });
 
-// An interior lane edge (a flank turn between two cells) is no component's stored eid field, but it
+// An interior lane edge (into a bend) is no component's stored eid field, but it
 // is still a live producer/consumer binding. collectUnreferenced, fired by any unrelated delete,
 // must keep it, or the next lane rebuild reads an emptied edge and detaches the run.
 test("the sweep keeps a port that a live object still produces into or consumes from", async () => {
     const engine = await setup();
-    // A cell at (5,5) UP parenting the flank of a cell at (5,4) RIGHT: their shared edge is (5,4) UP,
+    // A cell at (5,5) UP parenting a bend at (5,4) RIGHT: their shared edge is (5,4) UP,
     // an interior turn edge stored in no eid field.
     engine.applyMessage(new CreateObjectMessage(TestLaneType.objectTypeId, 5, 5, Direction.UP));
-    engine.applyMessage(new CreateObjectMessage(TestLaneType.objectTypeId, 5, 4, Direction.RIGHT));
+    engine.applyMessage(new CreateObjectMessage(TestLaneBendRightType.objectTypeId, 5, 4, Direction.RIGHT));
     const parent = engine.placed.getEidsByTypeId(TestLaneType.objectTypeId)[0];
-    const turn = engine.placed.getEidsByTypeId(TestLaneType.objectTypeId)[1];
+    const turn = engine.placed.getEidsByTypeId(TestLaneBendRightType.objectTypeId)[0];
     const edge = engine.ports.getPortEidAt(5, 4, Direction.UP);
     assert.deepEqual(engine.ports.getProducerEidsByPortEid(edge), [parent], "the parent produces into the turn edge");
     assert.deepEqual(engine.ports.getConsumerEidsByPortEid(edge), [turn], "the turn cell consumes it");

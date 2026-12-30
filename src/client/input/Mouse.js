@@ -129,6 +129,8 @@ class Mouse {
         this._pointerScreenX = null;
         this._pointerScreenY = null;
         this._pointerWasOverInteractive = false;
+        // Whether last frame's hit under the resting pointer still has to be confirmed.
+        this._isInteractiveHitPending = false;
         // Mobile-mode lock: while a tool is active the "cursor" is pinned to the
         // screen center, so hover and tap-to-place use the center tile and the
         // player pans the map to aim (see setCenterLock).
@@ -577,7 +579,8 @@ class Mouse {
     /**
      * Same as {@link _isPointerOverInteractive}, re-tested only once the pointer has moved: HUD
      * rebuilt under a resting pointer (a panel redrawn by its own button) carries stale transforms
-     * until it renders, so a hit test that frame misses it.
+     * until it renders, so a hit test that frame misses it or lands on it from elsewhere. A HUD
+     * element appearing under a resting pointer therefore counts from its second frame on.
      * @returns {boolean}
      * @private
      */
@@ -586,8 +589,15 @@ class Mouse {
         const moved = pointer.x !== this._pointerScreenX || pointer.y !== this._pointerScreenY;
         this._pointerScreenX = pointer.x;
         this._pointerScreenY = pointer.y;
-        if (moved || !this._pointerWasOverInteractive) {
-            this._pointerWasOverInteractive = this._isPointerOverInteractive();
+        if (!moved && this._pointerWasOverInteractive) {
+            return true;
+        }
+        const isOverInteractive = this._isPointerOverInteractive();
+        if (moved || this._isInteractiveHitPending) {
+            this._pointerWasOverInteractive = isOverInteractive;
+            this._isInteractiveHitPending = false;
+        } else {
+            this._isInteractiveHitPending = isOverInteractive;
         }
         return this._pointerWasOverInteractive;
     }

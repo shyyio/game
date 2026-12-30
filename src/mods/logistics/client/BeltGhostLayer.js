@@ -1,193 +1,74 @@
-import {AbstractDrawLayer, Container, Mouse, StampSprite, TILE_SIZE, LANE_LEVEL_SURFACE} from "@spup/sdk/client";
-import {
-    BELT_UNDERGROUND,
-    getBuildLevelByBeltKind,
-    getBeltTextureName,
-} from "../common/constants.js";
-
-// Tints for tool preview ghosts.
-const GHOST_TINT = 0xFFFFFF; // untinted normal preview
-const GHOST_ALPHA = 0.8; // semi-transparent so the world shows through
-const GHOST_AT_MAX_TINT = 0xF2A900; // tunnel at max length (amber)
-const GHOST_BLOCKED_TINT = 0xF23030; // blocked (red), matches PlacementFeedbackLayer
-const GHOST_BLOCKED_ALPHA = 0.8;
+import {AbstractLineGhostLayer, TILE_SIZE} from "@spup/sdk/client";
+import {getBeltShape, getBeltTextureName, getBeltEndTextureName} from "../common/constants.js";
+import {getLooseEndPoint} from "./beltArt.js";
+import {getChevronCellIndices} from "./beltChevrons.js";
 
 /**
- * Whether a kind's ghost stays on its tile rather than floating onto the cursor: a ramp and an
- * elevated cell both draw off the ground, which only reads against the tile they stand on.
- * @param {BeltType} beltType
- * @returns {boolean}
+ * Draws the line a belt tool is about to place.
  */
-function shouldSnapGhost(beltType) {
-    return getBuildLevelByBeltKind(beltType) > LANE_LEVEL_SURFACE;
+export class BeltGhostLayer extends AbstractLineGhostLayer {
+
+    /**
+     * @param {BeltPathCell[]} cells
+     * @param {CacheEntry[]} kept - the path's belts that already stand, which draw themselves
+     * @param {boolean} isDirected - whether a port says which way the line runs, which its chevrons show
+     * @param {boolean} isBlocked
+     * @returns {void}
+     */
+    showPath(cells, kept, isDirected, isBlocked) {
+        this.clear();
+        let chevronIndices = new Set();
+        if (isDirected && cells.length > 0) {
+            chevronIndices = new Set(getChevronCellIndices(cells.map(cell => cell.sideOut)));
+        }
+        const keptKeys = new Set(kept.map(({tileX, tileY, data}) => getBeltKey(tileX, tileY, data.type.beltKind, data.direction)));
+        for (const [index, cell] of cells.entries()) {
+            if (keptKeys.has(getBeltKey(cell.tileX, cell.tileY, cell.kind, cell.sideOut))) {
+                continue;
+            }
+            this._addSprite(
+                getBeltTextureName(cell.sideOut, cell.kind, chevronIndices.has(index)),
+                (cell.tileX + 0.5) * TILE_SIZE,
+                (cell.tileY + 0.5) * TILE_SIZE,
+                isBlocked,
+            );
+        }
+    }
+
+    /**
+     * Adds the circle at the end of a shown path.
+     * @param {BeltPathCell} cell
+     * @param {boolean} isTail
+     * @param {boolean} isBlocked
+     * @returns {void}
+     */
+    addLooseEnd(cell, isTail, isBlocked) {
+        const point = getLooseEndPoint(getBeltShape(cell.sideOut, cell.kind), isTail);
+        const level = isTail ? cell.outLevel : cell.inLevel;
+        this._addSprite(getBeltEndTextureName(level), cell.tileX * TILE_SIZE + point.x, cell.tileY * TILE_SIZE + point.y, isBlocked);
+    }
+
+    /**
+     * Shows where a line would start.
+     * @param {number} x - in world pixels
+     * @param {number} y
+     * @param {LaneLevel} level
+     * @param {boolean} isBlocked
+     * @returns {void}
+     */
+    showStart(x, y, level, isBlocked) {
+        this.clear();
+        this._addSprite(getBeltEndTextureName(level), x, y, isBlocked);
+    }
 }
 
 /**
- * Renders a belt tool's ghost preview, centered on the cursor (or screen center in center-lock).
+ * @param {number} tileX
+ * @param {number} tileY
+ * @param {BeltType} kind
+ * @param {Direction} direction
+ * @returns {string} equal for a belt and a cell that runs as it stands
  */
-export class BeltGhostLayer extends AbstractDrawLayer {
-
-    constructor() {
-        super();
-        this._sprites = [];
-        // Placed tile's sprite floats onto the cursor.
-        this._floatingContainer = new Container();
-        // Buried tunnel belts stay grid-aligned.
-        this._gridContainer = new Container();
-
-        this.addChild(this._gridContainer);
-        this.addChild(this._floatingContainer);
-
-        this._centerLock = false;
-        // Float anchor: the ghost's primary tile.
-        this._anchorTileX = null;
-        this._anchorTileY = null;
-    }
-
-    get layerIndex() {
-        return 200;
-    }
-
-    /**
-     * Stays visible in map mode.
-     * @param {boolean} value
-     */
-    set isMapMode(value) {}
-
-    restyle() {
-        for (const sprite of this._sprites) {
-            sprite.restyle(this.stampCache);
-        }
-    }
-
-    /**
-     * Shows a single ghost belt/mouth at the tile facing `direction`.
-     * @param {number} tileX
-     * @param {number} tileY
-     * @param {Direction} direction
-     * @param {BeltType} beltType
-     * @param {Direction} [incoming] the way items travel as they enter the belt
-     * @param {boolean} [isBlocked] tints the ghost red
-     */
-    showGhost(tileX, tileY, direction, beltType, incoming=direction, isBlocked=false) {
-        this.clear();
-        const tint = isBlocked ? GHOST_BLOCKED_TINT : GHOST_TINT;
-        const alpha = isBlocked ? GHOST_BLOCKED_ALPHA : GHOST_ALPHA;
-        if (shouldSnapGhost(beltType)) {
-            this._addSprite(this._gridContainer, tileX, tileY, direction, beltType, tint, incoming, true, alpha);
-        } else {
-            this._anchorTileX = tileX;
-            this._anchorTileY = tileY;
-            this._addSprite(this._floatingContainer, tileX, tileY, direction, beltType, tint, incoming, true, alpha);
-        }
-        this._layoutPin();
-    }
-
-    /**
-     * Shows the mouth at the hover tile plus the buried belts back to its pair.
-     * @param {number} mouthTileX
-     * @param {number} mouthTileY
-     * @param {Direction} direction
-     * @param {BeltType} mouthType TUNNEL_DOWN / TUNNEL_UP
-     * @param {{x: number, y: number}[]} undergroundTiles tunnel tiles between the pair
-     * @param {boolean} isAtMax tints the buried belts amber at maximum tunnel length
-     */
-    showTunnelPreview(mouthTileX, mouthTileY, direction, mouthType, undergroundTiles, isAtMax) {
-        this.clear();
-        this._anchorTileX = mouthTileX;
-        this._anchorTileY = mouthTileY;
-        this._addSprite(this._floatingContainer, mouthTileX, mouthTileY, direction, mouthType, GHOST_TINT, direction, true);
-        const undergroundTint = isAtMax ? GHOST_AT_MAX_TINT : GHOST_TINT;
-        for (const tile of undergroundTiles) {
-            this._addSprite(this._gridContainer, tile.x, tile.y, direction, BELT_UNDERGROUND, undergroundTint, direction, false);
-        }
-        this._layoutPin();
-    }
-
-    /**
-     * Builds one ghost sprite and adds it to `container`.
-     * @param {Container} container floating or grid-aligned
-     * @param {number} tileX
-     * @param {number} tileY
-     * @param {Direction} direction
-     * @param {BeltType} beltType
-     * @param {number} tint
-     * @param {Direction} incoming the way items travel as they enter the belt
-     * @param {boolean} hasChevron
-     * @param {number} [alpha]
-     * @private
-     */
-    _addSprite(container, tileX, tileY, direction, beltType, tint, incoming, hasChevron, alpha=GHOST_ALPHA) {
-        const sprite = new StampSprite();
-        sprite.setArt(this.stampCache, getBeltTextureName(incoming, direction, beltType, hasChevron));
-        sprite.position.set((tileX + 0.5) * TILE_SIZE, (tileY + 0.5) * TILE_SIZE);
-        sprite.tint = tint;
-        sprite.alpha = alpha;
-
-        this._sprites.push(sprite);
-        container.addChild(sprite);
-    }
-
-    clear() {
-        for (const sprite of this._sprites) {
-            sprite.destroy({children: true});
-            this._floatingContainer.removeChild(sprite);
-            this._gridContainer.removeChild(sprite);
-        }
-        this._sprites.splice(0);
-        this._anchorTileX = null;
-        this._anchorTileY = null;
-    }
-
-    /**
-     * Toggles center-lock: the ghost floats onto the screen center instead of the cursor.
-     * @param {boolean} enabled
-     */
-    setCenterLock(enabled) {
-        this._centerLock = enabled;
-        this._layoutPin();
-    }
-
-    /**
-     * Keeps the ghost floating on its target.
-     * @param {number} frame
-     * @param {number} deltaMS
-     * @param {Set<number>} visibleChunks
-     */
-    tick(frame, deltaMS, visibleChunks) {
-        this._layoutPin();
-    }
-
-    /**
-     * Offsets the floating container so the anchor tile's center lands on its target.
-     * @private
-     */
-    _layoutPin() {
-        const target = this._targetPoint();
-        if (this._anchorTileX === null || target === null) {
-            this._floatingContainer.position.set(0, 0);
-            return;
-        }
-        const anchorX = this._anchorTileX * TILE_SIZE + TILE_SIZE / 2;
-        const anchorY = this._anchorTileY * TILE_SIZE + TILE_SIZE / 2;
-        this._floatingContainer.position.set(target.x - anchorX, target.y - anchorY);
-    }
-
-    /**
-     * The world point the ghost centers on: the screen center in center-lock, else the cursor.
-     * @private
-     * @returns {Point|null}
-     */
-    _targetPoint() {
-        if (this.viewport === null) {
-            return null;
-        }
-        if (this._centerLock) {
-            return this.viewport.toWorld(this.viewport.screenWidth / 2, this.viewport.screenHeight / 2);
-        }
-        if (Mouse.currentX === null || Mouse.currentY === null) {
-            return null;
-        }
-        return {x: Mouse.currentX, y: Mouse.currentY};
-    }
+function getBeltKey(tileX, tileY, kind, direction) {
+    return `${tileX},${tileY},${kind},${direction}`;
 }

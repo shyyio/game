@@ -7,6 +7,7 @@ import {makeGameEngine} from "@/test/ecsSim.js";
 import {
     LaneFixtureDeclaration,
     ITEM_TYPE_TEST_CARGO,
+    TestLaneBendLeftType,
     placeLane,
     getLaneRefAt,
 } from "@/test/laneFixture.js";
@@ -55,7 +56,7 @@ test("a run bending on a chunk seam carries items across it", async () => {
     const seam = CHUNK_SIZE;
     placeLane(engine, seam - 2, 5, Direction.RIGHT);
     placeLane(engine, seam - 1, 5, Direction.RIGHT);
-    placeLane(engine, seam, 5, Direction.UP);
+    placeLane(engine, seam, 5, Direction.UP, TestLaneBendLeftType);
     placeLane(engine, seam, 4, Direction.UP);
 
     const upstream = getLaneRefAt(engine, seam - 2, 5);

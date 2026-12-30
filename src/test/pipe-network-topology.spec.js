@@ -2,7 +2,7 @@ import {EMPTY} from "@/sim/AbstractComponent.js";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {makePipes} from "@/test/pipeFixture.js";
-import {FLUID_TYPE_WATER, FLUID_TYPE_OIL} from "@/mods/fluids/common/constants.js";
+import {FLUID_TYPE_WATER, FLUID_TYPE_OIL, PIPE_SEGMENT_CAPACITY} from "@/mods/fluids/common/constants.js";
 
 test("adjacent pipes group into one network per connected component", async () => {
     const {pipes} = await makePipes();
@@ -85,4 +85,17 @@ test("a drained network frees its fluid type for the next fill", async () => {
     assert.equal(pipes.getNetworkAtOrNull(0, 0).fluidType, FLUID_TYPE_OIL);
     engine.tick();
     assert.equal(pipes.getNetworkAtOrNull(0, 0).amount, 2, "nothing consumes, nothing leaves");
+});
+
+test("removing a pipe of a full network leaves the rest full, not overfull", async () => {
+    const {pipes} = await makePipes();
+    for (let x = 0; x < 5; x += 1) {
+        pipes.placePipe(x, 0, x + 1);
+    }
+    pipes.addFluid(0, 0, FLUID_TYPE_WATER, 5 * PIPE_SEGMENT_CAPACITY);
+
+    pipes.removePipe(2);
+
+    assert.equal(pipes.getNetworkAtOrNull(0, 0).amount, PIPE_SEGMENT_CAPACITY);
+    assert.equal(pipes.getNetworkAtOrNull(2, 0).amount, 3 * PIPE_SEGMENT_CAPACITY);
 });

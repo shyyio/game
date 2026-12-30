@@ -198,6 +198,8 @@ export class ObjectType {
      *     network; null for a type outside logic
      * @param [config.initialPlacementLimit] {number|null} how many a player may have placed before
      *     bonuses; null for an unlimited type
+     * @param [config.limitedType] {ObjectType|null} the type whose limit this one counts toward,
+     *     for a variant of it
      * @param [config.shouldRouteItemsThroughCenter] {boolean} items entering it glide to its
      *     footprint's center, and items leaving start there
      */
@@ -222,6 +224,7 @@ export class ObjectType {
         conveys=null,
         signalPin=null,
         initialPlacementLimit=null,
+        limitedType=null,
         shouldRouteItemsThroughCenter=false,
     }) {
         if (ObjectGeometries[geometry] === undefined) {
@@ -260,6 +263,7 @@ export class ObjectType {
         this.conveys = conveys;
         this.signalPin = signalPin;
         this.initialPlacementLimit = initialPlacementLimit;
+        this.limitedType = initialPlacementLimit === null ? limitedType : this;
         this.shouldRouteItemsThroughCenter = shouldRouteItemsThroughCenter;
         this.inspectable = inspectable;
         if (tapAction !== null) {
@@ -400,6 +404,16 @@ export class ObjectType {
     }
 
     /**
+     * Client hook: the objects a line-drawn one runs through as one line, which its hover draws bold.
+     * @param {ObjectsView} objects
+     * @param {CacheEntry} entry
+     * @returns {CacheEntry[]}
+     */
+    collectLineEntries(objects, entry) {
+        return [entry];
+    }
+
+    /**
      * Client hook: how far the symbol's body fills, and in what color; null for an unfilled body.
      * @param {ObjectClientEntry} data
      * @returns {BodyFill|null}
@@ -423,16 +437,6 @@ export class ObjectType {
      * @returns {AbstractDrawLayer|null}
      */
     createGhostLayer(client) {
-        return null;
-    }
-
-    /**
-     * Client hook: a bespoke placement tool; null selects the derived ObjectTool.
-     * @param {Client} client
-     * @param {AbstractDrawLayer} ghostLayer
-     * @returns {AbstractTool|null}
-     */
-    createTool(client, ghostLayer) {
         return null;
     }
 
@@ -470,23 +474,22 @@ export class ObjectType {
     }
 
     /**
-     * The subset of this object's `portKind` ports the sim links. The default is all of them;
-     * objects that bury a port (a belt mouth) override this.
-     * @param {("inputPorts"|"outputPorts")} portKind
-     * @returns {PortDefinition[]}
+     * Whether the sim may have swapped this type for `type` since it was placed.
+     * @param {ObjectType} type
+     * @returns {boolean}
      */
-    getActivePortsByKind(portKind) {
-        return this[portKind];
+    isInterchangeableWith(type) {
+        return type === this;
     }
 
     /**
-     * The subset of getActivePortsByKind a surface neighbor can connect to (for the client's connection
-     * rendering / adjacency). The default is all active ports; objects that bury a port
+     * The `portKind` ports a surface neighbor can connect to (for the client's connection
+     * rendering / adjacency). The default is all of them; objects that bury a port
      * override this.
      * @param {("inputPorts"|"outputPorts")} portKind
      * @returns {PortDefinition[]}
      */
     getSurfacePortsByKind(portKind) {
-        return this.getActivePortsByKind(portKind);
+        return this[portKind];
     }
 }

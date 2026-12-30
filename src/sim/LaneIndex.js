@@ -20,8 +20,7 @@ import {AbstractSystem} from "@/sim/AbstractSystem.js";
 import {AbstractComponent, FieldDefinition, EMPTY, NO_EID} from "@/sim/AbstractComponent.js";
 
 /**
- * One cell of a lane: the lane it belongs to, the cell flow continues into, and the edge flow
- * reaches it over.
+ * One cell of a lane: the lane it belongs to and the cell flow continues into.
  */
 class LaneCellComponent extends AbstractComponent {
 
@@ -29,8 +28,6 @@ class LaneCellComponent extends AbstractComponent {
         super("LaneCell", [
             new FieldDefinition("lane", "eid", NO_EID),
             new FieldDefinition("childCell", "eid", NO_EID),
-            // In the cell's own frame: UP is its straight back edge.
-            new FieldDefinition("parentEdge", "i32", Direction.UP),
         ], {isSparse: true});
     }
 
@@ -51,19 +48,6 @@ class LaneCellComponent extends AbstractComponent {
             return NO_LANE;
         }
         return laneEid;
-    }
-
-    /**
-     * The edge flow reaches a cell over, in the cell's own frame: UP is its straight back edge.
-     * @param {number} eid - a lane cell
-     * @returns {Direction}
-     */
-    getParentEdgeByEid(eid) {
-        const row = this.getRowByEid(eid);
-        if (row < 0) {
-            throw new Error(`Entity ${eid} is no lane cell`);
-        }
-        return this.store.parentEdge[row];
     }
 }
 
@@ -250,19 +234,6 @@ function shouldConnectLevels(outLevel, outDirection, inLevel, inDirection) {
  */
 
 /**
- * @typedef {Object} ParentCandidates
- * @property {number[]} eids
- * @property {Vec[]} edges
- */
-
-/**
- * @typedef {Object} ParentLink
- * @property {Direction} edge
- * @property {number} portEid
- * @property {number} parent
- */
-
-/**
  * A transport lane: the chain of cells from its head, the ports at its two ends, and the file of
  * items riding it.
  */
@@ -441,23 +412,6 @@ export class LaneIndex extends AbstractSystem {
     }
 
     /**
-     * @param {number} eid - a lane cell
-     * @returns {Direction}
-     */
-    getParentEdgeByCellEid(eid) {
-        return this.cells.getParentEdgeByEid(eid);
-    }
-
-    /**
-     * @private
-     * @param {number} laneRef
-     * @returns {Direction[]} one per cell, head first
-     */
-    _getParentEdgesByLaneRef(laneRef) {
-        return this.getCellEidsByLaneRef(laneRef).map(cell => this.cells.store.parentEdge[this.cells.getRowByEid(cell)]);
-    }
-
-    /**
      * @param {number} laneRef
      * @returns {number}
      */
@@ -491,14 +445,36 @@ export class LaneIndex extends AbstractSystem {
     }
 
     /**
-     * The shared edge behind a cell, which is its lane's input port when it heads one.
+     * The edge a cell's one input port sits on.
+     * @param {number} eid
+     * @returns {Vec}
+     */
+    getInputEdgeByCellEid(eid) {
+        const position = this.engine.Position;
+        const type = this.engine.placed.getObjectTypeByEid(eid);
+        return portAt(type.inputPorts[0], position.x[eid], position.y[eid], position.direction[eid]);
+    }
+
+    /**
+     * The edge a cell's one output port sits on.
+     * @param {number} eid
+     * @returns {Vec}
+     */
+    getOutputEdgeByCellEid(eid) {
+        const position = this.engine.Position;
+        const type = this.engine.placed.getObjectTypeByEid(eid);
+        return portAt(type.outputPorts[0], position.x[eid], position.y[eid], position.direction[eid]);
+    }
+
+    /**
+     * The shared edge flow enters a cell over, which is its lane's input port when it heads one.
      * @private
      * @param {number} eid
      * @returns {number} port eid
      */
     _getInputPortEidByCellEid(eid) {
-        const position = this.engine.Position;
-        return this.engine.ports.getPortEidAt(position.x[eid], position.y[eid], position.direction[eid]);
+        const edge = this.getInputEdgeByCellEid(eid);
+        return this.engine.ports.getPortEidAt(edge.x, edge.y, edge.direction);
     }
 
     /**
@@ -547,7 +523,7 @@ export class LaneIndex extends AbstractSystem {
      */
     _hasParentAt(type, tileX, tileY, direction) {
         const engine = this.engine;
-        for (const definition of type.getActivePortsByKind("inputPorts")) {
+        for (const definition of type.inputPorts) {
             const edge = portAt(definition, tileX, tileY, direction);
             const portEid = engine.ports.getPortEidAtOrNull(edge.x, edge.y, edge.direction);
             if (portEid === null) {
@@ -572,7 +548,7 @@ export class LaneIndex extends AbstractSystem {
      */
     _hasChildAt(type, tileX, tileY, direction) {
         const engine = this.engine;
-        for (const definition of type.getActivePortsByKind("outputPorts")) {
+        for (const definition of type.outputPorts) {
             const edge = portAt(definition, tileX, tileY, direction);
             const portEid = engine.ports.getPortEidAtOrNull(edge.x, edge.y, edge.direction);
             if (portEid === null) {
@@ -616,30 +592,20 @@ export class LaneIndex extends AbstractSystem {
     }
 
     /**
-     * Every adjacent object giving flow into one of `eid`'s declared input edges at its own level,
-     * with the edge each of them hands it.
+     * Every object giving flow into `eid`'s input port at its level: more than one when a ramp and
+     * the lane passing over it share the parent tile.
      * @private
      * @param {number} eid
-     * @returns {ParentCandidates}
+     * @returns {number[]} eids
      */
-    _getParentCandidatesByCellEid(eid) {
+    _getParentCandidateEidsByCellEid(eid) {
         const engine = this.engine;
-        const position = engine.Position;
-        const direction = position.direction[eid];
         const inLevel = this._getInLevelByEid(eid);
-        const type = engine.placed.getObjectTypeByTypeId(engine.placed.getObjectTypeIdByEid(eid));
-        const eids = [];
-        const edges = [];
-        for (const definition of type.getActivePortsByKind("inputPorts")) {
-            const edge = portAt(definition, position.x[eid], position.y[eid], direction);
-            for (const producer of engine.ports.getProducerEidsByPortEid(engine.ports.getPortEidAt(edge.x, edge.y, edge.direction))) {
-                if (this._getOutLevelByEid(producer) === inLevel && this._isProducerConnecting(producer, edge, definition, type)) {
-                    eids.push(producer);
-                    edges.push(edge);
-                }
-            }
-        }
-        return {eids, edges};
+        const type = engine.placed.getObjectTypeByEid(eid);
+        const edge = this.getInputEdgeByCellEid(eid);
+        return Array.from(engine.ports.getProducerEidsByPortEid(this._getInputPortEidByCellEid(eid)))
+            .filter(producerEid => this._getOutLevelByEid(producerEid) === inLevel
+                && this._isProducerConnecting(producerEid, edge, type.inputPorts[0], type));
     }
 
     /**
@@ -654,9 +620,9 @@ export class LaneIndex extends AbstractSystem {
     _isProducerConnecting(producerEid, edge, inputPort, type) {
         const engine = this.engine;
         const position = engine.Position;
-        const producerType = engine.placed.getObjectTypeByTypeId(engine.placed.getObjectTypeIdByEid(producerEid));
+        const producerType = engine.placed.getObjectTypeByEid(producerEid);
         const outputPort = getPortOnEdgeOrNull({
-            ports: producerType.getActivePortsByKind("outputPorts"),
+            ports: producerType.outputPorts,
             tileX: position.x[producerEid],
             tileY: position.y[producerEid],
             direction: position.direction[producerEid],
@@ -666,53 +632,38 @@ export class LaneIndex extends AbstractSystem {
     }
 
     /**
-     * A cell's link to its parent: the edge its chooseParent winner hands it, in the cell's own
-     * frame, the port on it, and the winner when it also continues a lane into the cell. A cell with
-     * no parent links on its straight back edge.
-     * @private
-     * @param {number} eid
-     * @returns {ParentLink}
-     */
-    _getParentLinkByCellEid(eid) {
-        const position = this.engine.Position;
-        const direction = position.direction[eid];
-        const candidates = this._getParentCandidatesByCellEid(eid);
-        if (candidates.eids.length === 0) {
-            return {edge: Direction.UP, portEid: this._getInputPortEidByCellEid(eid), parent: NO_EID};
-        }
-        const winnerEid = this._getBehaviorByCellEid(eid).chooseParent(this.engine, candidates.eids);
-        const index = candidates.eids.indexOf(winnerEid);
-        const edge = candidates.edges[index];
-        let parentCellEid = NO_EID;
-        if (this.cells.getRowByEid(winnerEid) >= 0
-            && shouldConnectLevels(this._getOutLevelByEid(winnerEid), position.direction[winnerEid], this._getInLevelByEid(eid), direction)) {
-            parentCellEid = winnerEid;
-        }
-        return {
-            edge: Direction.rotate(edge.direction, 4 - direction),
-            portEid: this.engine.ports.getPortEidAt(edge.x, edge.y, edge.direction),
-            parent: parentCellEid,
-        };
-    }
-
-    /**
      * The lane cells that are parents of `eid`, whose own lanes a change at `eid` can move.
      * @private
      * @param {number} eid
      * @returns {number[]}
      */
     _getParentCellEidsByCellEid(eid) {
-        return this._getParentCandidatesByCellEid(eid).eids.filter(candidate => this.cells.getRowByEid(candidate) >= 0);
+        return this._getParentCandidateEidsByCellEid(eid).filter(candidate => this.cells.getRowByEid(candidate) >= 0);
     }
 
     /**
-     * The one parent that continues its lane into `eid`, NO_EID when it has none.
+     * The one parent that continues its lane into `eid`, the newest of its candidates, NO_EID when
+     * it has none.
      * @private
      * @param {number} eid
      * @returns {number}
      */
     _getParentByCellEid(eid) {
-        return this._getParentLinkByCellEid(eid).parent;
+        const position = this.engine.Position;
+        const placed = this.engine.placed;
+        let parentEid = NO_EID;
+        for (const candidateEid of this._getParentCandidateEidsByCellEid(eid)) {
+            if (parentEid === NO_EID || placed.getObjectRefByEid(candidateEid) > placed.getObjectRefByEid(parentEid)) {
+                parentEid = candidateEid;
+            }
+        }
+        if (parentEid === NO_EID || this.cells.getRowByEid(parentEid) < 0) {
+            return NO_EID;
+        }
+        if (!shouldConnectLevels(this._getOutLevelByEid(parentEid), position.direction[parentEid], this._getInLevelByEid(eid), position.direction[eid])) {
+            return NO_EID;
+        }
+        return parentEid;
     }
 
     /**
@@ -722,72 +673,66 @@ export class LaneIndex extends AbstractSystem {
      */
     addCell(eid) {
         this.cells.attach(eid);
-        const affected = this._getAffectedCellEids(this._dirtyAround(eid));
-        affected.add(eid);
-        this._rebuildCells(affected, NO_EID);
+        this.rebuildCells([eid]);
     }
 
     /**
-     * Re-derives the lanes an object's output edges reach, so a machine placed or taken away beside
-     * a lane head moves that head's parent edge and input port with it. Lane cells come through
-     * {@link addCell} and {@link removeCell} instead, and a lane whose parent is unchanged is left
-     * alone.
-     * @param {number} eid - the object spawned or being despawned
+     * Derives the lanes through cells whose links changed.
+     * @param {number[]} eids
      * @returns {void}
      */
-    onSpawn(eid) {
-        this._objectChanged(eid);
-    }
-
-    onDespawn(eid) {
-        this._objectChanged(eid);
-    }
-
-    /**
-     * @private
-     * @param {number} eid
-     * @returns {void}
-     */
-    _objectChanged(eid) {
-        if (this.cells.getRowByEid(eid) >= 0) {
-            return;
-        }
-        const engine = this.engine;
-        const position = engine.Position;
-        const type = engine.placed.getObjectTypeByTypeId(engine.placed.getObjectTypeIdByEid(eid));
-        const stale = new Set();
-        for (const definition of type.getActivePortsByKind("outputPorts")) {
-            const edge = portAt(definition, position.x[eid], position.y[eid], position.direction[eid]);
-            for (const cell of engine.ports.getConsumerEidsByPortEid(engine.ports.getPortEidAt(edge.x, edge.y, edge.direction))) {
-                const cellRow = this.cells.getRowByEid(cell);
-                if (cellRow >= 0 && this._getParentLinkByCellEid(cell).edge !== this.cells.store.parentEdge[cellRow]) {
-                    stale.add(cell);
-                }
+    rebuildCells(eids) {
+        const dirty = new Set();
+        for (const eid of eids) {
+            for (const dirtyEid of this._dirtyAround(eid)) {
+                dirty.add(dirtyEid);
             }
         }
-        if (stale.size === 0) {
-            return;
-        }
-        this._rebuildCells(this._getAffectedCellEids(stale), NO_EID);
+        this._rebuildLanes(this._getAffectedCellEids(dirty), []);
     }
 
     /**
-     * Drops a cell being deleted and rebuilds what it was part of.
-     * @param {number} eid
+     * Takes cells out of their lanes, items included, and rebuilds what they were part of; their
+     * endpoints must already be unbound.
+     * @param {number[]} eids
      * @returns {void}
      */
-    removeCell(eid) {
-        const dirty = this._dirtyAround(eid);
-        dirty.delete(eid);
+    removeCells(eids) {
+        const dirty = new Set();
+        for (const eid of eids) {
+            for (const dirtyEid of this._dirtyAround(eid)) {
+                dirty.add(dirtyEid);
+            }
+        }
         const affected = this._getAffectedCellEids(dirty);
-        const laneEid = this.getLaneRefByCellEid(eid);
-        if (laneEid !== NO_LANE) {
-            for (const cell of this.getCellEidsByLaneRef(laneEid)) {
-                affected.add(cell);
-            }
+        for (const eid of eids) {
+            affected.delete(eid);
         }
-        affected.delete(eid);
-        this._rebuildCells(affected, eid);
+        this._rebuildLanes(affected, eids);
+    }
+
+    /**
+     * The cells flow runs through on its way past `eid`, across chunks, head first; a loop starts anywhere.
+     * @param {number} eid - a lane cell
+     * @returns {number[]}
+     */
+    getRunEidsByCellEid(eid) {
+        const seen = new Set();
+        let headEid = eid;
+        for (let parentEid = eid; parentEid !== NO_EID && !seen.has(parentEid); parentEid = this._getParentByCellEid(headEid)) {
+            seen.add(parentEid);
+            headEid = parentEid;
+        }
+        const eids = [headEid];
+        let tailEid = headEid;
+        for (;;) {
+            const childEid = this._getChildByCellEid(tailEid);
+            if (childEid === NO_EID || childEid === headEid || this._getParentByCellEid(childEid) !== tailEid) {
+                return eids;
+            }
+            eids.push(childEid);
+            tailEid = childEid;
+        }
     }
 
     /**
@@ -837,10 +782,10 @@ export class LaneIndex extends AbstractSystem {
      * it stands on.
      * @private
      * @param {Set<number>} cells
-     * @param {number} dropped - a cell being deleted, whose items are lost
+     * @param {number[]} droppedEids - the cells leaving their lanes, whose items are lost
      * @returns {void}
      */
-    _rebuildCells(cells, dropped) {
+    _rebuildLanes(cells, droppedEids) {
         const itemSlotsByCellEid = new Map();
         const lanes = new Set();
         for (const eid of cells) {
@@ -849,8 +794,8 @@ export class LaneIndex extends AbstractSystem {
                 lanes.add(laneEid);
             }
         }
-        if (dropped !== NO_EID) {
-            const laneEid = this.getLaneRefByCellEid(dropped);
+        for (const droppedEid of droppedEids) {
+            const laneEid = this.getLaneRefByCellEid(droppedEid);
             if (laneEid !== NO_LANE) {
                 lanes.add(laneEid);
             }
@@ -862,11 +807,13 @@ export class LaneIndex extends AbstractSystem {
         // The resets go out now: a rebuilt lane may take a destroyed one's eid, and the client
         // forgets a lane on its reset.
         this._flushBatches();
-        const droppedItems = itemSlotsByCellEid.get(dropped);
-        if (droppedItems !== undefined) {
-            this.items.destroyAll(droppedItems);
+        for (const droppedEid of droppedEids) {
+            const droppedItems = itemSlotsByCellEid.get(droppedEid);
+            if (droppedItems !== undefined) {
+                this.items.destroyAll(droppedItems);
+            }
+            itemSlotsByCellEid.delete(droppedEid);
         }
-        itemSlotsByCellEid.delete(dropped);
 
         const ordered = Array.from(cells).sort((a, b) => a - b);
         const built = [];
@@ -952,7 +899,7 @@ export class LaneIndex extends AbstractSystem {
         }
         const laneEid = this.lanes.create(
             cells[0],
-            this._getParentLinkByCellEid(cells[0]).portEid,
+            this._getInputPortEidByCellEid(cells[0]),
             outputPortEid,
             slots - 1,
         );
@@ -961,7 +908,6 @@ export class LaneIndex extends AbstractSystem {
             this.cells.store.lane[cellRow] = laneEid;
             const nextCellEid = i + 1 < cells.length ? cells[i + 1] : NO_EID;
             this.cells.store.childCell[cellRow] = nextCellEid;
-            this.cells.store.parentEdge[cellRow] = this._getParentLinkByCellEid(cells[i]).edge;
         }
         const chunkKey = this._getChunkKeyByEid(cells[0]);
         let chunkLanes = this._lanesByChunk.get(chunkKey);
@@ -1433,7 +1379,6 @@ export class LaneIndex extends AbstractSystem {
             position.y[headCellEid],
             laneEid,
             this.getCellEidsByLaneRef(laneEid).map(cellEid => this.engine.placed.getObjectRefByEid(cellEid)),
-            this._getParentEdgesByLaneRef(laneEid),
             this.lanes.store.outputPort[laneRow],
         ));
     }
@@ -1474,7 +1419,6 @@ export class LaneIndex extends AbstractSystem {
             geometry.add(
                 laneEid,
                 this.getCellEidsByLaneRef(laneEid).map(cellEid => this.engine.placed.getObjectRefByEid(cellEid)),
-                this._getParentEdgesByLaneRef(laneEid),
                 this.lanes.store.outputPort[laneRow],
             );
             for (const item of this.getItemsByLaneRef(laneEid)) {

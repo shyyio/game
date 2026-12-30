@@ -79,6 +79,12 @@ export class AbstractSystem {
     }
 
     /**
+     * A message was applied in full, everything it nested included.
+     * @returns {void}
+     */
+    onMessageApplied() {}
+
+    /**
      * The inspect snapshot of an object this system owns, or null.
      * @param {number} objectRef
      * @returns {InspectHeartbeatEvent|null}

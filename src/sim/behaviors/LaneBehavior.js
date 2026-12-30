@@ -4,7 +4,7 @@ import {LANE_LEVEL_SURFACE, getLaneCellLayer} from "@/sim/LaneIndex.js";
 /**
  * One cell of a transport lane: a tile items step along, `slotsPerTile` slots long, one slot per
  * tick. The core derives the whole lane from the cells' geometry (`engine.lanes`), so a content mod
- * writes an ObjectType with its input/output ports and nothing else.
+ * writes an ObjectType with one input port, one output port and nothing else.
  */
 export class LaneBehavior extends AbstractBehavior {
 
@@ -41,23 +41,6 @@ export class LaneBehavior extends AbstractBehavior {
     }
 
     /**
-     * Which of several candidate parents continues its lane into this cell; the newest wins. Called
-     * on a rebuild, never per tick.
-     * @param {GameEngine} engine
-     * @param {number[]} candidates
-     * @returns {number} eid
-     */
-    chooseParent(engine, candidates) {
-        let chosen = candidates[0];
-        for (const eid of candidates) {
-            if (engine.placed.getObjectRefByEid(eid) > engine.placed.getObjectRefByEid(chosen)) {
-                chosen = eid;
-            }
-        }
-        return chosen;
-    }
-
-    /**
      * @param {Direction} direction
      * @returns {string[]}
      */
@@ -82,7 +65,7 @@ export class LaneBehavior extends AbstractBehavior {
      * @returns {void}
      */
     onDespawn(engine, eid) {
-        engine.lanes.removeCell(eid);
+        engine.lanes.removeCells([eid]);
     }
 
     /**

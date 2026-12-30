@@ -1,98 +1,133 @@
 import {
-    AbstractTool,
+    AbstractLineTool,
+    BLOCKED_REASON_NO_ROOM,
     ToolActionEntry,
     Direction,
-    Haptics,
-    LAYER_SURFACE,
+    DIRECTIONS,
+    Mobile,
+    Mouse,
     LANE_LEVEL_SURFACE,
     LANE_LEVEL_BURIED,
-    CreateObjectMessage,
-    DeleteObjectMessage,
-    BLOCKED_REASON_OCCUPIED,
-    Blueprint,
-    BlueprintEntry,
+    TILE_SIZE,
     ObjectClientEntry,
     ObjectPreviewEntry,
+    buildLinePlacement,
+    clamp,
+    collectLineRoutes,
+    getNearestSide,
+    getTilesBetween,
+    showLinePlacement,
 } from "@spup/sdk/client";
 import {
-    BELT_NORMAL,
-    BELT_TUNNEL_DOWN,
-    BELT_TUNNEL_UP,
+    BELT_UNDERGROUND,
     KEYBINDING_BELT_LOWER,
     KEYBINDING_BELT_RAISE,
     MAX_UNDERGROUND_LENGTH,
     getBeltKindByLevelsOrNull,
-    getBeltKindEntryByKind,
 } from "../common/constants.js";
-import {getBeltTypeByKind, getLayerByBeltType, isBeltType, TOOL_SECTION_LOGISTICS} from "../common/objectTypes.js";
-import {
-    getBeltIncomingByEntry,
-    getTunnelPartnerOrNull,
-    getUndergroundBeltsToCreate,
-} from "../common/geometry.js";
+import {BeltType, getBeltTypeByKind, TOOL_SECTION_LOGISTICS} from "../common/objectTypes.js";
+import {BELT_FLOW_SINK, BELT_FLOW_SOURCE, BELT_FLOW_UNKNOWN} from "./BeltCache.js";
+import {BeltPathCell, buildBeltPath, reverseBeltPath} from "./beltPath.js";
 
-const BLOCKED_REASON_NO_TUNNEL_ENTRANCE = "No tunnel entrance";
-const BLOCKED_REASON_NOT_CONNECTED = "Nothing to connect to";
+const BLOCKED_REASON_TWO_OUTPUTS = "Both ends are outputs";
+const BLOCKED_REASON_TWO_INPUTS = "Both ends are inputs";
+const BLOCKED_REASON_NOT_STARTED = "Start a belt first";
 
 /**
- * Whether a belt facing `beltDirection` connects at `level` to a parent facing `parentDirection`;
- * a non-merging kind has only its straight-axis parent.
- * @param {BeltType} kind
- * @param {Direction} beltDirection
- * @param {Direction} parentDirection
- * @param {LaneLevel} level
- * @returns {boolean}
+ * Where a drawn line starts or ends.
  */
-function shouldBeltConnectToParent(kind, beltDirection, parentDirection, level) {
-    const entry = getBeltKindEntryByKind(kind);
-    if (entry.inLevel !== level) {
-        return false;
+class BeltPathEndEntry {
+
+    /**
+     * @param {Object} config
+     * @param {Point} config.tile
+     * @param {Direction|null} config.side - the side the line is connected at, null for a loose end
+     * @param {LaneLevel} config.level
+     * @param {BeltFlow} config.flow - what the connection says about items on the line
+     * @param {BeltLooseEndEntry|null} config.looseEnd - the placed line's end it carries on from
+     */
+    constructor({
+        tile,
+        side,
+        level,
+        flow,
+        looseEnd,
+    }) {
+        this.tile = tile;
+        this.side = side;
+        this.level = level;
+        this.flow = flow;
+        this.looseEnd = looseEnd;
     }
-    if (!entry.isMerging) {
-        return beltDirection === parentDirection;
+
+    /**
+     * The placed belt on the tile, which the line re-lays, or null.
+     * @returns {BeltEntry|null}
+     */
+    get belt() {
+        if (this.looseEnd === null || !this.looseEnd.belt.isFlat) {
+            return null;
+        }
+        return this.looseEnd.belt;
     }
-    return beltDirection !== Direction.invert(parentDirection);
 }
 
 /**
- * What a tap lays: the belt kind the tool's level calls for, its type and its layer.
- * @typedef {Object} BeltPlacement
- * @property {BeltType} kind
- * @property {ObjectType} type
- * @property {string} layer - the position layer the kind occupies
+ * A level change dropped while drawing, with the belts leading up to it.
+ */
+class BeltLevelChangeEntry {
+
+    /**
+     * @param {BeltPathCell[]} cells - the level change last
+     */
+    constructor(cells) {
+        this.cells = cells;
+        this.cell = cells[cells.length - 1];
+    }
+}
+
+/**
+ * The line from the start to the cursor.
+ * @typedef {Object} DrawnBeltPath
+ * @property {BeltPathCell[]} cells - in the order drawn
+ * @property {BeltPathEndEntry|null} end - null when the line stops at a level change
+ * @property {boolean} isFitting
  */
 
 /**
- * The one belt tool. Its build level says what a tap lays: a surface belt at the ground, an
- * elevated cell at level 1 or 2. Stepping the level arms the transition that carries the line
- * there, and that transition is the next placement: a ramp for an elevated level, and for the
- * buried one a tunnel entrance then its exit, which lands the line back on the ground.
+ * The drawn line as it would be placed.
+ * @typedef {Object} ResolvedBeltPath
+ * @property {BeltPathCell[]} cells - upstream first
+ * @property {boolean} isDirected - whether a port says which way it runs
+ * @property {LinePlacement} placement
  */
-export class BeltTool extends AbstractTool {
+
+/**
+ * Draws belts as a line: one click starts it, the line follows the cursor, another places it and
+ * leaves the tool. A line has no direction to pick, only the one the ports at its ends give it.
+ * Raising or lowering drops a ramp or a tunnel mouth at the cursor and carries on from there.
+ */
+export class BeltTool extends AbstractLineTool {
 
     /**
      * @param {Client} client
      * @param {BeltGhostLayer} ghostLayer
+     * @param {BeltCache} belts
      */
-    constructor(client, ghostLayer) {
-        super(client.session);
-        this._client = client;
-        this._cache = client.objects;
+    constructor(client, ghostLayer, belts) {
+        super(client);
         this._ghostLayer = ghostLayer;
-        this._placementFeedbackLayer = client.placementFeedbackLayer;
-        this._rotation = client.toolRotation;
-        this._prevDragTileX = null;
-        this._prevDragTileY = null;
-        this._firstDragStep = false;
-        // Where the line stands, and where the level steps are heading; equal with nothing armed.
-        this._level = LANE_LEVEL_SURFACE;
-        this._targetLevel = LANE_LEVEL_SURFACE;
-        // The kinds carrying the line to the target, laid one per placement.
-        this._armedKinds = [];
+        this._belts = belts;
+        /** @type {BeltLevelChangeEntry[]} */
+        this._levelChanges = [];
     }
 
     get label() {
         return "Belt";
+    }
+
+    get lineName() {
+        return "belt";
     }
 
     get toolSection() {
@@ -104,19 +139,26 @@ export class BeltTool extends AbstractTool {
     }
 
     get textureName() {
-        return getBeltTypeByKind(BELT_NORMAL).textureName;
+        return BeltType.textureName;
     }
 
     get remainingPlacements() {
-        const type = getBeltTypeByKind(BELT_NORMAL);
-        if (type.initialPlacementLimit === null) {
-            return null;
-        }
-        return this._client.cache.view("placementLimits").getRemainingByTypeId(type.objectTypeId);
+        return this._client.cache.view("placementLimits").getRemainingByTypeId(BeltType.objectTypeId);
     }
 
     get statusText() {
-        return getBeltTypeByKind(this._getNextKind()).label;
+        if (this._start === null) {
+            return super.statusText;
+        }
+        const verb = Mobile.isEnabled ? "Tap" : "Click";
+        const {level} = this._getLegStart();
+        if (level === LANE_LEVEL_BURIED) {
+            return `${verb} to surface`;
+        }
+        if (level > LANE_LEVEL_SURFACE) {
+            return `Level ${level}: ${verb.toLowerCase()} to place`;
+        }
+        return super.statusText;
     }
 
     get actions() {
@@ -126,343 +168,381 @@ export class BeltTool extends AbstractTool {
         ];
     }
 
-    onDeactivate() {
-        this._cache.clearPreview();
-        // Leaving the tool drops the level, so opening it from the toolbar always starts on the
-        // ground; a tap on a placed belt sets the level before selecting it instead.
-        this.setLevel(LANE_LEVEL_SURFACE);
-    }
-
     /**
-     * Puts the tool on a level with nothing armed, so the next tap lays that level's own cell.
-     * @param {LaneLevel} level
+     * Carries on from a placed line's loose end.
+     * @param {BeltLooseEndEntry} looseEnd
      * @returns {void}
      */
-    setLevel(level) {
-        this._level = level;
-        this._targetLevel = level;
-        this._armedKinds = [];
-        this.notifyStatusChange();
+    startAtLooseEnd(looseEnd) {
+        this._startFrom(this._getEndByLooseEnd(looseEnd));
+    }
+
+    _reset() {
+        this._levelChanges = [];
+        super._reset();
+    }
+
+    _buildPlacement(tile) {
+        return this._resolvePath(this._buildPath(tile)).placement;
     }
 
     /**
-     * Moves the target one step and re-arms what carries the line there, so stepping back to where
-     * the line stands cancels the transition instead of arming another. A step no belt kind makes
-     * from where the line stands is refused.
+     * Drops a level change at the cursor and carries the line on from it. Stepping back while still
+     * on it takes it away again.
      * @private
      * @param {number} step
      * @returns {void}
      */
     _stepLevel(step) {
-        const target = this._targetLevel + step;
-        if (getBeltKindByLevelsOrNull(this._level, target) === null) {
+        const tile = this._hoverTile;
+        if (tile === null) {
             return;
         }
-        this._targetLevel = target;
-        this._armedKinds = this._getTransitionKinds();
+        if (this._start === null) {
+            this._client.drawPlacementBlockedReason(tile.x, tile.y, BLOCKED_REASON_NOT_STARTED);
+            return;
+        }
+        if (this._isUndoingLevelChange(tile, step)) {
+            this._levelChanges.pop();
+            this.notifyStatusChange();
+            return;
+        }
+        const {level} = this._getLegStart();
+        const kind = getBeltKindByLevelsOrNull(level, level + step);
+        if (kind === null) {
+            return;
+        }
+        const levelChange = this._buildLevelChangeOrNull(tile, level + step);
+        if (levelChange === null) {
+            this._client.drawPlacementBlockedReason(tile.x, tile.y, BLOCKED_REASON_NO_ROOM);
+            return;
+        }
+        this._levelChanges.push(levelChange);
+        const {placement} = this._resolvePath({cells: this._getLaidCells(), end: null, isFitting: true});
+        if (placement.blockedReason !== null) {
+            this._levelChanges.pop();
+            this._client.drawPlacementBlockedReason(tile.x, tile.y, placement.blockedReason);
+            return;
+        }
+        this._bendIndex = 0;
         this.notifyStatusChange();
     }
 
     /**
-     * The kinds carrying the line from where it stands to the target: none when it is already
-     * there, a tunnel's two mouths when the target is buried, one ramp otherwise.
      * @private
-     * @returns {BeltType[]}
+     * @param {Point} tile
+     * @param {number} step
+     * @returns {boolean} whether the step reverses the level change under the cursor
      */
-    _getTransitionKinds() {
-        if (this._targetLevel === this._level) {
-            return [];
-        }
-        if (this._targetLevel === LANE_LEVEL_BURIED) {
-            return [BELT_TUNNEL_DOWN, BELT_TUNNEL_UP];
-        }
-        return [getBeltKindByLevelsOrNull(this._level, this._targetLevel)];
+    _isUndoingLevelChange(tile, step) {
+        const last = this._levelChanges.at(-1);
+        return last !== undefined
+            && last.cell.tileX === tile.x
+            && last.cell.tileY === tile.y
+            && last.cell.outLevel + step === last.cell.inLevel;
     }
 
-    onTap(tileX, tileY) {
-        const direction = this._rotation.direction;
-        this._prevDragTileX = null;
-        this._prevDragTileY = null;
-        const blockedReason = this._placeBelt(tileX, tileY, direction);
-        if (blockedReason === null) {
-            // Advance the center-lock crosshair one tile so consecutive taps lay a line.
-            this._client.centerLock.advance(tileX, tileY, direction);
-        } else {
-            this._client.drawPlacementBlockedReason(tileX, tileY, blockedReason);
+    /**
+     * @private
+     * @param {Point} tile
+     * @param {LaneLevel} level - the one to change to
+     * @returns {BeltLevelChangeEntry|null} null when the line cannot reach the tile
+     */
+    _buildLevelChangeOrNull(tile, level) {
+        const leg = this._buildLeg(tile);
+        if (!leg.isFitting || leg.cells.length === 0) {
+            return null;
         }
-        // The placement may have consumed a transition, so the ghost shows what comes next.
-        this._showGhost(tileX, tileY, direction);
+        const last = leg.cells[leg.cells.length - 1];
+        const levelChangeCell = new BeltPathCell({
+            tileX: last.tileX,
+            tileY: last.tileY,
+            sideIn: last.sideIn,
+            sideOut: Direction.invert(last.sideIn),
+            inLevel: last.inLevel,
+            outLevel: level,
+        });
+        return new BeltLevelChangeEntry([...leg.cells.slice(0, -1), levelChangeCell]);
     }
 
-    onTileEnter(tileX, tileY) {
-        this._showGhost(tileX, tileY, this._rotation.direction);
+    /**
+     * Where the part of the line that follows the cursor starts: past the last level change.
+     * @private
+     * @returns {BeltPathEndEntry}
+     */
+    _getLegStart() {
+        const last = this._levelChanges.at(-1);
+        if (last === undefined) {
+            return this._start;
+        }
+        const {tileX, tileY, sideIn, sideOut, outLevel} = last.cell;
+        return new BeltPathEndEntry({
+            tile: {x: tileX + Direction.dx(sideOut), y: tileY + Direction.dy(sideOut)},
+            side: sideIn,
+            level: outLevel,
+            flow: BELT_FLOW_UNKNOWN,
+            looseEnd: null,
+        });
     }
 
-    onTileExit(tileX, tileY) {
-        this._cache.clearPreview();
+    /**
+     * The belts up to and including the last level change.
+     * @private
+     * @returns {BeltPathCell[]}
+     */
+    _getLaidCells() {
+        return this._levelChanges.flatMap(levelChange => levelChange.cells);
+    }
+
+    /**
+     * @private
+     * @param {Point} tile - under the cursor
+     * @returns {DrawnBeltPath}
+     */
+    _buildPath(tile) {
+        const leg = this._buildLeg(tile);
+        return {cells: [...this._getLaidCells(), ...leg.cells], end: leg.end, isFitting: leg.isFitting};
+    }
+
+    /**
+     * The part of the line that follows the cursor.
+     * @private
+     * @param {Point} tile
+     * @returns {DrawnBeltPath}
+     */
+    _buildLeg(tile) {
+        const start = this._getLegStart();
+        if (start.level === LANE_LEVEL_BURIED) {
+            return this._buildTunnelLeg(start, tile);
+        }
+        const last = this._levelChanges.at(-1);
+        if (last !== undefined && last.cell.tileX === tile.x && last.cell.tileY === tile.y) {
+            return {cells: [], end: null, isFitting: true};
+        }
+        const end = this._resolveEnd(tile, start);
+        const routes = collectLineRoutes({from: start.tile, fromSide: start.side, to: end.tile, toSide: end.side});
+        if (routes.length === 0) {
+            return {cells: [], end, isFitting: false};
+        }
+        const route = routes[this._bendIndex % routes.length];
+        const looseDirection = this._bendIndex % 2 === 0 ? Direction.RIGHT : Direction.DOWN;
+        return {cells: buildBeltPath(route, start.side, end.side, start.level, looseDirection), end, isFitting: true};
+    }
+
+    /**
+     * A tunnel runs straight on from its entrance and surfaces as near the cursor as it reaches.
+     * @private
+     * @param {BeltPathEndEntry} start
+     * @param {Point} tile
+     * @returns {DrawnBeltPath}
+     */
+    _buildTunnelLeg(start, tile) {
+        const direction = Direction.invert(start.side);
+        const dx = Direction.dx(direction);
+        const dy = Direction.dy(direction);
+        const distance = clamp((tile.x - start.tile.x) * dx + (tile.y - start.tile.y) * dy, 0, MAX_UNDERGROUND_LENGTH);
+        const exitTile = {x: start.tile.x + dx * distance, y: start.tile.y + dy * distance};
+        const cells = buildBeltPath(getTilesBetween(start.tile, exitTile), start.side, null, LANE_LEVEL_BURIED, direction);
+        cells[cells.length - 1].outLevel = LANE_LEVEL_SURFACE;
+        return {cells, end: null, isFitting: true};
+    }
+
+    _resolveStart(tile) {
+        const aim = Mouse.aimPoint();
+        let looseEnd = this._belts.getLooseEndAtOrNull(aim);
+        if (looseEnd === null) {
+            looseEnd = this._belts.getLooseEndOnTileOrNull(tile.x, tile.y, aim);
+        }
+        if (looseEnd !== null) {
+            return this._getEndByLooseEnd(looseEnd);
+        }
+        return this._getEndAtPort(tile, null, BELT_FLOW_UNKNOWN);
+    }
+
+    /**
+     * @private
+     * @param {Point} tile
+     * @param {BeltPathEndEntry} start - of the part of the line that ends here
+     * @returns {BeltPathEndEntry}
+     */
+    _resolveEnd(tile, start) {
+        const isOnStart = tile.x === start.tile.x && tile.y === start.tile.y;
+        const aim = Mouse.aimPoint();
+        const looseEnd = this._belts.getLooseEndOnTileOrNull(tile.x, tile.y, aim);
+        if (!isOnStart && looseEnd !== null && looseEnd.level === start.level) {
+            return this._getEndByLooseEnd(looseEnd);
+        }
+        if (start.level !== LANE_LEVEL_SURFACE) {
+            return new BeltPathEndEntry({tile, side: null, level: start.level, flow: BELT_FLOW_UNKNOWN, looseEnd: null});
+        }
+        return this._getEndAtPort(tile, isOnStart ? start.side : null, this._start.flow);
+    }
+
+    /**
+     * A flat belt is re-laid to bend toward the line; a ramp or tunnel mouth only runs straight on.
+     * @private
+     * @param {BeltLooseEndEntry} looseEnd
+     * @returns {BeltPathEndEntry}
+     */
+    _getEndByLooseEnd(looseEnd) {
+        const {belt, isTail, side, level} = looseEnd;
+        const flow = this._belts.getFlowByLooseEnd(looseEnd);
+        if (belt.isFlat) {
+            const keptSide = isTail ? Direction.invert(belt.incoming) : belt.direction;
+            return new BeltPathEndEntry({tile: {x: belt.x, y: belt.y}, side: keptSide, level, flow, looseEnd});
+        }
+        return new BeltPathEndEntry({
+            tile: {x: belt.x + Direction.dx(side), y: belt.y + Direction.dy(side)},
+            side: Direction.invert(side),
+            level,
+            flow,
+            looseEnd,
+        });
+    }
+
+    /**
+     * An end on a free tile, connected to the port beside it nearest the cursor, one that suits the
+     * line's other end first.
+     * @private
+     * @param {Point} tile
+     * @param {Direction|null} takenSide
+     * @param {BeltFlow} otherFlow - what the line's other end says
+     * @returns {BeltPathEndEntry}
+     */
+    _getEndAtPort(tile, takenSide, otherFlow) {
+        const flowBySide = new Map();
+        for (const side of DIRECTIONS) {
+            const flow = this._belts.getPortFlowAt(tile.x, tile.y, side);
+            if (side !== takenSide && flow !== BELT_FLOW_UNKNOWN) {
+                flowBySide.set(side, flow);
+            }
+        }
+        if (flowBySide.size === 0) {
+            return new BeltPathEndEntry({tile, side: null, level: LANE_LEVEL_SURFACE, flow: BELT_FLOW_UNKNOWN, looseEnd: null});
+        }
+        const sides = Array.from(flowBySide.keys());
+        const suitingSides = sides.filter(side => flowBySide.get(side) !== otherFlow);
+        const side = getNearestSide(tile, suitingSides.length > 0 ? suitingSides : sides);
+        return new BeltPathEndEntry({tile, side, level: LANE_LEVEL_SURFACE, flow: flowBySide.get(side), looseEnd: null});
+    }
+
+    /**
+     * Turns the drawn line the way its ends say and works out its placement.
+     * @private
+     * @param {DrawnBeltPath} path
+     * @returns {ResolvedBeltPath}
+     */
+    _resolvePath(path) {
+        const startFlow = this._getFlowByEnd(this._start, path.cells[0], false);
+        const endFlow = this._getFlowByEnd(path.end, path.cells.at(-1), true);
+        // The sim takes belts in the order drawn, so each stands beside the one before it.
+        let placedCells = path.cells;
+        let cells = path.cells;
+        if (startFlow === BELT_FLOW_SINK || endFlow === BELT_FLOW_SOURCE || this._isExtendingUpstream(startFlow, endFlow)) {
+            placedCells = path.cells.map(cell => cell.reverse());
+            cells = reverseBeltPath(path.cells);
+        }
+        const relaidEntries = [this._start, path.end]
+            .filter(end => end !== null && end.belt !== null)
+            .map(end => this._client.objects.get(end.belt.id));
+        const placement = buildLinePlacement(this._client, createPreviewEntries(placedCells), relaidEntries.filter(entry => entry !== null));
+        if (!path.isFitting) {
+            placement.blockedReason = BLOCKED_REASON_NO_ROOM;
+        } else if (startFlow === endFlow && startFlow !== BELT_FLOW_UNKNOWN) {
+            placement.blockedReason = startFlow === BELT_FLOW_SOURCE ? BLOCKED_REASON_TWO_OUTPUTS : BLOCKED_REASON_TWO_INPUTS;
+            placement.blockedTiles = cells.map(cell => ({x: cell.tileX, y: cell.tileY}));
+        }
+        // Equal ends either say nothing or contradict each other.
+        return {cells, isDirected: startFlow !== endFlow, placement};
+    }
+
+    /**
+     * Whether the line carries on from a placed line's head with no port to say which way it runs,
+     * so it runs the way the placed line does: an elevated belt only stands joined to one.
+     * @private
+     * @param {BeltFlow} startFlow
+     * @param {BeltFlow} endFlow
+     * @returns {boolean}
+     */
+    _isExtendingUpstream(startFlow, endFlow) {
+        const {looseEnd} = this._start;
+        return startFlow === BELT_FLOW_UNKNOWN && endFlow === BELT_FLOW_UNKNOWN && looseEnd !== null && !looseEnd.isTail;
+    }
+
+    /**
+     * What an end of the line says about the way it runs: its own connection, or whatever the line
+     * happens to point at.
+     * @private
+     * @param {BeltPathEndEntry|null} end
+     * @param {BeltPathCell|undefined} cell - the line's belt there
+     * @param {boolean} isLast
+     * @returns {BeltFlow}
+     */
+    _getFlowByEnd(end, cell, isLast) {
+        if (end !== null && end.side !== null) {
+            return end.flow;
+        }
+        if (cell === undefined) {
+            return BELT_FLOW_UNKNOWN;
+        }
+        const side = isLast ? cell.sideOut : cell.sideIn;
+        const level = isLast ? cell.outLevel : cell.inLevel;
+        return this._belts.getFlowAcross(cell.tileX, cell.tileY, side, level);
+    }
+
+    _getStartBlockedReasonOrNull(start) {
+        if (start.belt !== null) {
+            return this._client.getBuildBlockedReasonOrNull(start.tile.x, start.tile.y);
+        }
+        const cells = buildBeltPath([start.tile], start.side, null, start.level, Direction.RIGHT);
+        return buildLinePlacement(this._client, createPreviewEntries(cells), []).blockedReason;
+    }
+
+    _drawPathGhost(tile) {
+        const path = this._buildPath(tile);
+        const {cells, isDirected, placement} = this._resolvePath(path);
+        const isBlocked = placement.blockedReason !== null;
+        if (!path.isFitting) {
+            placement.blockedTiles.push(tile);
+        }
+        showLinePlacement(this._client, placement);
+        this._ghostLayer.showPath(cells, placement.kept, isDirected, isBlocked);
+        this._belts.hideLooseEnds([this._start, path.end]
+            .filter(end => end !== null && end.looseEnd !== null)
+            .map(end => end.looseEnd));
+        const isOnlyStartBelt = this._start.belt !== null && path.cells.length === 1;
+        if (path.end !== null && path.end.side === null && path.cells.length > 0 && !isOnlyStartBelt) {
+            this._ghostLayer.addLooseEnd(path.cells.at(-1), true, isBlocked);
+        }
+        if (this._start.side === null && path.cells.length > 0) {
+            this._ghostLayer.addLooseEnd(path.cells[0], false, isBlocked);
+        }
+    }
+
+    _drawStartGhost(tile) {
+        const start = this._resolveStart(tile);
+        this._belts.hideLooseEnds([]);
+        const isBlocked = this._getStartBlockedReasonOrNull(start) !== null;
+        this._client.objects.clearPreview();
+        this._client.placementFeedbackLayer.showTile({tileX: start.tile.x, tileY: start.tile.y, isBlocked, isOverwrite: false});
+        this._ghostLayer.showStart((start.tile.x + 0.5) * TILE_SIZE, (start.tile.y + 0.5) * TILE_SIZE, start.level, isBlocked);
+    }
+
+    _clearGhost() {
+        this._client.objects.clearPreview();
         this._ghostLayer.clear();
-        this._placementFeedbackLayer.clear();
+        this._belts.hideLooseEnds([]);
+        this._client.placementFeedbackLayer.clear();
     }
+}
 
-    onDragStart(tileX, tileY) {
-        this._firstDragStep = true;
-    }
-
-    onDragTile(tileX, tileY, direction) {
-        const fromTileX = tileX - Direction.dx(direction);
-        const fromTileY = tileY - Direction.dy(direction);
-
-        if (this._firstDragStep) {
-            // First drag step lays two belts: the press tile also gets one, facing the drag.
-            this._firstDragStep = false;
-            this._placeBelt(fromTileX, fromTileY, direction);
-        } else if (direction !== this._rotation.direction && this._prevDragTileX === fromTileX && this._prevDragTileY === fromTileY) {
-            // Re-lay the corner tile facing the new direction on a turn.
-            this._placeBelt(fromTileX, fromTileY, direction);
-        }
-
-        // The drag direction becomes the shared facing.
-        this._rotation.direction = direction;
-        this._prevDragTileX = tileX;
-        this._prevDragTileY = tileY;
-
-        this._placeBelt(tileX, tileY, direction);
-
-        // Refresh the ghost to face the actual drag step.
-        this._showGhost(tileX, tileY, direction);
-    }
-
-    /**
-     * Draws the placement ghost, bent from its inferred parent, with per-tile feedback, and the
-     * placed belts it would rebend as placing it will.
-     * @private
-     * @returns {void}
-     */
-    _showGhost(tileX, tileY, direction) {
-        const placement = this._resolvePlacement(direction);
-        const occupant = this._cache.getObjectAtOrNull(tileX, tileY, placement.layer);
-        const isBlocked = this._getTileBlockedReasonOrNull(tileX, tileY, direction, placement) !== null;
-        const isOverwrite = occupant !== null && !isBlocked;
-        this._placementFeedbackLayer.showTile({tileX, tileY, isBlocked, isOverwrite});
-        const ghost = new ObjectPreviewEntry(0, tileX, tileY, new ObjectClientEntry(placement.type, direction));
-        if (isBlocked) {
-            this._cache.clearPreview();
-        } else if (isOverwrite) {
-            this._cache.setPreview([ghost], [occupant.id]);
-        } else {
-            this._cache.setPreview([ghost], []);
-        }
-        if (placement.kind === BELT_TUNNEL_UP) {
-            this._showTunnelPreview(tileX, tileY, direction);
-            return;
-        }
-        const incoming = getBeltIncomingByEntry(this._cache.getPreviewView(), ghost);
-        this._ghostLayer.showGhost(tileX, tileY, direction, placement.kind, incoming, isBlocked);
-    }
-
-    /**
-     * Previews the exit mouth plus the span of buried belts back to the entrance it pairs with,
-     * amber at the length past which the sim leaves the two unlinked.
-     * @private
-     * @returns {void}
-     */
-    _showTunnelPreview(tileX, tileY, direction) {
-        const entrance = this._getTunnelEntranceOrNull(tileX, tileY, direction);
-        if (entrance === null) {
-            this._ghostLayer.showGhost(tileX, tileY, direction, BELT_TUNNEL_UP, direction, true);
-            return;
-        }
-        const span = getUndergroundBeltsToCreate(
-            {x: entrance.x, y: entrance.y, type: entrance.type, direction},
-            {x: tileX, y: tileY, type: BELT_TUNNEL_UP, direction},
-        );
-        this._ghostLayer.showTunnelPreview(tileX, tileY, direction, BELT_TUNNEL_UP, span, span.length === MAX_UNDERGROUND_LENGTH);
-    }
-
-    /**
-     * The next kind laid facing `direction`, with its type and the layer it occupies.
-     * @private
-     * @param {Direction} direction
-     * @returns {BeltPlacement}
-     */
-    _resolvePlacement(direction) {
-        const kind = this._getNextKind();
-        const type = getBeltTypeByKind(kind);
-        return {kind, type, layer: getLayerByBeltType(type, direction)};
-    }
-
-    /**
-     * The kind the next tap lays: the armed transition when the level step left one, the tool's own
-     * level otherwise.
-     * @private
-     * @returns {BeltType}
-     */
-    _getNextKind() {
-        if (this._armedKinds.length > 0) {
-            return this._armedKinds[0];
-        }
-        return getBeltKindByLevelsOrNull(this._level, this._level);
-    }
-
-    /**
-     * Why the tile blocks the placement: it sits outside buildable chunks, the limit is reached,
-     * a mod vetoes it, an elevated cell would stand on its own, or an occupant on the kind's own
-     * layer can't be overwritten. Null when it may be placed.
-     * @private
-     * @param {BeltPlacement} placement - what the tile would take, already resolved
-     * @returns {string|null}
-     */
-    _getTileBlockedReasonOrNull(tileX, tileY, direction, placement) {
-        const block = this._client.getPlacementBlockOrNull(placement.type, tileX, tileY, direction);
-        if (block !== null) {
-            return block.reason;
-        }
-        if (!this._isConnected(tileX, tileY, direction, placement)) {
-            if (placement.kind === BELT_TUNNEL_UP) {
-                return BLOCKED_REASON_NO_TUNNEL_ENTRANCE;
-            }
-            return BLOCKED_REASON_NOT_CONNECTED;
-        }
-        const occupant = this._cache.getObjectAtOrNull(tileX, tileY, placement.layer);
-        if (occupant !== null && !this._isOccupantOverwritable(occupant, placement)) {
-            return BLOCKED_REASON_OCCUPIED;
-        }
-        return null;
-    }
-
-    /**
-     * Whether the placement joins what it has to: an elevated cell needs a run to stand on, the
-     * sim's own gate, and a tunnel exit needs the entrance it surfaces from.
-     * @private
-     * @returns {boolean}
-     */
-    _isConnected(tileX, tileY, direction, placement) {
-        if (placement.kind === BELT_TUNNEL_UP) {
-            return this._getTunnelEntranceOrNull(tileX, tileY, direction) !== null;
-        }
-        const entry = getBeltKindEntryByKind(placement.kind);
-        if (entry.inLevel !== entry.outLevel || entry.inLevel <= LANE_LEVEL_SURFACE) {
-            return true;
-        }
-        return this._isElevatedConnected(tileX, tileY, direction, entry.inLevel);
-    }
-
-    /**
-     * Whether an elevated belt here facing `direction` would join a run at `level`: it has a parent
-     * handing flow on at that level, or the cell ahead takes it as one. The client preview of the
-     * sim gate `LaneBehavior.canSpawn`.
-     * @private
-     * @returns {boolean}
-     */
-    _isElevatedConnected(tileX, tileY, direction, level) {
-        // A parent facing `parentDirection` stands one tile back along it; the cell ahead pointing
-        // back head-on meets no input port, so that facing is skipped.
-        for (let parentDirection = 0; parentDirection < 4; parentDirection += 1) {
-            if (parentDirection === Direction.invert(direction)) {
-                continue;
-            }
-            const candidateX = tileX - Direction.dx(parentDirection);
-            const candidateY = tileY - Direction.dy(parentDirection);
-            for (const belt of this._getBeltCandidatesAt(candidateX, candidateY)) {
-                if (belt.direction === parentDirection && getBeltKindEntryByKind(belt.type).outLevel === level) {
-                    return true;
-                }
-            }
-        }
-        const aheadX = tileX + Direction.dx(direction);
-        const aheadY = tileY + Direction.dy(direction);
-        for (const belt of this._getBeltCandidatesAt(aheadX, aheadY)) {
-            if (shouldBeltConnectToParent(belt.type, belt.direction, direction, level)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * The entrance an exit mouth here would surface from, or null when none is in range.
-     * @private
-     * @returns {object|null}
-     */
-    _getTunnelEntranceOrNull(tileX, tileY, direction) {
-        return getTunnelPartnerOrNull(
-            tileX, tileY, direction, BELT_TUNNEL_UP,
-            (x, y) => this._getBeltCandidatesAt(x, y),
-        );
-    }
-
-    /**
-     * Every belt standing on a tile, as connection and tunnel-partner candidates.
-     * @private
-     * @returns {{x: number, y: number, type: BeltType, direction: Direction}[]}
-     */
-    _getBeltCandidatesAt(tileX, tileY) {
-        return this._cache.getAtTile(tileX, tileY)
-            .filter(entry => isBeltType(entry.data.type))
-            .map(entry => ({
-                x: entry.tileX,
-                y: entry.tileY,
-                type: entry.data.type.beltKind,
-                direction: entry.data.direction,
-            }));
-    }
-
-    /**
-     * Whether the occupant is a lane of the placement's own level that the tool may re-lay.
-     * @private
-     * @returns {boolean}
-     */
-    _isOccupantOverwritable(occupant, placement) {
-        if (occupant.data.type.beltKind === placement.kind) {
-            return true;
-        }
-        return placement.layer === LAYER_SURFACE && occupant.data.type.placement.isConveyor;
-    }
-
-    /**
-     * Lays one belt of the kind the level calls for, replacing an overwritable lane of that same
-     * level and leaving everything else untouched. An armed transition consumes one step.
-     * @private
-     * @returns {string|null} why no belt was laid, null when one was
-     */
-    _placeBelt(tileX, tileY, direction) {
-        const placement = this._resolvePlacement(direction);
-        // The server would drop an ungated or mod-vetoed placement anyway.
-        const blockedReason = this._getTileBlockedReasonOrNull(tileX, tileY, direction, placement);
-        if (blockedReason !== null) {
-            return blockedReason;
-        }
-        const occupant = this._cache.getObjectAtOrNull(tileX, tileY, placement.layer);
-        const overwritten = [];
-        if (occupant !== null) {
-            this.session.sendMessage(new DeleteObjectMessage(occupant.id));
-            overwritten.push(occupant);
-        }
-        this.session.sendMessage(new CreateObjectMessage(placement.type.objectTypeId, tileX, tileY, direction));
-        this._client.undo.add(new Blueprint([new BlueprintEntry(placement.type.objectTypeId, tileX, tileY, direction)]), overwritten);
-        Haptics.tap();
-        this._consumeArmed();
-        return null;
-    }
-
-    /**
-     * Drops the transition a placement just laid; the last one lands the line on the target, and a
-     * tunnel's exit lands it back on the ground.
-     * @private
-     * @returns {void}
-     */
-    _consumeArmed() {
-        if (this._armedKinds.length === 0) {
-            return;
-        }
-        this._armedKinds.shift();
-        if (this._armedKinds.length > 0) {
-            return;
-        }
-        if (this._targetLevel === LANE_LEVEL_BURIED) {
-            this._targetLevel = LANE_LEVEL_SURFACE;
-        }
-        this._level = this._targetLevel;
-        this.notifyStatusChange();
-    }
+/**
+ * The belts to place along a path; the sim lays the buried ones itself.
+ * @param {BeltPathCell[]} cells
+ * @returns {ObjectPreviewEntry[]}
+ */
+export function createPreviewEntries(cells) {
+    return cells
+        .filter(cell => cell.kind !== BELT_UNDERGROUND)
+        .map((cell, index) => new ObjectPreviewEntry(index, cell.tileX, cell.tileY, new ObjectClientEntry(getBeltTypeByKind(cell.kind), cell.sideOut)));
 }

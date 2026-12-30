@@ -15,7 +15,7 @@ export function canTransportsCouple(type, direction, gateDirection, isBehind) {
     if (type.conveys === CONVEYS_FLUID) {
         return true;
     }
-    if (type.conveys !== CONVEYS_ITEM || direction !== gateDirection) {
+    if (type.conveys !== CONVEYS_ITEM) {
         return false;
     }
     // A buried end exposes nothing, so a tunnel span never couples.
@@ -25,7 +25,7 @@ export function canTransportsCouple(type, direction, gateDirection, isBehind) {
     } else {
         ports = type.getSurfacePortsByKind("inputPorts");
     }
-    return ports.length > 0;
+    return ports.some(port => Direction.toWorld(port.direction, direction) === gateDirection);
 }
 
 /**

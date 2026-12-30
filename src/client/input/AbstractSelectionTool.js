@@ -163,6 +163,15 @@ export class AbstractSelectionTool extends AbstractTool {
             this._client.drawPlacementBlockedReason(Math.floor(x / TILE_SIZE), Math.floor(y / TILE_SIZE), this.emptySelectionText);
             return;
         }
+        this.takeSelection(selected);
+    }
+
+    /**
+     * Takes objects however they were selected and hands over to the paste tool.
+     * @param {CacheEntry[]} selected in placement order
+     * @returns {void}
+     */
+    takeSelection(selected) {
         this.applySelection(selected);
         Haptics.tap();
         this._client.hud.toolbarLayer.setActiveTool(this._client.blueprintTool);

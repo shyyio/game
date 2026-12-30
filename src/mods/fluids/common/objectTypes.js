@@ -1,4 +1,5 @@
 import {
+    JoinedLineObjectType,
     ObjectType,
     PortDefinition,
     PlacementRule,
@@ -18,44 +19,13 @@ import {TankBehavior} from "../sim/TankBehavior.js";
 // The toolbar sections this mod's tools sit in.
 const TOOL_SECTION_LOGISTICS = "Logistics";
 
-// Draws an arm toward each neighbor it joins, on the map too: one bit per direction in its texture name.
-class PipeObjectType extends ObjectType {
+// Joins the objects whose fluid ports meet it.
+class PipeObjectType extends JoinedLineObjectType {
 
-    getTextureNameAt(objects, tileX, tileY, direction, data) {
-        let mask = 0;
-        for (const side of this.getLineSidesAt(objects, tileX, tileY, direction, data)) {
-            mask |= 1 << side;
-        }
-        return `${this.textureName}/${mask}`;
-    }
-
-    getLineSidesAt(objects, tileX, tileY, direction, data) {
-        return DIRECTIONS.filter(side => this._isJoinedOnSide(objects, tileX, tileY, side));
-    }
-
-    /**
-     * Whether a pipe stands on `side` of the pipe at the tile, or an object a pipe can feed or
-     * drain with a port on the edge between them.
-     * @param {ObjectsView} objects
-     * @param {number} tileX
-     * @param {number} tileY
-     * @param {Direction} side
-     * @returns {boolean}
-     * @private
-     */
-    _isJoinedOnSide(objects, tileX, tileY, side) {
-        const neighborX = tileX + Direction.dx(side);
-        const neighborY = tileY + Direction.dy(side);
-        for (const entry of objects.getObjectsAt(neighborX, neighborY, LAYER_SURFACE)) {
-            const type = entry.data.type;
-            if (type === this) {
-                return true;
-            }
-            if (type.conveys !== CONVEYS_ITEM && hasPortOnEdge(entry, tileX, tileY, side)) {
-                return true;
-            }
-        }
-        return false;
+    getPortSidesAt(objects, tileX, tileY) {
+        return DIRECTIONS.filter(side => objects
+            .getObjectsAt(tileX + Direction.dx(side), tileY + Direction.dy(side), LAYER_SURFACE)
+            .some(entry => entry.data.type.conveys !== CONVEYS_ITEM && hasPortOnEdge(entry, tileX, tileY, side)));
     }
 }
 
@@ -99,7 +69,7 @@ export const PipeType = new PipeObjectType({
     directional: false,
     label: "Pipe",
     behavior: new PipeBehavior(),
-    placement: new PlacementRule({shouldDragToPlace: true, shouldReplaceSameKind: true}),
+    placement: new PlacementRule({shouldReplaceSameKind: true}),
     conveys: CONVEYS_FLUID,
 });
 

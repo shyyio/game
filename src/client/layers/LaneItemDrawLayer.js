@@ -59,12 +59,10 @@ class LaneEntry {
 
     /**
      * @param {number[]} cellObjectRefs - head first
-     * @param {Direction[]} cellParentEdges - the edge each cell is fed over, in its own frame
      * @param {number} outputPortRef
      */
-    constructor(cellObjectRefs, cellParentEdges, outputPortRef) {
+    constructor(cellObjectRefs, outputPortRef) {
         this.cellObjectRefs = cellObjectRefs;
-        this.cellParentEdges = cellParentEdges;
         this.outputPortRef = outputPortRef;
         /**
          * @type {Map<number, LaneItemEntry>}
@@ -246,7 +244,7 @@ export class LaneItemDrawLayer extends AbstractDrawLayer {
      */
     _addLane(event) {
         this._forget(event.laneRef);
-        const lane = new LaneEntry(event.cellObjectRefs, event.cellParentEdges, event.outputPortRef);
+        const lane = new LaneEntry(event.cellObjectRefs, event.outputPortRef);
         this._lanes.set(event.laneRef, lane);
         this._laneByOutputPort.set(event.outputPortRef, event.laneRef);
         for (const objectRef of event.cellObjectRefs) {
@@ -480,10 +478,7 @@ export class LaneItemDrawLayer extends AbstractDrawLayer {
             slots.push(entry.data.type.behavior.slotsPerTile);
             total += entry.data.type.behavior.slotsPerTile;
         }
-        const incomings = [];
-        for (let i = 0; i < cells.length; i += 1) {
-            incomings.push(Direction.toWorld(lane.cellParentEdges[i], cells[i].data.direction));
-        }
+        const incomings = cells.map(cell => Direction.toWorld(cell.data.type.inputPorts[0].direction, cell.data.direction));
         lane.slots = new LaneSlots({
             cells,
             slots,

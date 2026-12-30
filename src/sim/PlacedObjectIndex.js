@@ -160,6 +160,14 @@ export class PlacedObjectIndex extends AbstractSystem {
     }
 
     /**
+     * @param {number} eid - a placed entity
+     * @returns {ObjectType}
+     */
+    getObjectTypeByEid(eid) {
+        return this._types.get(this.getObjectTypeIdByEid(eid));
+    }
+
+    /**
      * The placed entities of one type.
      * @param {number} objectTypeId
      * @returns {number[]}
@@ -230,6 +238,29 @@ export class PlacedObjectIndex extends AbstractSystem {
         this.engine.untrack(objectRef);
         this._delete(objectRef, PLAYER_REF_NONE);
         this.engine.ports.collectUnreferenced();
+    }
+
+    /**
+     * Gives a placed entity another type of the same footprint and another facing, under the same
+     * eid and object ref. The entity's endpoints must already be unbound, and the caller notifies the
+     * chunk change, once for all it replaces there.
+     * @param {number} eid
+     * @param {ObjectType} type
+     * @param {Direction} direction
+     * @returns {void}
+     */
+    replaceType(eid, type, direction) {
+        const engine = this.engine;
+        const objectRef = this.getObjectRefByEid(eid);
+        const x = engine.Position.x[eid];
+        const y = engine.Position.y[eid];
+        engine.notifyDespawn(eid, objectRef);
+        engine.emitEvent(new ObjectDeleteEvent(this.getObjectTypeIdByEid(eid), objectRef, x, y));
+        this.objects.store.objectTypeId[this.objects.getRowByEid(eid)] = type.objectTypeId;
+        engine.space.setPosition(eid, x, y, direction);
+        engine.ports.bindEndpoints(eid, type, x, y, direction);
+        engine.notifySpawn(eid, objectRef);
+        engine.emitEvent(new ObjectInsertEvent(type.objectTypeId, objectRef, x, y, direction, type.behavior.getRenderedPortEids(engine, eid)));
     }
 
     /**
@@ -318,7 +349,7 @@ export class PlacedObjectIndex extends AbstractSystem {
                 continue;
             }
             const eid = this.getPlacedEidAt(type, message.tileX[i], message.tileY[i], message.directions[i]);
-            if (eid === NO_EID || this.getObjectTypeIdByEid(eid) !== type.objectTypeId) {
+            if (eid === NO_EID || !type.isInterchangeableWith(this._types.get(this.getObjectTypeIdByEid(eid)))) {
                 continue;
             }
             this.engine.applyMessage(new DeleteObjectMessage(this.getObjectRefByEid(eid)), playerRef);
@@ -401,11 +432,11 @@ export class PlacedObjectIndex extends AbstractSystem {
         const engine = this.engine;
         const position = engine.Position;
         const type = this._types.get(this.getObjectTypeIdByEid(eid));
-        engine.ports.unbindEndpoints(eid);
-        type.behavior.onDespawn(engine, eid);
-        engine.notifyDespawn(eid, objectRef);
         const x = position.x[eid];
         const y = position.y[eid];
+        engine.ports.unbindEndpoints(eid, type, x, y, position.direction[eid]);
+        type.behavior.onDespawn(engine, eid);
+        engine.notifyDespawn(eid, objectRef);
         engine.emitEvent(new ObjectDeleteEvent(type.objectTypeId, objectRef, x, y));
         engine.emitMetrics(METRICS_ENTRY_TYPE_OBJECT_DESPAWNED, playerRef, type.objectTypeId, 1);
         // Before the destroy, which recycles the eid and may clear its position.

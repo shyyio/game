@@ -1,7 +1,7 @@
 import {Direction, NO_TICK} from "@/common/constants.js";
 
 // The snapshot shape a save carries. Bump on any shape change, with a SAVE_MIGRATIONS entry.
-export const SAVE_FORMAT = 18;
+export const SAVE_FORMAT = 19;
 
 /**
  * @typedef {Object} FieldSnapshot
@@ -172,6 +172,12 @@ export const SAVE_MIGRATIONS = new Map([
         ...snapshot,
         saveFormat: 18,
         tables: addField(snapshot.tables === undefined ? [] : snapshot.tables, "Train", "sidingStart", "real", -1),
+    })],
+    // Format 19 drops the edge a lane cell is parented over; its type's one input port says it.
+    [18, snapshot => ({
+        ...snapshot,
+        saveFormat: 19,
+        components: dropField(snapshot.components, "LaneCell", "parentEdge"),
     })],
 ]);
 

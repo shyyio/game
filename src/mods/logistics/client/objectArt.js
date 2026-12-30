@@ -14,13 +14,15 @@ import {
     WIRE_LINE_WIDTH,
     strokePolyline,
     getBoldTextureName,
+    getContinuedTextureName,
+    getSidesByMask,
     strokeSignalPin,
     SIGNAL_PIN_DOT_RADIUS,
     ThemedColor,
     getToolIconTextureName,
 } from "@spup/sdk/client";
 import {GateType, RoadType, SplitterType, TraceType, LogicTerminalType, HousingType} from "../common/objectTypes.js";
-import {BOLD_WEIGHT, PLAIN_WEIGHT} from "./beltArt.js";
+import {BOLD_WEIGHT, PLAIN_WEIGHT, drawLooseEnd} from "./beltArt.js";
 
 const ROAD_FILL = new ThemedColor([0xDDD6C6, 0xC8C8C8]);
 const ROAD_WIDTH = 26;
@@ -29,8 +31,6 @@ const ROAD_DASH = [6, 6];
 // The tool icon draws the road's edges and center line alone, so a selected tile can ink it.
 const ROAD_ICON_LINE_WIDTH = 4;
 const TRACE_JUNCTION_RADIUS = 5;
-// A trace with no more than one arm ends in a pad.
-const TRACE_PAD_RADIUS = 6;
 const GATE_CONTACT_OFFSET = 12;
 // Wide enough to cover a pipe's rounded end.
 const GATE_CONTACT_RADIUS = 5;
@@ -64,8 +64,9 @@ export function collectConveyorArt() {
     entries.push(new DrawnTextureEntry(RoadType.textureName, TILE_SIZE, TILE_SIZE, context => drawRoad(context, MASK_STRAIGHT)));
     for (let mask = 0; mask < 1 << DIRECTIONS.length; mask += 1) {
         const name = `${TraceType.textureName}/${mask}`;
-        entries.push(new DrawnTextureEntry(name, TILE_SIZE, TILE_SIZE, context => drawTrace(context, mask, PLAIN_WEIGHT)));
-        entries.push(new DrawnTextureEntry(getBoldTextureName(name), TILE_SIZE, TILE_SIZE, context => drawTrace(context, mask, BOLD_WEIGHT)));
+        entries.push(new DrawnTextureEntry(name, TILE_SIZE, TILE_SIZE, context => drawPlacedTrace(context, mask, PLAIN_WEIGHT)));
+        entries.push(new DrawnTextureEntry(getBoldTextureName(name), TILE_SIZE, TILE_SIZE, context => drawPlacedTrace(context, mask, BOLD_WEIGHT)));
+        entries.push(new DrawnTextureEntry(getContinuedTextureName(name), TILE_SIZE, TILE_SIZE, context => drawTrace(context, mask, PLAIN_WEIGHT)));
     }
     entries.push(new DrawnTextureEntry(TraceType.textureName, TILE_SIZE, TILE_SIZE, context => drawTrace(context, MASK_STRAIGHT, PLAIN_WEIGHT)));
     entries.push(new DrawnTextureEntry(GateType.textureName, TILE_SIZE, TILE_SIZE, context => drawGate(context, WIRE, WIRE_LINE_WIDTH, true)));
@@ -162,7 +163,7 @@ export function collectSymbolIcons() {
  */
 function drawRoad(context, mask) {
     const center = TILE_SIZE / 2;
-    const arms = DIRECTIONS.filter(side => (mask & (1 << side)) !== 0);
+    const arms = getSidesByMask(mask);
     context.lineCap = "butt";
     for (const [color, width] of [[ROAD_EDGE, ROAD_WIDTH + 2 * ROAD_EDGE_WIDTH], [ROAD_FILL, ROAD_WIDTH]]) {
         context.fillStyle = color.css;
@@ -203,26 +204,38 @@ function drawRoadIcon(context) {
 }
 
 /**
- * A signal trace: a thin line from the center to each joined side, a dot where three or more meet,
- * and a pad where it ends.
+ * A signal trace, its loose end marked with an open ring when it joins one side at most.
+ * @param {CanvasRenderingContext2D} context
+ * @param {number} mask one bit per joined direction
+ * @param {number} weight - the multiple of the plain trace width to stroke at
+ */
+function drawPlacedTrace(context, mask, weight) {
+    drawTrace(context, mask, weight);
+    if (getSidesByMask(mask).length <= 1) {
+        drawLooseEnd(context, SIGNAL);
+    }
+}
+
+/**
+ * A signal trace: a thin line from the center to each joined side, and a dot where three or more
+ * meet.
  * @param {CanvasRenderingContext2D} context
  * @param {number} mask one bit per joined direction
  * @param {number} weight - the multiple of the plain trace width to stroke at
  */
 function drawTrace(context, mask, weight) {
     const center = TILE_SIZE / 2;
-    const arms = DIRECTIONS.filter(side => (mask & (1 << side)) !== 0);
+    const arms = getSidesByMask(mask);
     context.strokeStyle = SIGNAL.css;
     context.fillStyle = SIGNAL.css;
     context.lineCap = "round";
     context.lineWidth = SIGNAL_LINE_WIDTH * weight;
     strokeArms(context, arms);
-    if (arms.length === 2) {
+    if (arms.length <= 2) {
         return;
     }
-    const plainRadius = arms.length > 2 ? TRACE_JUNCTION_RADIUS : TRACE_PAD_RADIUS;
     // The dot grows as much as the line does.
-    const radius = plainRadius + (weight - 1) * SIGNAL_LINE_WIDTH / 2;
+    const radius = TRACE_JUNCTION_RADIUS + (weight - 1) * SIGNAL_LINE_WIDTH / 2;
     context.beginPath();
     context.arc(center, center, radius, 0, 2 * Math.PI);
     context.fill();

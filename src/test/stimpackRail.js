@@ -7,7 +7,9 @@ import {NO_EID} from "@/sim/AbstractComponent.js";
 import {chunkKeyAt} from "@/common/util.js";
 import {portAt} from "@/common/portGeometry.js";
 import {CapturingSession} from "@/test/CapturingSession.js";
-import {BeltType} from "@/mods/logistics/common/objectTypes.js";
+import {LANE_LEVEL_SURFACE} from "@/sim/LaneIndex.js";
+import {getBeltTypeByKind} from "@/mods/logistics/common/objectTypes.js";
+import {getBeltKindByTravel} from "@/mods/logistics/common/constants.js";
 import {ITEM_TYPE_CABBAGE_SEED, ITEM_TYPE_MUSHROOM_SPORE} from "@/mods/base-game/common/constants.js";
 import {StationType} from "@/mods/railway/common/objectTypes.js";
 import {ConfigureStationSlotMessage} from "@/mods/railway/common/messages.js";
@@ -276,9 +278,13 @@ function routeBeltOrNull(rails, from, to, occupied) {
  * @returns {void}
  */
 function layBelt(engine, tiles, occupied) {
+    // The first tile leaves the station straight.
+    let incoming = tiles[0].direction;
     for (const tile of tiles) {
-        engine.applyMessage(new CreateObjectMessage(BeltType.objectTypeId, tile.x, tile.y, tile.direction));
-        if (engine.placed.getPlacedEidAt(BeltType, tile.x, tile.y, tile.direction) === NO_EID) {
+        const type = getBeltTypeByKind(getBeltKindByTravel(incoming, tile.direction, LANE_LEVEL_SURFACE));
+        incoming = tile.direction;
+        engine.applyMessage(new CreateObjectMessage(type.objectTypeId, tile.x, tile.y, tile.direction));
+        if (engine.placed.getPlacedEidAt(type, tile.x, tile.y, tile.direction) === NO_EID) {
             throw new Error(`No belt placed at (${tile.x},${tile.y})`);
         }
         occupied.add(tileKeyAt(tile.x, tile.y));

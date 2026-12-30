@@ -11,8 +11,8 @@ import {ObjectClientEntry, ObjectPreviewEntry} from "@/client/state/ObjectsState
 /**
  * Tap-to-place tool: drops one object over its geometry, overwriting an aligned conveyor lane (and
  * optionally its own type), with orientation + center-lock. Placement knobs come from the type's
- * PlacementRule; `shouldDragToPlace` adds drag-to-lay, one placement per tile entered. Belt's drag-to-lay
- * tools are bespoke.
+ * PlacementRule; `shouldDragToPlace` adds drag-to-lay, one placement per tile entered. Belts
+ * have a tool of their own.
  */
 export class ObjectTool extends AbstractTool {
 

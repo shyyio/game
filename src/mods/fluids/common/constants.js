@@ -1,25 +1,23 @@
-import {Direction, DIRECTIONS, EMPTY} from "@spup/sdk";
+import {EMPTY} from "@spup/sdk";
 
 // Shared numeric constants for the Fluids mod.
 
 /**
- * Folds the fluid-type candidates around a prospective pipe tile; the sim and client feed their
- * own lookups so the join rule lives once.
- * @param {function(Direction): number[]} candidatesAt
+ * Folds the fluid types prospective pipes would join; the sim and client feed their own lookups so
+ * the join rule lives once.
+ * @param {number[]} candidates - EMPTY among them
  * @returns {number|null} the single joined type (EMPTY when none), or null on a conflict
  */
-export function joinedFluidType(candidatesAt) {
+export function joinedFluidType(candidates) {
     let fluidType = EMPTY;
-    for (const direction of DIRECTIONS) {
-        for (const candidate of candidatesAt(direction)) {
-            if (candidate === EMPTY) {
-                continue;
-            }
-            if (fluidType !== EMPTY && fluidType !== candidate) {
-                return null;
-            }
-            fluidType = candidate;
+    for (const candidate of candidates) {
+        if (candidate === EMPTY) {
+            continue;
         }
+        if (fluidType !== EMPTY && fluidType !== candidate) {
+            return null;
+        }
+        fluidType = candidate;
     }
     return fluidType;
 }

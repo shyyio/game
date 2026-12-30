@@ -47,16 +47,14 @@ test("an elevated belt linked to nothing is refused", async () => {
     assert.equal(engine.placed.getEidAt(0, 3, elevated), NO_EID, "nothing stands there");
 });
 
-test("an elevated belt lands behind the elevated cell it would parent", async () => {
+test("an elevated belt lands behind the ramp down it would parent", async () => {
     const engine = await makeGameEngine();
 
-    placeBelt(engine, 0, 4, Direction.UP, BeltRampUp1Type);
-    placeBelt(engine, 0, 3, Direction.UP, BeltElevated1Type);
-    // Parented by nothing, but its output meets the run above it.
-    placeBelt(engine, 1, 3, Direction.LEFT, BeltElevated1Type);
+    placeBelt(engine, 0, 3, Direction.UP, BeltRampDown1Type);
+    placeBelt(engine, 0, 4, Direction.UP, BeltElevated1Type);
 
     const elevated = getLaneLevelLayer(LANE_LEVEL_ELEVATED_1, Direction.UP);
-    assert.notEqual(engine.placed.getEidAt(1, 3, elevated), NO_EID, "the joining cell stands");
+    assert.notEqual(engine.placed.getEidAt(0, 4, elevated), NO_EID, "the joining cell stands");
 });
 
 test("a ramp down alone takes no elevated cell behind it that misses its input", async () => {

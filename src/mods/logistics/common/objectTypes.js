@@ -1,4 +1,5 @@
 import {
+    JoinedLineObjectType,
     ObjectType,
     PortDefinition,
     PlacementRule,
@@ -25,13 +26,17 @@ import {
     BELT_RAMP_UP_1,
     BELT_ELEVATED_1,
     BELT_RAMP_DOWN_1,
+    BELT_BEND_LEFT,
+    BELT_BEND_RIGHT,
+    BELT_ELEVATED_1_BEND_LEFT,
+    BELT_ELEVATED_1_BEND_RIGHT,
     getBeltKindEntryByKind,
+    getReversedBeltKind,
     HOUSING_WORKER_SUPPLY,
     DRAW_LAYER_ROAD,
     DRAW_LAYER_TRACE,
     DRAW_LAYER_BELT,
 } from "./constants.js";
-import {getBeltIncomingByEntry} from "./geometry.js";
 import {SplitterBehavior} from "../sim/SplitterBehavior.js";
 import {BeltBehavior} from "../sim/BeltBehavior.js";
 import {GateBehavior} from "../sim/GateBehavior.js";
@@ -59,31 +64,23 @@ class BeltObjectType extends ObjectType {
             conveys: CONVEYS_ITEM,
             placement: new PlacementRule({isConveyor: beltKind === BELT_NORMAL, isCopyable: beltKind !== BELT_UNDERGROUND}),
             inputPorts: [
-                new PortDefinition("virtualLeft", {x: 0, y: 0, direction: Direction.RIGHT}),
-                new PortDefinition("virtualDown", {x: 0, y: 0, direction: Direction.UP}),
-                new PortDefinition("virtualRight", {x: 0, y: 0, direction: Direction.LEFT}),
+                new PortDefinition("virtualInput", {x: 0, y: 0, direction: getBeltKindEntryByKind(beltKind).inputDirection}),
             ],
             outputPorts: [
-                new PortDefinition("virtualUp", {x: 0, y: -1, direction: Direction.UP}, false),
+                new PortDefinition("virtualOutput", {x: 0, y: -1, direction: Direction.UP}, false),
             ],
         });
         this.beltKind = beltKind;
     }
 
-    // Bent by the parent the lane rebuild would give it, facing UP since the ghost turns; a lone belt
-    // is a whole line, so the ghost carries its chevron.
+    // Facing UP since the ghost turns; a lone belt is a whole line, so the ghost carries its chevron.
     getTextureNameAt(objects, tileX, tileY, direction, data) {
-        const belt = {tileX, tileY, data: {type: this, direction}};
-        const incoming = Direction.toLocal(getBeltIncomingByEntry(objects, belt), direction);
-        return getBeltTextureName(incoming, Direction.UP, this.beltKind, true);
+        return getBeltTextureName(Direction.UP, this.beltKind, true);
     }
 
-    // A non-merging kind takes only its straight-axis input (local UP); outputs are unchanged.
-    getActivePortsByKind(portKind) {
-        if (portKind === "inputPorts" && !getBeltKindEntryByKind(this.beltKind).isMerging) {
-            return this.inputPorts.filter(port => port.direction === Direction.UP);
-        }
-        return this[portKind];
+    // The sim turns a line around, which swaps its bends, ramps and mouths.
+    isInterchangeableWith(type) {
+        return type === this || (isBeltType(type) && type.beltKind === getReversedBeltKind(this.beltKind));
     }
 
     // Ports a surface neighbor can connect to: only the end this kind keeps on the surface.
@@ -91,7 +88,7 @@ class BeltObjectType extends ObjectType {
         const entry = getBeltKindEntryByKind(this.beltKind);
         if (portKind === "inputPorts") {
             if (entry.inLevel === LANE_LEVEL_SURFACE) {
-                return this.getActivePortsByKind(portKind);
+                return this.inputPorts;
             }
             return [];
         }
@@ -109,17 +106,6 @@ class BeltObjectType extends ObjectType {
  */
 export function isBeltType(type) {
     return type instanceof BeltObjectType;
-}
-
-/**
- * The position layer a belt occupies: its level's when it stands off the surface at both ends, the
- * surface otherwise, ramps included.
- * @param {ObjectType} type
- * @param {Direction} direction
- * @returns {string}
- */
-export function getLayerByBeltType(type, direction) {
-    return type.behavior.getPositionLayersByDirection(direction)[0];
 }
 
 /**
@@ -186,6 +172,36 @@ export const BeltRampDown1Type = new BeltObjectType({
     mapColor: ELEVATED_WIRE,
 });
 
+export const BeltBendLeftType = new BeltObjectType({
+    name: "BeltBendLeft",
+    beltKind: BELT_BEND_LEFT,
+    label: "Belt",
+    mapColor: WIRE,
+    limitedType: BeltType,
+});
+
+export const BeltBendRightType = new BeltObjectType({
+    name: "BeltBendRight",
+    beltKind: BELT_BEND_RIGHT,
+    label: "Belt",
+    mapColor: WIRE,
+    limitedType: BeltType,
+});
+
+export const BeltElevated1BendLeftType = new BeltObjectType({
+    name: "BeltElevated1BendLeft",
+    beltKind: BELT_ELEVATED_1_BEND_LEFT,
+    label: "Level 1 belt",
+    mapColor: ELEVATED_WIRE,
+});
+
+export const BeltElevated1BendRightType = new BeltObjectType({
+    name: "BeltElevated1BendRight",
+    beltKind: BELT_ELEVATED_1_BEND_RIGHT,
+    label: "Level 1 belt",
+    mapColor: ELEVATED_WIRE,
+});
+
 const BELT_TYPES = [
     BeltType,
     BeltTunnelDownType,
@@ -194,6 +210,10 @@ const BELT_TYPES = [
     BeltRampUp1Type,
     BeltElevated1Type,
     BeltRampDown1Type,
+    BeltBendLeftType,
+    BeltBendRightType,
+    BeltElevated1BendLeftType,
+    BeltElevated1BendRightType,
 ];
 
 // The splitter's hourglass facing up, in tiles from its origin tile's center: an arm from each port
@@ -368,49 +388,24 @@ export const GateType = new GateObjectType({
 });
 
 /**
- * A trace's sides that lead somewhere: to a trace beside it, or to a device whose pin it is.
- * @param {ObjectsView} objects
- * @param {ObjectType} traceType
- * @param {number} tileX
- * @param {number} tileY
- * @returns {Direction[]}
- */
-function getTraceSidesAt(objects, traceType, tileX, tileY) {
-    const sides = [];
-    for (const side of DIRECTIONS) {
-        const neighbors = objects.getObjectsAt(tileX + Direction.dx(side), tileY + Direction.dy(side), traceType.positionLayer);
-        if (neighbors.some(entry => entry.data.type === traceType || isPinAt(entry, tileX, tileY))) {
-            sides.push(side);
-        }
-    }
-    return sides;
-}
-
-/**
  * Whether the placed object's signal pin is the tile (tileX, tileY).
  * @param {CacheEntry} entry
  * @param {number} tileX
  * @param {number} tileY
  * @returns {boolean}
  */
-function isPinAt(entry, tileX, tileY) {
+export function isPinAt(entry, tileX, tileY) {
     const pin = entry.data.type.getSignalPinAt(entry.tileX, entry.tileY, entry.data.direction);
     return pin !== null && pin.x === tileX && pin.y === tileY;
 }
 
-// Textures by side mask: one bit per side a trace leads to.
-class TraceObjectType extends ObjectType {
+// Joins the devices whose pins it lies on.
+class TraceObjectType extends JoinedLineObjectType {
 
-    getTextureNameAt(objects, tileX, tileY, direction, data) {
-        let mask = 0;
-        for (const side of getTraceSidesAt(objects, this, tileX, tileY)) {
-            mask |= 1 << side;
-        }
-        return `${this.textureName}/${mask}`;
-    }
-
-    getLineSidesAt(objects, tileX, tileY, direction, data) {
-        return getTraceSidesAt(objects, this, tileX, tileY);
+    getPortSidesAt(objects, tileX, tileY) {
+        return DIRECTIONS.filter(side => objects
+            .getObjectsAt(tileX + Direction.dx(side), tileY + Direction.dy(side), this.positionLayer)
+            .some(entry => isPinAt(entry, tileX, tileY)));
     }
 }
 
@@ -425,7 +420,7 @@ export const TraceType = new TraceObjectType({
     directional: false,
     label: "Trace",
     behavior: new TraceBehavior(),
-    placement: new PlacementRule({shouldReplaceSameKind: true, shouldDragToPlace: true}),
+    placement: new PlacementRule({shouldReplaceSameKind: true}),
 });
 
 /**

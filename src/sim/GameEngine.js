@@ -113,6 +113,8 @@ export class GameEngine {
          * @type {AbstractSystem[]}
          */
         this.systems = [];
+        // How many applyMessage calls are running, one inside the other.
+        this._messageDepth = 0;
 
         /**
          * The same systems sorted by order then registration; the tick phases run in it.
@@ -575,6 +577,28 @@ export class GameEngine {
      * @returns {boolean}
      */
     applyMessage(message, playerRef = PLAYER_REF_NONE) {
+        this._messageDepth += 1;
+        let handled;
+        try {
+            handled = this._applyNestedMessage(message, playerRef);
+        } finally {
+            this._messageDepth -= 1;
+        }
+        if (this._messageDepth === 0) {
+            for (const system of this.systems) {
+                system.onMessageApplied();
+            }
+        }
+        return handled;
+    }
+
+    /**
+     * @private
+     * @param {AbstractMessage} message
+     * @param {number} playerRef
+     * @returns {boolean}
+     */
+    _applyNestedMessage(message, playerRef) {
         // Both ownership gates live here, above every create/delete handler (bespoke ones too).
         if (message instanceof CreateObjectMessage
             && !this.canBuildIn(playerRef, chunkKeyAt(message.x, message.y))) {

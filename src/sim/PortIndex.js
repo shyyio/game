@@ -36,19 +36,15 @@ function push(byPort, portEid, eid) {
 
 /**
  * @param {Map<number, number[]>} byPort
+ * @param {number} portEid
  * @param {number} eid
  * @returns {void}
  */
-function remove(byPort, eid) {
-    for (const [portEid, held] of byPort) {
-        const index = held.indexOf(eid);
-        if (index === -1) {
-            continue;
-        }
-        held.splice(index, 1);
-        if (held.length === 0) {
-            byPort.delete(portEid);
-        }
+function remove(byPort, portEid, eid) {
+    const held = byPort.get(portEid);
+    held.splice(held.indexOf(eid), 1);
+    if (held.length === 0) {
+        byPort.delete(portEid);
     }
 }
 
@@ -137,23 +133,34 @@ export class PortIndex {
      * @returns {void}
      */
     bindEndpoints(eid, type, x, y, direction) {
-        for (const definition of type.getActivePortsByKind("outputPorts")) {
+        for (const definition of type.outputPorts) {
             const edge = portAt(definition, x, y, direction);
             push(this._producersByPort, this.getOrCreatePortEidAt(edge.x, edge.y, edge.direction), eid);
         }
-        for (const definition of type.getActivePortsByKind("inputPorts")) {
+        for (const definition of type.inputPorts) {
             const edge = portAt(definition, x, y, direction);
             push(this._consumersByPort, this.getOrCreatePortEidAt(edge.x, edge.y, edge.direction), eid);
         }
     }
 
     /**
+     * Drops a placed object from every port it was bound to at that placement.
      * @param {number} eid
+     * @param {ObjectType} type
+     * @param {number} x
+     * @param {number} y
+     * @param {Direction} direction
      * @returns {void}
      */
-    unbindEndpoints(eid) {
-        remove(this._producersByPort, eid);
-        remove(this._consumersByPort, eid);
+    unbindEndpoints(eid, type, x, y, direction) {
+        for (const definition of type.outputPorts) {
+            const edge = portAt(definition, x, y, direction);
+            remove(this._producersByPort, this.getPortEidAt(edge.x, edge.y, edge.direction), eid);
+        }
+        for (const definition of type.inputPorts) {
+            const edge = portAt(definition, x, y, direction);
+            remove(this._consumersByPort, this.getPortEidAt(edge.x, edge.y, edge.direction), eid);
+        }
     }
 
     /**

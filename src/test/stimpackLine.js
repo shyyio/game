@@ -11,8 +11,10 @@
 
 import {CreateObjectMessage} from "@/common/CoreMessages.js";
 import {DIRECTIONS, Direction} from "@/common/constants.js";
+import {LANE_LEVEL_SURFACE} from "@/sim/LaneIndex.js";
 import {
     BeltType,
+    getBeltTypeByKind,
     BeltRampUp1Type,
     BeltElevated1Type,
     BeltRampDown1Type,
@@ -23,7 +25,7 @@ import {
     LogicTerminalType,
     TraceType,
 } from "@/mods/logistics/common/objectTypes.js";
-import {MAX_UNDERGROUND_LENGTH} from "@/mods/logistics/common/constants.js";
+import {MAX_UNDERGROUND_LENGTH, getBeltKindByTravel} from "@/mods/logistics/common/constants.js";
 import {
     WaterResourceType,
     GraveyardResourceType,
@@ -485,6 +487,14 @@ function connectEdges(engine, node, occupied) {
             objectType = PipeType;
         }
         const types = waypoints.map(() => objectType);
+        if (objectType === BeltType) {
+            // Every output in the tree hands on going up.
+            let incoming = Direction.UP;
+            for (const [i, direction] of directions.entries()) {
+                types[i] = getBeltTypeByKind(getBeltKindByTravel(incoming, direction, LANE_LEVEL_SURFACE));
+                incoming = direction;
+            }
+        }
         if (edge.isBridged) {
             bridgeLongestRun(types, directions, waypoints, occupied);
         }

@@ -384,6 +384,7 @@ test("a format-10 save drops the belt path components and makes every belt a lan
     for (const name of ["Lane", "LaneCell", "LaneItem"]) {
         snapshot.components.find(component => component.name === name).rows = [];
     }
+    snapshot.components.find(component => component.name === "LaneCell").fields.push({name: "parentEdge", kind: "i32"});
     for (const component of BELT_PATH_COMPONENTS) {
         snapshot.components.push({name: component.name, fields: component.fields, rows: []});
     }
@@ -401,7 +402,7 @@ test("a format-10 save drops the belt path components and makes every belt a lan
     const cells = migrated.components.find(component => component.name === "LaneCell");
     assert.deepEqual(
         cells.rows,
-        beltEids.map(eid => ({eid, lane: -1, childCell: -1, parentEdge: 0})),
+        beltEids.map(eid => ({eid, lane: -1, childCell: -1})),
         "every belt becomes an unlinked lane cell",
     );
 
@@ -577,4 +578,21 @@ test("a format-17 save's trains gain the siding their front is in, none for all 
 
     assert.deepEqual(table.fields.at(-1), {name: "sidingStart", kind: "real"});
     assert.equal(table.rows[0].sidingStart, -1);
+});
+
+test("a format-18 save's lane cells lose their parent edge", async () => {
+    const engine = await makeGameEngine();
+    engine.applyMessage(new CreateObjectMessage(BeltType.objectTypeId, 0, 0, Direction.UP));
+    const snapshot = engine.snapshots.serialize();
+    snapshot.saveFormat = 18;
+    const cells = snapshot.components.find(component => component.name === "LaneCell");
+    cells.fields.push({name: "parentEdge", kind: "i32"});
+    cells.rows[0].parentEdge = Direction.UP;
+
+    const migrated = migrateSnapshot(snapshot);
+
+    assert.equal(migrated.saveFormat, SAVE_FORMAT);
+    const restored = await makeGameEngine();
+    assert.doesNotThrow(() => restored.snapshots.deserialize(migrated));
+    assert.equal(restored.lanes.getLaneRefs().length, 1);
 });

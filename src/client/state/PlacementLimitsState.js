@@ -101,9 +101,10 @@ export class PlacementLimitsView extends AbstractCacheView {
      * @returns {boolean}
      */
     isAtLimit(objectTypeId) {
-        if (this._modRegistry.getObjectTypeByTypeId(objectTypeId).initialPlacementLimit === null) {
+        const {limitedType} = this._modRegistry.getObjectTypeByTypeId(objectTypeId);
+        if (limitedType === null) {
             return false;
         }
-        return this.getRemainingByTypeId(objectTypeId) === 0;
+        return this.getRemainingByTypeId(limitedType.objectTypeId) === 0;
     }
 }

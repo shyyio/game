@@ -224,14 +224,14 @@ test("a rebuild sends the port items it changed along with its rows", async () =
     }
     collector.drain();
 
-    // A junction steal orphans (5,5); its boundary item lands in its new output port.
-    placeLane(engine, 6, 6, Direction.UP);
+    // Losing the tail puts the upstream cell's last item in its new output port.
+    deleteLane(engine, 6, 5);
     const events = collector.drain();
 
-    const orphanOut = engine.lanes.getOutputPortEidByLaneRef(getLaneRefAt(engine, 5, 5));
-    assert.equal(engine.ports.getItemByPortEid(orphanOut), CARGO);
+    const outputPort = engine.lanes.getOutputPortEidByLaneRef(getLaneRefAt(engine, 5, 5));
+    assert.equal(engine.ports.getItemByPortEid(outputPort), CARGO);
     assert.ok(
-        events.some(event => event instanceof PortItemSetEvent && event.portRef === orphanOut && event.itemTypeId === CARGO),
+        events.some(event => event instanceof PortItemSetEvent && event.portRef === outputPort && event.itemTypeId === CARGO),
         "the new output port's item is sent with the rebuild",
     );
 });

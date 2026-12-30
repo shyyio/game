@@ -14,7 +14,6 @@ export class LaneCreatedEvent extends AbstractChunkRoutedEvent {
     static wireFields = {
         laneRef: "int64",
         cellObjectRefs: "int64[]",
-        cellParentEdges: "int32[]",
         outputPortRef: "int64",
     };
 
@@ -23,14 +22,12 @@ export class LaneCreatedEvent extends AbstractChunkRoutedEvent {
      * @param {number} y
      * @param {number} laneRef
      * @param {number[]} cellObjectRefs
-     * @param {Direction[]} cellParentEdges - the edge each cell is fed over, in its own frame
      * @param {number} outputPortRef
      */
-    constructor(x, y, laneRef, cellObjectRefs, cellParentEdges, outputPortRef) {
+    constructor(x, y, laneRef, cellObjectRefs, outputPortRef) {
         super(x, y);
         this.laneRef = laneRef;
         this.cellObjectRefs = cellObjectRefs;
-        this.cellParentEdges = cellParentEdges;
         this.outputPortRef = outputPortRef;
     }
 }
@@ -46,7 +43,6 @@ export class LaneSyncBatchEvent extends AbstractBatchEvent {
         outputPortRefs: "int64[]",
         cellCounts: "int32[]",
         cellObjectRefs: "int64[]",
-        cellParentEdges: "int32[]",
     };
 
     /**
@@ -59,25 +55,20 @@ export class LaneSyncBatchEvent extends AbstractBatchEvent {
         this.outputPortRefs = [];
         this.cellCounts = [];
         this.cellObjectRefs = [];
-        this.cellParentEdges = [];
     }
 
     /**
      * @param {number} laneRef
      * @param {number[]} cellObjectRefs
-     * @param {Direction[]} cellParentEdges
      * @param {number} outputPortRef
      * @returns {void}
      */
-    add(laneRef, cellObjectRefs, cellParentEdges, outputPortRef) {
+    add(laneRef, cellObjectRefs, outputPortRef) {
         this.laneRefs.push(laneRef);
         this.outputPortRefs.push(outputPortRef);
         this.cellCounts.push(cellObjectRefs.length);
         for (const objectRef of cellObjectRefs) {
             this.cellObjectRefs.push(objectRef);
-        }
-        for (const edge of cellParentEdges) {
-            this.cellParentEdges.push(edge);
         }
     }
 
@@ -89,9 +80,8 @@ export class LaneSyncBatchEvent extends AbstractBatchEvent {
         let read = 0;
         for (let i = 0; i < this.laneRefs.length; i += 1) {
             const cells = this.cellObjectRefs.slice(read, read + this.cellCounts[i]);
-            const edges = this.cellParentEdges.slice(read, read + this.cellCounts[i]);
             read += this.cellCounts[i];
-            events.push(new LaneCreatedEvent(this.x, this.y, this.laneRefs[i], cells, edges, this.outputPortRefs[i]));
+            events.push(new LaneCreatedEvent(this.x, this.y, this.laneRefs[i], cells, this.outputPortRefs[i]));
         }
         return events;
     }

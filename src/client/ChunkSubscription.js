@@ -54,6 +54,14 @@ export class ChunkSubscription {
     }
 
     /**
+     * @param {number} chunkKey
+     * @returns {boolean}
+     */
+    isSubscribed(chunkKey) {
+        return this._requestedChunks.has(chunkKey);
+    }
+
+    /**
      * Routes viewport movement to the mode's data feed: chunk subscriptions, or overworld
      * snapshot refreshes when zoomed past the map band.
      * @returns {void}

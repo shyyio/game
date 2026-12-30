@@ -2,26 +2,27 @@ import {BeltDrawLayer} from "./client/BeltDrawLayer.js";
 import {BeltCache} from "./client/BeltCache.js";
 import {BeltGhostLayer} from "./client/BeltGhostLayer.js";
 import {BeltTool} from "./client/BeltTool.js";
+import {BeltSelectionTool} from "./client/BeltSelectionTool.js";
+import {TraceTool} from "./client/TraceTool.js";
+import {TraceSelectionTool} from "./client/TraceSelectionTool.js";
 import {LOGISTICS_SCHEMA, LogisticsWriter} from "./client/LogisticsState.js";
 import {LogicTerminalConfigLayer} from "./client/LogicTerminalConfigLayer.js";
 import {collectBeltArt} from "./client/beltArt.js";
 import {collectConveyorArt, collectSymbolIcons, collectToolIconTextures} from "./client/objectArt.js";
-import {isBeltType, isGateType, isTerminalType} from "./common/objectTypes.js";
+import {TraceType, isBeltType, isGateType, isTerminalType, isTraceType} from "./common/objectTypes.js";
 import {
-    getBuildLevelByBeltKind,
     DRAW_LAYER_BELT,
     DRAW_LAYER_BELT_BURIED,
     DRAW_LAYER_BELT_ELEVATED_1,
 } from "./common/constants.js";
-import {walkTunnel, isTunnelMouth} from "./common/geometry.js";
 import {isPlacementBlockedByGate, gateConnections} from "./common/gateConnections.js";
 import {
     AbstractClientMod,
     Direction,
+    JoinedLineGhostLayer,
     LAYER_SURFACE,
     CONVEYS_ITEM,
     CONVEYS_FLUID,
-    LaneCreatedEvent,
     Mouse,
     HoverTooltip,
     TooltipSide,
@@ -38,7 +39,7 @@ export class LogisticsClientMod extends AbstractClientMod {
         this._ghostLayer = new BeltGhostLayer();
         // Fed by the object cache; items ride the core's lane item layer. One layer per level: an
         // elevated one draws over the objects its run passes, a buried one under the ground belts.
-        this._belts = new BeltCache();
+        this._belts = new BeltCache(() => this._onBeltLinesChange());
         /**
          * @type {BeltDrawLayer[]}
          */
@@ -56,8 +57,16 @@ export class LogisticsClientMod extends AbstractClientMod {
         // Screen-space terminal panel, built in init.
         this._terminalConfigLayer = null;
         this._terminalTooltip = null;
-        // The one belt tool, held so a tap on a belt can open it on that belt's level.
-        this._beltTool = null;
+        // Built with the tools.
+        this._beltSelectionTool = null;
+        this._traceGhostLayer = new JoinedLineGhostLayer(TraceType);
+        // Built with the trace's tool.
+        this._traceSelectionTool = null;
+        /**
+         * The belt whose line is bold, null once any line changed.
+         * @type {BeltEntry|null}
+         */
+        this._boldBelt = null;
     }
 
     objectArt() {
@@ -78,32 +87,53 @@ export class LogisticsClientMod extends AbstractClientMod {
     drawLayers(client) {
         return this._beltLayers.concat([
             this._ghostLayer,
+            this._traceGhostLayer,
         ]);
+    }
+
+    createObjectToolOrNull(type, client) {
+        if (!isTraceType(type)) {
+            return null;
+        }
+        const traceTool = new TraceTool(client, this._traceGhostLayer);
+        this._traceSelectionTool = new TraceSelectionTool(client, this._traceGhostLayer, traceTool);
+        return traceTool;
     }
 
     tools(client) {
         // TODO: Filter to the tools available for the player (playerSettings state).
-        this._beltTool = new BeltTool(client, this._ghostLayer);
-        return [this._beltTool];
+        const beltTool = new BeltTool(client, this._ghostLayer, this._belts);
+        this._beltSelectionTool = new BeltSelectionTool(client, this._ghostLayer, this._belts, beltTool);
+        return [beltTool];
     }
 
     /**
-     * Tool-less tap on a belt: opens the belt tool on that belt's own level, so laying more of the
-     * line carries on where it left off.
+     * Tool-less tap: a line's loose end carries the line on, a belt or trace selects its segment.
      * @param {number} tileX
      * @param {number} tileY
      * @param {Client} client
      * @returns {boolean}
      */
     onObjectTap(tileX, tileY, client) {
-        const belt = this._belts.getBeltAtOrNull(Mouse.aimPoint());
-        if (belt === null || this._beltTool === null) {
-            return false;
+        const point = Mouse.aimPoint();
+        for (const selectionTool of [this._beltSelectionTool, this._traceSelectionTool]) {
+            if (selectionTool.hasLineAt(point)) {
+                selectionTool.tapLineAt(point);
+                return true;
+            }
         }
-        // Set before selecting: the toolbar renders the tool's status line as it activates.
-        this._beltTool.setLevel(getBuildLevelByBeltKind(belt.type));
-        client.hud.toolbarLayer.setActiveTool(this._beltTool);
-        return true;
+        return false;
+    }
+
+    /**
+     * @private
+     * @returns {void}
+     */
+    _onBeltLinesChange() {
+        this._boldBelt = null;
+        if (this._beltSelectionTool !== null) {
+            this._beltSelectionTool.rebuildSelection();
+        }
     }
 
     /**
@@ -116,9 +146,15 @@ export class LogisticsClientMod extends AbstractClientMod {
         // Over the panel the hovered button sits in.
         this._terminalTooltip = new HoverTooltip(client.app, TooltipSide.BELOW, HudLayer.POPOVER);
         this._terminalConfigLayer = new LogicTerminalConfigLayer(client.app, client.cache, client.modRegistry, this._terminalTooltip);
+        this._belts.init(client.objects);
         client.objects.onSet(entry => {
             if (isBeltType(entry.data.type)) {
                 this._onBeltSet(entry);
+            } else {
+                this._belts.markAtPorts(entry);
+            }
+            if (isTraceType(entry.data.type)) {
+                this._traceSelectionTool.markSelectionStale();
             }
             if (isGateType(entry.data.type)) {
                 this._predictGateMode(client, entry);
@@ -131,6 +167,11 @@ export class LogisticsClientMod extends AbstractClientMod {
         client.objects.onRemove(entry => {
             if (isBeltType(entry.data.type)) {
                 this._onBeltRemoved(entry);
+            } else {
+                this._belts.markAtPorts(entry);
+            }
+            if (isTraceType(entry.data.type)) {
+                this._traceSelectionTool.markSelectionStale();
             }
             if (isTerminalType(entry.data.type) && client.cache.get("logistics.configTarget") === entry.id) {
                 client.cache.writer("logistics").closeTerminalConfig();
@@ -221,18 +262,6 @@ export class LogisticsClientMod extends AbstractClientMod {
     }
 
     /**
-     * @param {AbstractEvent} event
-     * @param {Client} client
-     */
-    onEvent(event, client) {
-        if (event instanceof LaneCreatedEvent) {
-            for (const [index, id] of event.cellObjectRefs.entries()) {
-                this._belts.setParentEdge(id, event.cellParentEdges[index]);
-            }
-        }
-    }
-
-    /**
      * Adds a cached belt entry to the belt cache.
      * @param {CacheEntry} entry
      * @private
@@ -251,8 +280,7 @@ export class LogisticsClientMod extends AbstractClientMod {
     }
 
     /**
-     * Tool-less hover: draws the belt under the pointer bold, and for a tunnel mouth the mouth it
-     * pairs with.
+     * Tool-less hover: draws the whole line under the pointer bold.
      * @param {number|null} tileX
      * @param {number|null} tileY
      * @param {Client} client
@@ -265,33 +293,11 @@ export class LogisticsClientMod extends AbstractClientMod {
         }
         if (belt === null) {
             this._belts.showBold([]);
-            return [];
+        } else if (belt !== this._boldBelt) {
+            this._belts.showBold(this._belts.getLineByBelt(belt).belts);
         }
-        this._belts.showBold([belt, ...this._collectTunnelPairBelts(client, belt)]);
+        this._boldBelt = belt;
         return [];
-    }
-
-    /**
-     * The mouth a tunnel mouth pairs with, when both are cached.
-     * @private
-     * @param {Client} client
-     * @param {BeltEntry} belt
-     * @returns {BeltEntry[]}
-     */
-    _collectTunnelPairBelts(client, belt) {
-        const entry = client.objects.get(belt.id);
-        if (!isTunnelMouth(entry.data.type.beltKind)) {
-            return [];
-        }
-        const pair = walkTunnel(client.objects, entry).pair;
-        if (pair === null) {
-            return [];
-        }
-        const pairBelt = this._belts.getBeltByIdOrNull(pair.id);
-        if (pairBelt === null) {
-            return [];
-        }
-        return [pairBelt];
     }
 }
 

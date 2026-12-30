@@ -171,6 +171,13 @@ export class AbstractTool {
     }
 
     /**
+     * Called on every press in the world, before a tap or drag comes of it.
+     * @param {number} tileX
+     * @param {number} tileY
+     */
+    onPress(tileX, tileY) {}
+
+    /**
      * Called when a drag gesture begins, before onDragTile.
      * @param {number} tileX
      * @param {number} tileY

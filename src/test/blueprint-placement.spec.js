@@ -41,7 +41,7 @@ test("a blueprint lands every entry at its offset from the anchor", async () => 
 
 test("an entry on an occupied cell is skipped while the rest land", async () => {
     const engine = await makeGameEngine();
-    placeBelt(engine, 10, 9, Direction.DOWN);
+    placeBelt(engine, 10, 9, Direction.RIGHT);
     const blueprint = new Blueprint([
         new BlueprintEntry(BeltType.objectTypeId, 0, 0, Direction.UP),
         new BlueprintEntry(BeltType.objectTypeId, 0, -1, Direction.UP),
@@ -50,7 +50,7 @@ test("an entry on an occupied cell is skipped while the rest land", async () => 
     engine.applyMessage(new PlaceBlueprintMessage(10, 10, blueprint), PLAYER);
 
     assert.equal(surfaceBeltDirectionAt(engine, 10, 10), Direction.UP);
-    assert.equal(surfaceBeltDirectionAt(engine, 10, 9), Direction.DOWN, "the standing belt is untouched");
+    assert.equal(surfaceBeltDirectionAt(engine, 10, 9), Direction.RIGHT, "the standing belt is untouched");
 });
 
 test("an elevated belt lands whatever its place in the entry order", async () => {

@@ -77,6 +77,8 @@ export class InputDispatcher {
         Mouse.onPress((tileX, tileY, shiftKey) => {
             if (this._isMapMode) {
                 this._notifyMapTap(tileX, tileY, shiftKey);
+            } else if (this.activeTool !== null) {
+                this.activeTool.onPress(tileX, tileY);
             }
         });
 
@@ -414,10 +416,15 @@ export class InputDispatcher {
     }
 
     /**
-     * Selects the core tool declaring `keybinding`, if present.
+     * Selects the core tool declaring `keybinding`, if present; an active tool with an action on
+     * that key keeps it.
      * @private
      */
     _selectCoreTool(keybinding) {
+        const activeTool = this.activeTool;
+        if (activeTool !== null && activeTool.actions.some(action => action.keybinding === keybinding)) {
+            return;
+        }
         const tool = this._toolbar.coreTools.find(candidate => candidate.keybinding === keybinding);
         if (tool == null) {
             return;

@@ -1,5 +1,6 @@
 import {
     Direction,
+    DIRECTIONS,
     KeybindingEntry,
     LANE_LEVEL_SURFACE,
     LANE_LEVEL_BURIED,
@@ -22,10 +23,15 @@ export const BELT_UNDERGROUND = 3;
 export const BELT_RAMP_UP_1 = 4;
 export const BELT_ELEVATED_1 = 5;
 export const BELT_RAMP_DOWN_1 = 6;
+// A bend is named for the way its flow turns.
+export const BELT_BEND_LEFT = 7;
+export const BELT_BEND_RIGHT = 8;
+export const BELT_ELEVATED_1_BEND_LEFT = 9;
+export const BELT_ELEVATED_1_BEND_RIGHT = 10;
 
 /**
- * One belt kind: the levels it takes flow at and hands it on at, and whether it merges from its
- * flanks. Every level, port and layer decision a belt makes is read off this.
+ * One belt kind: the levels it takes flow at and hands it on at, and the way flow travels into
+ * it. Every level, port and layer decision a belt makes is read off this.
  */
 class BeltKindEntry {
 
@@ -33,24 +39,28 @@ class BeltKindEntry {
      * @param {BeltType} kind
      * @param {LaneLevel} inLevel
      * @param {LaneLevel} outLevel
-     * @param {boolean} isMerging - takes its two flank inputs as well as its straight one
+     * @param {Direction} inputDirection - in the belt's own frame: UP runs straight
      */
-    constructor(kind, inLevel, outLevel, isMerging) {
+    constructor(kind, inLevel, outLevel, inputDirection) {
         this.kind = kind;
         this.inLevel = inLevel;
         this.outLevel = outLevel;
-        this.isMerging = isMerging;
+        this.inputDirection = inputDirection;
     }
 }
 
 export const BELT_KIND_ENTRIES = [
-    new BeltKindEntry(BELT_NORMAL, LANE_LEVEL_SURFACE, LANE_LEVEL_SURFACE, true),
-    new BeltKindEntry(BELT_TUNNEL_DOWN, LANE_LEVEL_SURFACE, LANE_LEVEL_BURIED, false),
-    new BeltKindEntry(BELT_TUNNEL_UP, LANE_LEVEL_BURIED, LANE_LEVEL_SURFACE, false),
-    new BeltKindEntry(BELT_UNDERGROUND, LANE_LEVEL_BURIED, LANE_LEVEL_BURIED, false),
-    new BeltKindEntry(BELT_RAMP_UP_1, LANE_LEVEL_SURFACE, LANE_LEVEL_ELEVATED_1, false),
-    new BeltKindEntry(BELT_ELEVATED_1, LANE_LEVEL_ELEVATED_1, LANE_LEVEL_ELEVATED_1, true),
-    new BeltKindEntry(BELT_RAMP_DOWN_1, LANE_LEVEL_ELEVATED_1, LANE_LEVEL_SURFACE, false),
+    new BeltKindEntry(BELT_NORMAL, LANE_LEVEL_SURFACE, LANE_LEVEL_SURFACE, Direction.UP),
+    new BeltKindEntry(BELT_TUNNEL_DOWN, LANE_LEVEL_SURFACE, LANE_LEVEL_BURIED, Direction.UP),
+    new BeltKindEntry(BELT_TUNNEL_UP, LANE_LEVEL_BURIED, LANE_LEVEL_SURFACE, Direction.UP),
+    new BeltKindEntry(BELT_UNDERGROUND, LANE_LEVEL_BURIED, LANE_LEVEL_BURIED, Direction.UP),
+    new BeltKindEntry(BELT_RAMP_UP_1, LANE_LEVEL_SURFACE, LANE_LEVEL_ELEVATED_1, Direction.UP),
+    new BeltKindEntry(BELT_ELEVATED_1, LANE_LEVEL_ELEVATED_1, LANE_LEVEL_ELEVATED_1, Direction.UP),
+    new BeltKindEntry(BELT_RAMP_DOWN_1, LANE_LEVEL_ELEVATED_1, LANE_LEVEL_SURFACE, Direction.UP),
+    new BeltKindEntry(BELT_BEND_LEFT, LANE_LEVEL_SURFACE, LANE_LEVEL_SURFACE, Direction.RIGHT),
+    new BeltKindEntry(BELT_BEND_RIGHT, LANE_LEVEL_SURFACE, LANE_LEVEL_SURFACE, Direction.LEFT),
+    new BeltKindEntry(BELT_ELEVATED_1_BEND_LEFT, LANE_LEVEL_ELEVATED_1, LANE_LEVEL_ELEVATED_1, Direction.RIGHT),
+    new BeltKindEntry(BELT_ELEVATED_1_BEND_RIGHT, LANE_LEVEL_ELEVATED_1, LANE_LEVEL_ELEVATED_1, Direction.LEFT),
 ];
 
 /**
@@ -64,30 +74,6 @@ export function getBeltKindEntryByKind(kind) {
         throw new Error(`No belt kind ${kind}`);
     }
     return entry;
-}
-
-/**
- * Whether a belt kind carries a run between two levels above ground; a tunnel mouth changes level
- * too, but one of its ends is buried.
- * @param {BeltType} kind
- * @returns {boolean}
- */
-export function isBeltRamp(kind) {
-    const entry = getBeltKindEntryByKind(kind);
-    return entry.inLevel !== entry.outLevel
-        && entry.inLevel >= LANE_LEVEL_SURFACE
-        && entry.outLevel >= LANE_LEVEL_SURFACE;
-}
-
-/**
- * The build level a belt kind puts the belt tool on: the highest level it touches, and the ground
- * for the buried kinds, which the tool reaches by arming a tunnel rather than by standing there.
- * @param {BeltType} kind
- * @returns {LaneLevel}
- */
-export function getBuildLevelByBeltKind(kind) {
-    const entry = getBeltKindEntryByKind(kind);
-    return Math.max(LANE_LEVEL_SURFACE, entry.inLevel, entry.outLevel);
 }
 
 /**
@@ -108,7 +94,7 @@ export function getDrawLevelByBeltKind(kind) {
 }
 
 /**
- * The kind taking flow at `inLevel` and handing it on at `outLevel`, or null when no belt makes
+ * The straight kind taking flow at `inLevel` and handing it on at `outLevel`, or null when no belt makes
  * that step (climbing past the top level, descending below the surface).
  * @param {LaneLevel} inLevel
  * @param {LaneLevel} outLevel
@@ -120,6 +106,38 @@ export function getBeltKindByLevelsOrNull(inLevel, outLevel) {
         return null;
     }
     return entry.kind;
+}
+
+/**
+ * The kind staying at `level` that items enter traveling `incoming` and leave traveling `direction`.
+ * @param {Direction} incoming
+ * @param {Direction} direction
+ * @param {LaneLevel} level
+ * @returns {BeltType}
+ */
+export function getBeltKindByTravel(incoming, direction, level) {
+    const inputDirection = Direction.toLocal(incoming, direction);
+    const entry = BELT_KIND_ENTRIES.find(candidate => candidate.inLevel === level
+        && candidate.outLevel === level
+        && candidate.inputDirection === inputDirection);
+    if (entry === undefined) {
+        throw new Error(`No belt kind enters traveling ${incoming} and leaves traveling ${direction} at level ${level}`);
+    }
+    return entry.kind;
+}
+
+/**
+ * The kind a belt becomes when flow runs through it the other way.
+ * @param {BeltType} kind
+ * @returns {BeltType}
+ */
+export function getReversedBeltKind(kind) {
+    const {inLevel, outLevel, inputDirection} = getBeltKindEntryByKind(kind);
+    // The two bends mirror each other; straight is its own mirror.
+    const reversedInputDirection = Direction.toLocal(Direction.UP, inputDirection);
+    return BELT_KIND_ENTRIES.find(entry => entry.inLevel === outLevel
+        && entry.outLevel === inLevel
+        && entry.inputDirection === reversedInputDirection).kind;
 }
 
 /**
@@ -218,19 +236,19 @@ const LEVEL_TOKENS = ["buried", "surface", "elevated"];
 export class BeltShapeEntry {
 
     /**
-     * @param {Direction} incoming - the way items travel as they enter the belt
      * @param {Direction} direction - the belt's facing, the way items leave it
      * @param {BeltKindEntry} kindEntry
      */
-    constructor(incoming, direction, kindEntry) {
-        this.incoming = incoming;
+    constructor(direction, kindEntry) {
+        // The way items travel as they enter the belt.
+        this.incoming = Direction.toWorld(kindEntry.inputDirection, direction);
         this.direction = direction;
         this.kind = kindEntry.kind;
         this.inLevel = kindEntry.inLevel;
         this.outLevel = kindEntry.outLevel;
         this.name = [
             "belt",
-            DIRECTION_TOKENS[incoming],
+            DIRECTION_TOKENS[this.incoming],
             DIRECTION_TOKENS[direction],
             LEVEL_TOKENS[kindEntry.inLevel - LANE_LEVEL_BURIED],
             LEVEL_TOKENS[kindEntry.outLevel - LANE_LEVEL_BURIED],
@@ -239,30 +257,23 @@ export class BeltShapeEntry {
 }
 
 /**
- * The shape a belt draws; a level change runs straight.
- * @param {Direction} incoming - the way items travel as they enter the belt
  * @param {Direction} direction - the belt's facing, the way items leave it
  * @param {BeltType} kind
- * @returns {BeltShapeEntry}
+ * @returns {BeltShapeEntry} the shape a belt draws
  */
-export function getBeltShape(incoming, direction, kind) {
-    const kindEntry = getBeltKindEntryByKind(kind);
-    if (kindEntry.inLevel !== kindEntry.outLevel) {
-        return new BeltShapeEntry(direction, direction, kindEntry);
-    }
-    return new BeltShapeEntry(incoming, direction, kindEntry);
+export function getBeltShape(direction, kind) {
+    return new BeltShapeEntry(direction, getBeltKindEntryByKind(kind));
 }
 
 /**
  * The texture a belt draws: its shape, marked with a chevron along its line.
- * @param {Direction} incoming - the way items travel as they enter the belt
  * @param {Direction} direction - the belt's facing, the way items leave it
  * @param {BeltType} kind
  * @param {boolean} hasChevron
  * @returns {string}
  */
-export function getBeltTextureName(incoming, direction, kind, hasChevron) {
-    const shapeName = getBeltShape(incoming, direction, kind).name;
+export function getBeltTextureName(direction, kind, hasChevron) {
+    const shapeName = getBeltShape(direction, kind).name;
     if (hasChevron) {
         return `${shapeName}${BELT_CHEVRON_SUFFIX}`;
     }
@@ -270,21 +281,23 @@ export function getBeltTextureName(incoming, direction, kind, hasChevron) {
 }
 
 /**
- * Every belt shape: each travel at a level, and the straight level changes.
+ * The circle a loose belt end draws.
+ * @param {LaneLevel} level
+ * @returns {string}
+ */
+export function getBeltEndTextureName(level) {
+    return `belt-end-${LEVEL_TOKENS[level - LANE_LEVEL_BURIED]}`;
+}
+
+/**
+ * Every belt shape: each kind in each facing.
  * @returns {BeltShapeEntry[]}
  */
 export function getBeltShapes() {
     const shapes = [];
     for (const kindEntry of BELT_KIND_ENTRIES) {
-        for (let direction = 0; direction < DIRECTION_TOKENS.length; direction += 1) {
-            for (let incoming = 0; incoming < DIRECTION_TOKENS.length; incoming += 1) {
-                const isStraight = incoming === direction;
-                const isTurn = incoming !== Direction.invert(direction) && !isStraight;
-                const isLevelChange = kindEntry.inLevel !== kindEntry.outLevel;
-                if (isStraight || (isTurn && !isLevelChange)) {
-                    shapes.push(new BeltShapeEntry(incoming, direction, kindEntry));
-                }
-            }
+        for (const direction of DIRECTIONS) {
+            shapes.push(new BeltShapeEntry(direction, kindEntry));
         }
     }
     return shapes;

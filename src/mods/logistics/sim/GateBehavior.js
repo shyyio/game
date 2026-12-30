@@ -252,7 +252,7 @@ export class GateBehavior extends AbstractBehavior {
         if (eid === null) {
             return null;
         }
-        const type = placed.getObjectTypeByTypeId(placed.getObjectTypeIdByEid(eid));
+        const type = placed.getObjectTypeByEid(eid);
         if (type === undefined) {
             return null;
         }
