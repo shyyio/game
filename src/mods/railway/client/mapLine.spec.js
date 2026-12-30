@@ -3,13 +3,11 @@ import assert from "node:assert/strict";
 import {TRAIN_TILES} from "../common/constants.js";
 import {buildRailNetwork} from "../common/railNetwork.js";
 import {RouteSidingEntry, buildTrainRoute} from "../common/trainRoute.js";
-import {MapRouteEntry, getSidingMapPoints} from "./mapLine.js";
+import {MapRouteEntry, getSidingMapPoints, getSidingSquarePoints} from "./mapLine.js";
 import {getDistanceToLine, getSidingByTrackId} from "@/test/railSidingFixture.js";
 
 const TOLERANCE_TILES = 0.1;
 const SAMPLE_TILES = 0.5;
-// How near a junction's center a train may cut its corner.
-const TURN_REACH_TILES = 4;
 const MIN_TRACK_TILES = 60;
 const SEARCHED_TRACKS = 50;
 const rails = buildRailNetwork(1337);
@@ -26,6 +24,18 @@ test("a siding on the map leaves and joins its tracks' line, and runs through it
     assert.ok(isOnMapLine(points.at(-1)));
     const [x, y] = siding.getPointAt(siding.stopDistance);
     assert.ok(getDistanceToLine([x, y], points) < TOLERANCE_TILES);
+});
+
+test("a square siding leaves its tracks' line, runs through its station and joins the line again at right angles", () => {
+    const siding = getSidingByTrackId(rails, 0, 2 * TRAIN_TILES);
+    const points = getSidingSquarePoints(siding);
+    assert.ok(isOnMapLine(points[0]));
+    assert.ok(isOnMapLine(points.at(-1)));
+    assert.ok(getDistanceToLine(siding.getPointAt(siding.stopDistance), points) < TOLERANCE_TILES);
+    for (let k = 1; k < points.length; k++) {
+        const [dx, dy] = [points[k][0] - points[k - 1][0], points[k][1] - points[k - 1][1]];
+        assert.ok(Math.min(Math.abs(dx), Math.abs(dy)) < 1e-6);
+    }
 });
 
 /**
@@ -50,15 +60,14 @@ function getTurningRoute(side) {
     throw new Error("No such turn");
 }
 
-test("a train's line on the map keeps to the lines drawn, but for the turn at a junction", () => {
+test("a train's line on the map keeps to the lines drawn", () => {
     for (const side of [-1, 1]) {
         const route = getTurningRoute(side);
         const mapRoute = new MapRouteEntry(rails, route);
-        const junction = rails.junctions[route.spans.find(span => span.isMove).rail.junctionId];
         const length = mapRoute.getMapDistanceAt(route.length);
         for (let distance = 0; distance <= length; distance += SAMPLE_TILES) {
             const {x, y} = mapRoute.getPointAt(distance);
-            assert.ok(isOnMapLine([x, y]) || Math.hypot(x - junction.x, y - junction.y) < TURN_REACH_TILES, `off the line at ${distance}`);
+            assert.ok(isOnMapLine([x, y]), `off the line at ${distance}`);
         }
     }
 });

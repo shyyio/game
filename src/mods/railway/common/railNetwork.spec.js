@@ -1,8 +1,9 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {buildRailNetwork, isStraightMove} from "./railNetwork.js";
+import {TRACK_OFFSET, buildRailNetwork, getPolylinePointAt, isStraightMove} from "./railNetwork.js";
 import {TRAIN_TILES} from "./constants.js";
 import {chunkKeyAt} from "@spup/sdk";
+import {getDistanceToLine} from "@/test/railSidingFixture.js";
 
 const SEED = 1337;
 const network = buildRailNetwork(SEED);
@@ -116,14 +117,43 @@ test("at a bridge one road's moves run under and the other's over", () => {
     assert.equal(moves.filter(move => !move.isUnderBridge).length, 2);
 });
 
-test("each pair of tracks has one centerline joining its junctions' centers", () => {
-    const toPairKey = (from, to) => [from, to].map(junction => `${junction.x},${junction.y}`).sort().join(" ");
-    const trackPairs = new Set(network.tracks.map(track => toPairKey(network.junctions[track.fromJunctionId], network.junctions[track.toJunctionId])));
-    const linePairs = network.buildCenterlines().map(points => {
-        const [fromX, fromY] = points[0];
-        const [toX, toY] = points.at(-1);
-        return toPairKey({x: fromX, y: fromY}, {x: toX, y: toY});
-    });
-    assert.equal(linePairs.length, network.tracks.length / 2);
-    assert.deepEqual(new Set(linePairs), trackPairs);
+test("each pair of tracks and each pair of moves has one centerline", () => {
+    const moves = network.tracks.flatMap(track => network.getMovesByTrackId(track.trackId));
+    assert.equal(network.buildCenterlines().length, (network.tracks.length + moves.length) / 2);
+});
+
+test("a centerline runs beside every turn at a junction", () => {
+    const centerlines = network.buildCenterlines();
+    const turns = network.tracks.slice(0, 20).flatMap(track => network.getMovesByTrackId(track.trackId)).filter(move => !isStraightMove(move.moveIndex));
+    for (const turn of turns) {
+        const middle = getPolylinePointAt(turn.points, turn.cumulative, turn.length / 2);
+        assert.ok(centerlines.some(line => getDistanceToLine(middle, line) < TRACK_OFFSET + 0.1));
+    }
+});
+
+test("the centerlines of two tracks meeting at a right angle cut the junction's corner", () => {
+    const moves = network.tracks.flatMap(track => network.getMovesByTrackId(track.trackId));
+    const straightIds = new Set(moves.filter(move => isStraightMove(move.moveIndex)).map(move => move.junctionId));
+    const corner = moves.find(move => !straightIds.has(move.junctionId));
+    const {x, y} = network.junctions[corner.junctionId];
+    for (const line of network.buildCenterlines()) {
+        assert.ok(getDistanceToLine([x, y], line) > TRACK_OFFSET);
+    }
+});
+
+test("the square centerlines join their junctions' centers, one per pair of tracks", () => {
+    const toPairKey = (from, to) => [from, to].map(([x, y]) => `${x},${y}`).sort().join(" ");
+    const getCenter = junctionId => [network.junctions[junctionId].x, network.junctions[junctionId].y];
+    const trackPairs = new Set(network.tracks.map(track => toPairKey(getCenter(track.fromJunctionId), getCenter(track.toJunctionId))));
+    const lines = network.buildSquareCenterlines();
+    assert.equal(lines.length, network.tracks.length / 2);
+    assert.deepEqual(new Set(lines.map(points => toPairKey(points[0], points.at(-1)))), trackPairs);
+});
+
+test("the square centerlines run only along the axes", () => {
+    for (const points of network.buildSquareCenterlines()) {
+        for (let k = 1; k < points.length; k++) {
+            assert.ok(points[k][0] === points[k - 1][0] || points[k][1] === points[k - 1][1]);
+        }
+    }
 });

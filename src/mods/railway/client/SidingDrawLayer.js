@@ -3,7 +3,7 @@ import {StationType} from "../common/objectTypes.js";
 import {RAIL} from "../common/railPalette.js";
 import {StationSite, getStationSiding, getStationSidingOrNull, getStationSitesByTiles} from "../common/stationSite.js";
 import {RAIL_LAYER_INDEX, drawMapLines, drawRailLines} from "./RailDrawLayer.js";
-import {getSidingMapPoints} from "./mapLine.js";
+import {getSidingMapPoints, getSidingSquarePoints} from "./mapLine.js";
 
 /**
  * The placed stations' sidings, and those of the stations a tool is about to place: at their width at
@@ -87,7 +87,7 @@ export class SidingDrawLayer extends AbstractDrawLayer {
         } else if (this._viewMode === ViewMode.MAP) {
             drawMapLines(this._placedGraphics, this._sidings.getSidings().map(siding => getSidingMapPoints(siding)));
         } else {
-            drawMapLines(this._placedGraphics, this._collectOverworldSidings().map(siding => getSidingMapPoints(siding)));
+            drawMapLines(this._placedGraphics, this._collectOverworldSidings().map(siding => getSidingSquarePoints(siding)));
         }
     }
 

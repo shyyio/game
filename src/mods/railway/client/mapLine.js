@@ -1,11 +1,8 @@
 import {clamp} from "@spup/sdk/client";
-import {TRACK_OFFSET, getPolylinePointAt, getSegmentIndexAt} from "../common/railNetwork.js";
+import {TRACK_OFFSET, buildMoveCenterline, getPolylinePointAt, getSegmentIndexAt} from "../common/railNetwork.js";
 import {SIDING_OFFSET_TILES} from "../common/railSiding.js";
 import {RouteStretchEntry} from "../common/trainRoute.js";
 
-// A train turns at a junction over this much of the line either side of its center, in tiles.
-const TURN_TILES = 3;
-const TURN_SAMPLES = 8;
 // Points closer than this, in tiles, are one.
 const SAME_POINT_TILES = 0.001;
 // How far either side of a point, in tiles, the way a route runs there is measured.
@@ -18,6 +15,20 @@ const HEADING_REACH_TILES = 0.25;
  */
 export function getSidingMapPoints(siding) {
     return siding.points.map(([x, y]) => getSidingMapPoint(siding, x, y));
+}
+
+/**
+ * A siding as the overworld draws it: beside its tracks' line, with only right-angle turns.
+ * @param {RailSidingEntry} siding
+ * @returns {RailPoint[]}
+ */
+export function getSidingSquarePoints(siding) {
+    const from = getSidingMapPoint(siding, siding.points[0][0], siding.points[0][1]);
+    const to = getSidingMapPoint(siding, siding.points.at(-1)[0], siding.points.at(-1)[1]);
+    const across = TRACK_OFFSET + SIDING_OFFSET_TILES;
+    const acrossX = -siding.alongY * across;
+    const acrossY = siding.alongX * across;
+    return [from, [from[0] + acrossX, from[1] + acrossY], [to[0] + acrossX, to[1] + acrossY], to];
 }
 
 /**
@@ -170,27 +181,12 @@ function getSidingMapPoint(siding, x, y) {
 }
 
 /**
- * The map's lines meet at a junction's center, where a move turns from one into the other.
  * @param {RailJunctionEntry} junction
- * @param {TrainRouteSpanEntry} span
- * @returns {Array<[number, RailPoint]>} each point with its distance along the route
+ * @param {TrainRouteSpanEntry} span a move through it
+ * @returns {Array<[number, RailPoint]>} each point of the move's line with its distance along the route
  */
 function collectMovePoints(junction, span) {
-    const [fromX, fromY] = getCenterlinePoint(span, span.start);
-    const [toX, toY] = getCenterlinePoint(span, span.end);
-    const intoShare = TURN_TILES / Math.hypot(fromX - junction.x, fromY - junction.y);
-    const outShare = TURN_TILES / Math.hypot(toX - junction.x, toY - junction.y);
-    const points = [[fromX, fromY]];
-    for (let sample = 0; sample <= TURN_SAMPLES; sample++) {
-        const t = sample / TURN_SAMPLES;
-        const into = intoShare * (1 - t) * (1 - t);
-        const out = outShare * t * t;
-        points.push([
-            junction.x + (fromX - junction.x) * into + (toX - junction.x) * out,
-            junction.y + (fromY - junction.y) * into + (toY - junction.y) * out,
-        ]);
-    }
-    points.push([toX, toY]);
+    const points = buildMoveCenterline(junction, span.rail.moveIndex);
     return points.map((point, k) => [span.start + (span.end - span.start) * k / (points.length - 1), point]);
 }
 

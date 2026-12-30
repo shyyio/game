@@ -51,12 +51,28 @@ const EDGE_EAST = 0;
  */
 
 /**
+ * @param {number} moveIndex fromArm * 4 + toArm
+ * @returns {number}
+ */
+function getFromArm(moveIndex) {
+    return moveIndex >> 2;
+}
+
+/**
+ * @param {number} moveIndex fromArm * 4 + toArm
+ * @returns {number}
+ */
+function getToArm(moveIndex) {
+    return moveIndex & 3;
+}
+
+/**
  * Whether a junction move (fromArm * 4 + toArm) goes straight across.
  * @param {number} moveIndex
  * @returns {boolean}
  */
 export function isStraightMove(moveIndex) {
-    return (moveIndex & 3) === ((moveIndex >> 2) + 2) % ARM_COUNT;
+    return getToArm(moveIndex) === (getFromArm(moveIndex) + 2) % ARM_COUNT;
 }
 
 /**
@@ -256,11 +272,23 @@ export class RailNetworkIndex {
     }
 
     /**
-     * One line per pair of tracks, midway between them and joining their junctions' centers.
+     * One line midway between each pair of tracks, and one between each pair of opposite moves.
      * @returns {RailPoint[][]}
      */
     buildCenterlines() {
-        return this._edgePaths.map(points => roundCorners(points, JUNCTION_RADIUS));
+        const trackLines = this._edgePaths.map(points => roundCorners(clipEnds(points, JUNCTION_RADIUS), JUNCTION_RADIUS));
+        const moveLines = this._movesByTrackId.flat()
+            .filter(move => getFromArm(move.moveIndex) < getToArm(move.moveIndex))
+            .map(move => buildMoveCenterline(this.junctions[move.junctionId], move.moveIndex));
+        return [...trackLines, ...moveLines];
+    }
+
+    /**
+     * One line per pair of tracks, joining their junctions' centers with only right-angle turns.
+     * @returns {RailPoint[][]}
+     */
+    buildSquareCenterlines() {
+        return this._edgePaths.map(points => points.slice());
     }
 
     /**
@@ -964,7 +992,7 @@ function assembleNetwork({
                 continue;
             }
             const entry = new RailMoveEntry(fromTrackId, trackIdByKey.get(move.toKey), move.junctionId, move.moveIndex, shiftToTileCenters(move.points));
-            const isHorizontal = (move.moveIndex & 3) % 2 === 0;
+            const isHorizontal = getToArm(move.moveIndex) % 2 === 0;
             entry.isUnderBridge = bridgeIds.has(move.junctionId) && isHorizontal !== junctions[move.junctionId].isOverHorizontal;
             movesByTrackId[fromTrackId].push(entry);
         }
@@ -1117,6 +1145,22 @@ function buildCurve(from, fromHeading, to, toHeading, samples = CURVE_SAMPLES) {
         ]);
     }
     return curve;
+}
+
+/**
+ * The line midway between a move and its opposite.
+ * @param {RailJunctionEntry} junction
+ * @param {number} moveIndex fromArm * 4 + toArm
+ * @returns {RailPoint[]}
+ */
+export function buildMoveCenterline(junction, moveIndex) {
+    const fromArm = getFromArm(moveIndex);
+    const toArm = getToArm(moveIndex);
+    const [from, to] = [fromArm, toArm].map(arm => [
+        junction.x + HEADINGS[arm][0] * JUNCTION_RADIUS,
+        junction.y + HEADINGS[arm][1] * JUNCTION_RADIUS,
+    ]);
+    return buildCurve(from, (fromArm + 2) % ARM_COUNT, to, toArm);
 }
 
 // Clearance two trains need side by side.

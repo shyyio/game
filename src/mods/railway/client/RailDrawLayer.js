@@ -20,7 +20,7 @@ const BLOCK_TILES = 8 * CHUNK_SIZE;
 const BLOCK_PX = BLOCK_TILES * TILE_SIZE;
 
 /**
- * One pair of tracks as the map draws it, and the box it lies in, in tiles.
+ * One line drawn past world zoom, midway between a pair of tracks or moves, and the box it lies in, in tiles.
  */
 class RailLineEntry {
 
@@ -38,7 +38,8 @@ class RailLineEntry {
 
 /**
  * The seed's rail network: at world zoom each visible chunk's tracks, junction moves and bridges
- * at their width, past it one pixel-wide line per pair of tracks near the view.
+ * at their width, past it pixel-wide lines near the view, rounded on
+ * the map and square in the overworld.
  */
 export class RailDrawLayer extends AbstractDrawLayer {
 
@@ -51,7 +52,11 @@ export class RailDrawLayer extends AbstractDrawLayer {
         /**
          * @type {RailLineEntry[]}
          */
-        this._lines = [];
+        this._mapLines = [];
+        /**
+         * @type {RailLineEntry[]}
+         */
+        this._overworldLines = [];
         this._viewMode = ViewMode.WORLD;
         /**
          * @type {Map<number, Graphics>}
@@ -83,9 +88,11 @@ export class RailDrawLayer extends AbstractDrawLayer {
      */
     setRails(rails) {
         this._rails = rails;
-        this._lines = [];
+        this._mapLines = [];
+        this._overworldLines = [];
         if (rails !== null) {
-            this._lines = rails.buildCenterlines().map(points => new RailLineEntry(points));
+            this._mapLines = rails.buildCenterlines().map(points => new RailLineEntry(points));
+            this._overworldLines = rails.buildSquareCenterlines().map(points => new RailLineEntry(points));
         }
         this._unmountAll();
     }
@@ -112,16 +119,19 @@ export class RailDrawLayer extends AbstractDrawLayer {
         }
         if (this._viewMode === ViewMode.WORLD) {
             this._mountVisibleChunks(visibleChunks);
+        } else if (this._viewMode === ViewMode.MAP) {
+            this._mountVisibleLines(this._mapLines);
         } else {
-            this._mountVisibleLines();
+            this._mountVisibleLines(this._overworldLines);
         }
     }
 
     /**
      * @private
+     * @param {RailLineEntry[]} lines
      * @returns {void}
      */
-    _mountVisibleLines() {
+    _mountVisibleLines(lines) {
         const left = Math.floor(this.viewport.left / BLOCK_PX) * BLOCK_TILES;
         const top = Math.floor(this.viewport.top / BLOCK_PX) * BLOCK_TILES;
         const right = Math.ceil(this.viewport.right / BLOCK_PX) * BLOCK_TILES;
@@ -131,7 +141,7 @@ export class RailDrawLayer extends AbstractDrawLayer {
             return;
         }
         this._unmountOverview();
-        const visibleLines = this._lines.filter(line => line.right >= left && line.left <= right && line.bottom >= top && line.top <= bottom);
+        const visibleLines = lines.filter(line => line.right >= left && line.left <= right && line.bottom >= top && line.top <= bottom);
         this._overview = this.addChild(new Graphics());
         drawMapLines(this._overview, visibleLines.map(line => line.points));
         this._drawnWindowKey = windowKey;
