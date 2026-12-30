@@ -75,6 +75,14 @@ test("a station has a siding whichever side its track is on", () => {
     }
 });
 
+test("a station stands right beside its track", () => {
+    for (const direction of DIRECTIONS) {
+        const each = getSiteFacing(direction);
+        const toTrack = rotate({x: 0, y: -1}, direction);
+        assert.equal(rails.isRailTileAt(each.tileX + toTrack.x, each.tileY + toTrack.y), true);
+    }
+});
+
 test("a station turned across its track has no siding", () => {
     for (const turn of [1, 2, 3]) {
         const turned = new StationSite(site.tileX, site.tileY, Direction.rotate(site.direction, turn));

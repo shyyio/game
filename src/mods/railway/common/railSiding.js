@@ -3,7 +3,7 @@ import {STATION_WIDTH, TRAIN_TILES} from "./constants.js";
 import {TILE_CENTER, getPolylinePointAt, getUnit, measureCumulative} from "./railNetwork.js";
 
 // How far right of its track a siding runs, in tiles.
-export const SIDING_OFFSET_TILES = 2;
+export const SIDING_OFFSET_TILES = 1;
 // The track a siding's ramp at either end takes to cross over to it, in tiles.
 const RAMP_TILES = 3;
 // The track a siding runs beside, from switch to switch, in tiles.
